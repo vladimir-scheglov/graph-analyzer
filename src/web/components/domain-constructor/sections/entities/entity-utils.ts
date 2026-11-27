@@ -483,3 +483,10 @@ export function attrRequired(attr: AttributeSchema): boolean {
 export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/** Атрибуты владельца всегда массивом — для .length / .filter / .map в UI. */
+export function attrsOf(
+  owner: { attributes?: AttributeSchema[] } | null | undefined,
+): AttributeSchema[] {
+  return Array.isArray(owner?.attributes) ? owner!.attributes! : [];
+}

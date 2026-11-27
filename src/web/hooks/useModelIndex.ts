@@ -33,9 +33,12 @@ export function useModelIndex(): ModelIndexState {
     // Кэш по версии: несколько компонентов с одинаковым modelVersion
     // используют ОДИН promise вместо N fetch'ей.
     if (!cache || cache.version !== modelVersion) {
-      const promise = fetch("/api/model").then((r) => {
+      const promise = fetch("/api/model").then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json() as Promise<ModelIndex>;
+        const text = await r.text();
+        // Даём браузеру отрисовать лоадер и следующую анимацию спиннера.
+        await new Promise<void>((res) => setTimeout(res, 0));
+        return JSON.parse(text) as ModelIndex;
       });
 
       // При ошибке — обнулить кэш, но только если он всё ещё указывает

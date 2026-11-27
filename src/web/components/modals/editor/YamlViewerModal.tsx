@@ -91,10 +91,13 @@ import { ALL_WIDGETS } from '../../../lib/monaco/widgets/registry';
 import { alignPastedText } from '../../../lib/monaco/paste-align';
 import { applySemanticValidators } from '../../../lib/monaco/semantic-validator';
 import { DomainConstructor } from "../../domain-constructor/DomainConstructor";
+import { registerYamlThemes, YAML_THEMES } from "../../../lib/monaco/themes";
+import { ChangeNavigator } from "./ChangeNavigator";
+import { dispatchConstructorFlush } from '../../domain-constructor/ui/pending-commit';
 
 type RightTab = 'issues' | 'refs' | 'backlinks' | 'server';
 type NavTab = "navigation" | "search" | "bookmarks";
-type DiffAgainst = "previous" | "published" | null;
+type DiffAgainst = "previous" | "published" | "baseline" | null;
 const EMPTY_BOOKMARKS: number[] = [];
 const INLINE_SOURCES = [
     "attribute-validator",
@@ -274,6 +277,93 @@ function replaceTopLevelVersion(text: string, newVersion: string): string {
 
 const normalizeEol = (s: string) => s.replace(/\r\n/g, "\n");
 
+const FOLD_COLLECTION_LABELS: Record<string, [string, string, string]> = {
+    // top-level секции
+    entities: ["сущность", "сущности", "сущностей"],
+    linkages: ["связь", "связи", "связей"],
+    dataTypes: ["тип", "типа", "типов"],
+    sequences: ["последовательность", "последовательности", "последовательностей"],
+    actions: ["действие", "действия", "действий"],
+    views: ["view", "view", "views"],
+    menus: ["меню", "меню", "меню"],
+    mixins: ["примесь", "примеси", "примесей"],
+    dataRules: ["правило", "правила", "правил"],
+    medias: ["иконка", "иконки", "иконок"],
+    trees: ["дерево", "дерева", "деревьев"],
+    transitiveLinkages: ["связь", "связи", "связей"],
+    uiRules: ["UI-правило", "UI-правила", "UI-правил"],
+    uiPresets: ["пресет", "пресета", "пресетов"],
+    counterColorPattern: ["схема", "схемы", "схем"],
+    counterColorPatterns: ["схема", "схемы", "схем"],
+    accessRules: ["правило", "правила", "правил"],
+    permissions: ["разрешение", "разрешения", "разрешений"],
+    localizations: ["локализация", "локализации", "локализаций"],
+
+    // вложенные
+    attributes: ["атрибут", "атрибута", "атрибутов"],
+    widgets: ["виджет", "виджета", "виджетов"],
+    groups: ["группа", "группы", "групп"],
+    constraints: ["ограничение", "ограничения", "ограничений"],
+    values: ["значение", "значения", "значений"],
+    statuses: ["статус", "статуса", "статусов"],
+    transitions: ["переход", "перехода", "переходов"],
+    items: ["элемент", "элемента", "элементов"],
+    columns: ["колонка", "колонки", "колонок"],
+    joins: ["связь", "связи", "связей"],
+    tabs: ["вкладка", "вкладки", "вкладок"],
+    menu: ["пункт", "пункта", "пунктов"],
+    components: ["компонент", "компонента", "компонентов"],
+    prefixRules: ["правило", "правила", "правил"],
+    sourcePriority: ["источник", "источника", "источников"],
+    sorting: ["правило", "правила", "правил"],
+    identification: ["правило", "правила", "правил"],
+    reconciliation: ["правило", "правила", "правил"],
+    projection: ["проекция", "проекции", "проекций"],
+    searching: ["правило", "правила", "правил"],
+    by: ["критерий", "критерия", "критериев"],
+    children: ["узел", "узла", "узлов"],
+    actionPanel: ["виджет", "виджета", "виджетов"],
+    rule: ["действие", "действия", "действий"],
+};
+
+function analyzeFoldCollection(
+    model: any,
+    startLine: number,
+    endLine: number,
+): { label: string; count: number } | null {
+    const lineText = model.getLineContent(startLine);
+    const m = lineText.match(/^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:/);
+    if (!m) return null;
+
+    const keyIndent = m[1].length;
+    const key = m[2];
+
+    const forms = FOLD_COLLECTION_LABELS[key];
+    if (!forms) return null;
+
+    // Считаем `- ` элементы внутри диапазона на одном уровне.
+    let count = 0;
+    let itemIndent = -1;
+
+    for (let i = startLine + 1; i <= endLine; i++) {
+        const t = model.getLineContent(i);
+        if (!t.trim()) continue;
+        const ind = (t.match(/^(\s*)/) || ["", ""])[1].length;
+        if (!/^\s*-\s+/.test(t)) continue;
+        if (ind <= keyIndent) continue;
+
+        if (itemIndent < 0) itemIndent = ind;
+        if (ind === itemIndent) count++;
+    }
+
+    if (count === 0) return null;
+
+    return {
+        label: pluralFew(count, forms[0], forms[1], forms[2]),
+        count,
+    };
+}
+
 export function YamlViewerModal() {
     const { index } = useModelIndex();
     const { ready: monacoReady, error: monacoError } = useMonacoLoader();
@@ -378,7 +468,16 @@ export function YamlViewerModal() {
     const isDraggingLeft = useRef(false);
     const decorationsCollection = useRef<any>(null);
     const appTheme = useGraphStore((s) => s.theme);
-    const monacoTheme = appTheme === "light" ? "dg-light" : "dg-dark";
+    const customThemeId = useGraphStore((s) => s.yamlEditorThemeId);
+    const setYamlEditorThemeId = useGraphStore((s) => s.setYamlEditorThemeId);
+    const [diffLineChanges, setDiffLineChanges] = useState<any[]>([]);
+    const [diffChangeIdx, setDiffChangeIdx] = useState(-1);
+    const goToDiffChangeRef = useRef<(dir: 1 | -1) => void>(() => { });
+
+    const monacoTheme = useMemo(() => {
+        if (customThemeId) return customThemeId;
+        return appTheme === "light" ? "dg-light" : "dg-dark";
+    }, [customThemeId, appTheme]);
     const [editorTopLine, setEditorTopLine] = useState(1);
     const [scrollSignal, setScrollSignal] = useState(0);
     const pendingGeneration = useGraphStore((s) => s.yamlViewerPendingGeneration);
@@ -387,10 +486,40 @@ export function YamlViewerModal() {
     const [quickJumpOpen, setQuickJumpOpen] = useState(false);
     const [quickJumpInitialQuery, setQuickJumpInitialQuery] = useState<string | null>(null);
     const [editorMode, setEditorMode] = useState<"code" | "constructor">("code");
+    const [hasBeenConstructor, setHasBeenConstructor] = useState(false);
+    const showConstructor = hasBeenConstructor || editorMode === "constructor";
     const indexRef = useRef(index);
     useEffect(() => {
         indexRef.current = index;
     }, [index]);
+
+    const frozenConstructorYamlRef = useRef<string>(content);
+    const prevEditorModeRef = useRef<"code" | "constructor">(editorMode);
+    const lastConstructorEmittedRef = useRef<string | null>(null);
+    const constructorKeyRef = useRef(0);
+
+    // Мутация ref в render разрешена (derive state): при входе в режим «Конструктор»
+    // снимаем актуальный content. В остальное время frozen-yaml не обновляется,
+    // поэтому конструктор не перепарсивает YAML на каждый keystroke в режиме «Код».
+    if (prevEditorModeRef.current !== editorMode) {
+        if (editorMode === "constructor") {
+            // Если содержимое изменилось снаружи (reset, набор в «Код», undo)
+            // — конструктор держит устаревшее состояние, нужен remount.
+            if (
+                lastConstructorEmittedRef.current !== null &&
+                lastConstructorEmittedRef.current !== content
+            ) {
+                constructorKeyRef.current++;
+            }
+            frozenConstructorYamlRef.current = content;
+            // Считаем, что свежесмонтированный конструктор теперь «видит» этот YAML
+            lastConstructorEmittedRef.current = content;
+        }
+        prevEditorModeRef.current = editorMode;
+    }
+
+    const constructorYaml = frozenConstructorYamlRef.current;
+    const constructorKey = `c-${constructorKeyRef.current}`;
 
     // ref — чтобы window-обработчик видел актуальный open без пересоздания listener'а
     const quickJumpOpenRef = useRef(false);
@@ -467,7 +596,26 @@ export function YamlViewerModal() {
 
     useEffect(() => {
         setEditorMode("code");
+        setHasBeenConstructor(false);
+        prevEditorModeRef.current = "code";
+        lastConstructorEmittedRef.current = null;
+        constructorKeyRef.current = 0;
     }, [filePath]);
+
+    useEffect(() => {
+        if (editorMode === "constructor" && !hasBeenConstructor) {
+            setHasBeenConstructor(true);
+        }
+    }, [editorMode, hasBeenConstructor]);
+
+    useEffect(() => {
+        if (editorMode !== "constructor") return;
+        if (!isLockedRef.current) return;
+        // Разблокировка — тот же эффект, что handleToggleLock в ветке `isLocked === true`:
+        setIsLocked(false);
+        isLockedRef.current = false;
+        setSaveError(null);
+    }, [editorMode]);
 
     useEffect(() => {
         if (editorMode !== "code") return;
@@ -632,6 +780,207 @@ export function YamlViewerModal() {
     useEffect(() => {
         savedContentRef.current = savedContent;
     }, [savedContent]);
+
+    // счетчик строк в регионе
+    useEffect(() => {
+        if (!monacoReady || !editorCreated) return;
+        const m = (window as any).monaco;
+        const ed = editorRef.current;
+        if (!m || !ed) return;
+
+        let ids: string[] = [];
+        let debounceTimer: any = null;
+        let foldingSub: any = null;
+        let disposed = false;
+
+        const fc = (ed as any)._contributions?._instances?._store?.get(
+            "editor.contrib.folding",
+        );
+        const fm = fc?.foldingModel;
+
+        const getAllCollapsed = (): Array<{ start: number; end: number }> => {
+            const out: Array<{ start: number; end: number }> = [];
+            try {
+                const regions = fm?._regions;
+                if (!regions) return out;
+
+                const len =
+                    (regions as any).length ||
+                    (regions as any)._startIndexes?.length ||
+                    0;
+
+                for (let i = 0; i < len; i++) {
+                    try {
+                        const r = regions.toRegion(i);
+                        if (r && r.isCollapsed) {
+                            out.push({ start: r.startLineNumber, end: r.endLineNumber });
+                        }
+                    } catch { /* ignore */ }
+                }
+            } catch { /* ignore */ }
+            return out;
+        };
+
+        const getCollapsedFromVisibleRanges = (): Array<{ start: number; end: number }> => {
+            const out: Array<{ start: number; end: number }> = [];
+            try {
+                const ranges = ed.getVisibleRanges() || [];
+                for (let i = 0; i < ranges.length - 1; i++) {
+                    const prevEnd = ranges[i].endLineNumber;
+                    const nextStart = ranges[i + 1].startLineNumber;
+                    if (nextStart - prevEnd > 1) {
+                        out.push({ start: prevEnd + 1, end: nextStart - 1 });
+                    }
+                }
+            } catch { /* ignore */ }
+            return out;
+        };
+
+        // Убираем вложенные: если A свёрнут и внутри него свёрнут B,
+        // декор B всё равно не виден, пока A свёрнут.
+        const getOutermost = (
+            collapsed: Array<{ start: number; end: number }>,
+        ): Array<{ start: number; end: number }> => {
+            return collapsed.filter((r, i) => {
+                for (let j = 0; j < collapsed.length; j++) {
+                    if (i === j) continue;
+                    const o = collapsed[j];
+                    if (o.start < r.start && o.end >= r.end) return false;
+                    if (o.start === r.start && o.end > r.end) return false;
+                }
+                return true;
+            });
+        };
+
+        let lastSig: string | null = null;
+
+        const update = () => {
+            if (disposed) return;
+            const model = ed.getModel();
+            if (!model) return;
+
+            let collapsed = getAllCollapsed();
+            if (collapsed.length === 0) {
+                collapsed = getCollapsedFromVisibleRanges();
+            }
+            const outermost = getOutermost(collapsed);
+            const totalLines = model.getLineCount();
+
+            const items = outermost
+                .map((r) => ({ line: r.start, count: r.end - r.start }))
+                .filter((c) => c.line >= 1 && c.line <= totalLines && c.count > 0);
+
+            // ── Пустой результат: явно чистим декорации ──
+            if (items.length === 0) {
+                if (ids.length > 0) {
+                    ids = ed.deltaDecorations(ids, []);
+                }
+                lastSig = null;
+                return;
+            }
+
+            const sig = items.map((c) => `${c.line}:${c.count}`).join("|");
+            if (sig === lastSig) return;
+            lastSig = sig;
+
+            const decos = items.map((c) => {
+                const endCol = model.getLineMaxColumn(c.line);
+                let text = `  ⋯ ${c.count} ${pluralFew(c.count, "строка", "строки", "строк")}`;
+
+                const collection = analyzeFoldCollection(
+                    model,
+                    c.line,
+                    c.line + c.count,
+                );
+                if (collection) {
+                    text += ` · ${collection.count} ${collection.label}`;
+                }
+
+                return {
+                    range: new m.Range(c.line, endCol, c.line, endCol),
+                    options: {
+                        showIfCollapsed: true,
+                        after: {
+                            content: text,
+                            inlineClassName: "yaml-fold-line-count",
+                        },
+                    },
+                };
+            });
+
+            try {
+                ids = ed.deltaDecorations(ids, decos);
+            } catch (e) {
+                console.warn("[fold-count] deltaDecorations failed", e);
+            }
+        };
+
+        // В onDidChange FoldingModel сбрасываем в null, а не в ""
+        foldingSub = fm.onDidChange(() => {
+            lastSig = null;
+            schedule();
+        });
+
+        // Возвращаем подписку на изменение контента — чтобы декорации
+        // переезжали на актуальные строки при редактировании.
+        // deltaDecorations сам onDidChangeModelContent не триггерит, цикла не будет.
+        const contentSub = ed.onDidChangeModelContent(() => {
+            lastSig = null;
+            schedule();
+        });
+
+        const schedule = () => {
+            if (disposed) return;
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(update, 150);
+        };
+
+        const hookFolding = (): boolean => {
+            try {
+                const fc = (ed as any)._contributions?._instances?._store?.get(
+                    "editor.contrib.folding",
+                );
+                const fm = fc?.foldingModel;
+                if (fm && fm.onDidChange && !foldingSub) {
+                    foldingSub = fm.onDidChange(() => {
+                        lastSig = "";
+                        schedule();
+                    });
+                    return true;
+                }
+            } catch { /* ignore */ }
+            return false;
+        };
+
+        let hookAttempts = 0;
+        const hookTimer = setInterval(() => {
+            if (disposed) return;
+            if (hookFolding() || ++hookAttempts > 30) {
+                clearInterval(hookTimer);
+            }
+        }, 100);
+
+        const t1 = setTimeout(update, 300);
+        const t2 = setTimeout(update, 1000);
+        const modelSub = ed.onDidChangeModel(() => {
+            lastSig = "";
+            schedule();
+        });
+
+        return () => {
+            disposed = true;
+            if (debounceTimer) clearTimeout(debounceTimer);
+            clearInterval(hookTimer);
+            if (foldingSub) {
+                try { foldingSub.dispose?.(); } catch { /* ignore */ }
+            }
+            clearTimeout(t1);
+            clearTimeout(t2);
+            try { modelSub?.dispose?.(); } catch { /* ignore */ }
+            try { ed.deltaDecorations(ids, []); } catch { /* ignore */ }
+            try { contentSub?.dispose?.(); } catch { }
+        };
+    }, [monacoReady, editorCreated]);
 
     /**
      * Если открытый suggest widget не содержит ни одной строки
@@ -1973,62 +2322,10 @@ export function YamlViewerModal() {
         }
 
         try {
-            m.editor.defineTheme('dg-dark', {
-                base: 'vs-dark',
-                inherit: true,
-                rules: [
-                    { token: "rqlKeyword", foreground: "569CD6", fontStyle: "bold" },
-                    { token: "rqlFunction", foreground: "DCDCAA" },
-                    { token: "rqlAlias", foreground: "4EC9B0" },
-                    { token: "rqlString", foreground: "CE9178" },
-                    { token: "rqlNumber", foreground: "B5CEA8" },
-                    { token: "rqlOperator", foreground: "D4D4D4" },
-                ],
-                colors: {
-                    'editor.background': '#0d1424',
-                    'editor.foreground': '#e2e8f0',
-                    'editorLineNumber.foreground': '#475569',
-                    'editorLineNumber.activeForeground': '#94a3b8',
-
-                    // === Цвета для автокомплита (Suggest Widget) ===
-                    'editorSuggestWidget.background': '#111827',
-                    'editorSuggestWidget.foreground': '#e2e8f0',
-                    'editorSuggestWidget.selectedBackground': '#1e293b',
-                    'editorSuggestWidget.highlightForeground': '#818cf8',
-                    'editorSuggestWidget.border': '#334155',
-                    'editorSuggestWidget.selectedForeground': '#f1f5f9',
-                    'editorSuggestWidget.focusHighlightForeground': '#a78bfa',
-                }
-            });
-
-            m.editor.defineTheme("dg-light", {
-                base: "vs",
-                inherit: true,
-                rules: [
-                    { token: "rqlKeyword", foreground: "0000FF", fontStyle: "bold" },
-                    { token: "rqlFunction", foreground: "795E26" },
-                    { token: "rqlAlias", foreground: "267F99" },
-                    { token: "rqlString", foreground: "A31515" },
-                    { token: "rqlNumber", foreground: "098658" },
-                    { token: "rqlOperator", foreground: "333333" },
-                ],
-                colors: {
-                    "editor.background": "#ffffff",
-                    "editor.foreground": "#0f172a",
-                    "editorLineNumber.foreground": "#94a3b8",
-                    "editorLineNumber.activeForeground": "#475569",
-
-                    // === Цвета для автокомплита (Suggest Widget) ===
-                    "editorSuggestWidget.background": "#ffffff",
-                    "editorSuggestWidget.foreground": "#0f172a",
-                    "editorSuggestWidget.selectedBackground": "#f1f5f9",
-                    "editorSuggestWidget.highlightForeground": "#4f46e5",
-                    "editorSuggestWidget.border": "#e2e8f0",
-                    "editorSuggestWidget.selectedForeground": "#0f172a",
-                    "editorSuggestWidget.focusHighlightForeground": "#4338ca",
-                },
-            });
-        } catch { }
+            registerYamlThemes(m);
+        } catch (err) {
+            console.warn("[monaco] theme registration failed", err);
+        }
 
         let editor: any = null;
         let ro: ResizeObserver | null = null;
@@ -3840,26 +4137,32 @@ export function YamlViewerModal() {
 
     const handleConstructorChange = useCallback(
         (newYaml: string) => {
-            const current = editorRef.current?.getValue() ?? content;
-            if (current === newYaml) return;
+            if (editorMode !== "constructor") return;
+
+            const current = editorRef.current?.getValue() ?? "";
+            if (current === newYaml) {
+                lastConstructorEmittedRef.current = newYaml;
+                return;
+            }
 
             setContent(newYaml);
             setLiveVersion((v) => v + 1);
 
-            // Немедленно обновляем idleContent, чтобы lineMap / nav / issues
-            // не показывали старые данные 1.5 сек (debounce).
             if (idleTimerRef.current) {
                 clearTimeout(idleTimerRef.current);
                 idleTimerRef.current = null;
             }
             setIdleContent(newYaml);
 
-            // Monaco живёт всё время — обновляем в нём (сохраняем undo-стек)
             if (editorRef.current) {
                 const ed = editorRef.current;
                 try { ed.pushUndoStop(); } catch { /* ignore */ }
                 isProgrammaticChange.current = true;
-                try { ed.setValue(newYaml); } finally { isProgrammaticChange.current = false; }
+                try {
+                    ed.setValue(newYaml);
+                } finally {
+                    isProgrammaticChange.current = false;
+                }
                 try { ed.pushUndoStop(); } catch { /* ignore */ }
             }
 
@@ -3871,8 +4174,10 @@ export function YamlViewerModal() {
                     savedAt: Date.now(),
                 });
             }
+
+            lastConstructorEmittedRef.current = newYaml;
         },
-        [filePath, savedContent, content],
+        [filePath, savedContent, editorMode],
     );
 
     useEffect(() => {
@@ -3889,6 +4194,10 @@ export function YamlViewerModal() {
     // ============ Save ============
     const handleSave = useCallback(async () => {
         if (isLocked || isSaving || !editorRef.current) return;
+
+        if (editorMode === "constructor") {
+            await dispatchConstructorFlush({ filePath, domainId: effectiveDomainId });
+        }
 
         // Проверка конфликта
         try {
@@ -4172,6 +4481,32 @@ export function YamlViewerModal() {
         setDiffAgainst(diffAgainst === "previous" ? null : "previous");
     }, [diffAgainst]);
 
+    const handleDiffBaseline = useCallback(() => {
+        setDiffAgainst((cur) => (cur === "baseline" ? null : "baseline"));
+    }, []);
+
+    const goToDiffChange = useCallback((dir: 1 | -1) => {
+        const de = diffEditorRef.current;
+        if (!de || diffLineChanges.length === 0) return;
+
+        let next = diffChangeIdx + dir;
+        if (next < 0) next = diffLineChanges.length - 1;
+        if (next >= diffLineChanges.length) next = 0;
+        setDiffChangeIdx(next);
+
+        const change = diffLineChanges[next];
+        try {
+            const modified = de.getModifiedEditor?.();
+            if (modified && change) {
+                modified.revealLineInCenter(change.modifiedStartLineNumber);
+            }
+        } catch { /* ignore */ }
+    }, [diffLineChanges, diffChangeIdx]);
+
+    useEffect(() => {
+        goToDiffChangeRef.current = goToDiffChange;
+    }, [goToDiffChange]);
+
     const handleServerValidate = useCallback(async () => {
         if (!editorRef.current) return;
         const sourceCode = editorRef.current.getValue();
@@ -4454,6 +4789,20 @@ export function YamlViewerModal() {
         return blocks;
     }, [diffMarks]);
 
+    const activeCodeDiffIdx = useMemo(() => {
+        if (!diffBlocks.length) return -1;
+        let lastPassed = -1;
+        for (let i = 0; i < diffBlocks.length; i++) {
+            const b = diffBlocks[i];
+            if (cursorLine >= b.start && cursorLine <= b.end) return i;
+            if (b.end < cursorLine) lastPassed = i;
+            else break;
+        }
+        // Курсор между блоками — показываем последний пройденный;
+        // перед первым блоком — -1 («— / N»)
+        return lastPassed;
+    }, [diffBlocks, cursorLine]);
+
     const goToDiff = useCallback((dir: 1 | -1) => {
         if (diffBlocks.length === 0) return;
         const ed = editorRef.current;
@@ -4461,15 +4810,17 @@ export function YamlViewerModal() {
         const cur = ed.getPosition()?.lineNumber ?? 1;
 
         if (dir === 1) {
-            const next =
-                diffBlocks.find((b) => b.start > cur) ?? diffBlocks[0];
+            const next = diffBlocks.find((b) => b.start > cur) ?? diffBlocks[0];
             jumpTo(next.start);
+            // Синхронно обновляем cursorLine — иначе счётчик «1 / 5» появится
+            // только через 300 мс (debounce от Monaco-cursor).
+            setCursorLine(next.start);
         } else {
             const reversed = [...diffBlocks].reverse();
             const prev =
-                reversed.find((b) => b.end < cur) ??
-                diffBlocks[diffBlocks.length - 1];
+                reversed.find((b) => b.end < cur) ?? diffBlocks[diffBlocks.length - 1];
             jumpTo(prev.start);
+            setCursorLine(prev.start);
         }
     }, [diffBlocks, jumpTo]);
 
@@ -4739,16 +5090,20 @@ export function YamlViewerModal() {
 
     useEffect(() => {
         if (diffAgainst === null || !monacoReady || !editorCreated || !diffContainerRef.current) return;
-        const original =
-            diffAgainst === "published" ? publishedContent : previousContent;
+
+        let original: string | null = null;
+        if (diffAgainst === "baseline") original = savedContent;
+        else if (diffAgainst === "published") original = publishedContent;
+        else if (diffAgainst === "previous") original = previousContent;
+
         if (original == null) return;
         const w = window as any;
         const m = w.monaco;
         if (!m || !editorRef.current) return;
 
         const modifiedContent = editorRef.current.getValue();
-        const originalModel = m.editor.createModel(original, 'yaml');
-        const modifiedModel = m.editor.createModel(modifiedContent, 'yaml');
+        const originalModel = m.editor.createModel(original, "yaml");
+        const modifiedModel = m.editor.createModel(modifiedContent, "yaml");
 
         const diffEditor = m.editor.createDiffEditor(diffContainerRef.current, {
             readOnly: true,
@@ -4756,18 +5111,69 @@ export function YamlViewerModal() {
             renderSideBySide: true,
             originalEditable: false,
             renderOverviewRuler: true,
-            ignoreTrimWhitespace: false
+            ignoreTrimWhitespace: false,
         });
         diffEditor.setModel({ original: originalModel, modified: modifiedModel });
         diffEditorRef.current = diffEditor;
 
+        setDiffLineChanges([]);
+        setDiffChangeIdx(-1);
+        let didAutoScroll = false;
+
+        const updateSub = diffEditor.onDidUpdateDiff(() => {
+            const changes = diffEditor.getLineChanges() || [];
+            setDiffLineChanges(changes);
+            setDiffChangeIdx((prev) => {
+                if (changes.length === 0) return -1;
+                if (prev < 0 || prev >= changes.length) return 0;
+                return prev;
+            });
+
+            if (!didAutoScroll && changes.length > 0) {
+                didAutoScroll = true;
+                try {
+                    const modified = diffEditor.getModifiedEditor?.();
+                    if (modified && changes[0]) {
+                        modified.revealLineInCenter(
+                            changes[0].modifiedStartLineNumber,
+                            m.editor.ScrollType?.Immediate,
+                        );
+                    }
+                } catch { /* ignore */ }
+            }
+        });
+
+        // Горячие клавиши Alt+↑/↓ на обоих редакторах diff
+        try {
+            const addNav = (ed: any) => {
+                if (!ed) return;
+                ed.addAction({
+                    id: "dg-diff-prev",
+                    label: "Предыдущее изменение",
+                    keybindings: [m.KeyMod.Alt | m.KeyCode.UpArrow],
+                    run: () => goToDiffChangeRef.current(-1),
+                });
+                ed.addAction({
+                    id: "dg-diff-next",
+                    label: "Следующее изменение",
+                    keybindings: [m.KeyMod.Alt | m.KeyCode.DownArrow],
+                    run: () => goToDiffChangeRef.current(1),
+                });
+            };
+            addNav(diffEditor.getModifiedEditor?.());
+            addNav(diffEditor.getOriginalEditor?.());
+        } catch { /* ignore */ }
+
         return () => {
-            try { diffEditor.dispose(); } catch { }
-            try { originalModel.dispose(); } catch { }
-            try { modifiedModel.dispose(); } catch { }
+            try { updateSub.dispose(); } catch { /* ignore */ }
+            try { diffEditor.dispose(); } catch { /* ignore */ }
+            try { originalModel.dispose(); } catch { /* ignore */ }
+            try { modifiedModel.dispose(); } catch { /* ignore */ }
             diffEditorRef.current = null;
+            setDiffLineChanges([]);
+            setDiffChangeIdx(-1);
         };
-    }, [diffAgainst, monacoReady, editorCreated, previousContent, publishedContent]);
+    }, [diffAgainst, monacoReady, editorCreated, previousContent, publishedContent, savedContent]);
 
     useEffect(() => {
         if (!editorRef.current) return;
@@ -5837,6 +6243,16 @@ export function YamlViewerModal() {
         };
     }, [editorCreated]);
 
+    const switchToCode = useCallback(async () => {
+        if (editorMode === "constructor") {
+            await dispatchConstructorFlush({
+                filePath,
+                domainId: effectiveDomainId,
+            });
+        }
+        setEditorMode("code");
+    }, [editorMode, filePath, effectiveDomainId]);
+
     // Отступ текущей строки — критично в YAML
     const currentIndent = useMemo(() => {
         const ed = editorRef.current;
@@ -5907,11 +6323,17 @@ export function YamlViewerModal() {
                                 }}
                                 title={
                                     diffAgainst === "published"
-                                        ? "Показан diff: черновик ↔ опубликованная версия"
-                                        : "Показан diff: текущий файл ↔ предыдущее сохранение на диске"
+                                        ? "Diff: черновик ↔ опубликованная версия"
+                                        : diffAgainst === "previous"
+                                            ? "Diff: текущий файл ↔ предыдущее сохранение на диске"
+                                            : "Diff: текущие правки ↔ сохранённая версия (без сохранения)"
                                 }
                             >
-                                {diffAgainst === "published" ? "diff: publish" : "diff: previous"}
+                                {diffAgainst === "published"
+                                    ? "diff: publish"
+                                    : diffAgainst === "previous"
+                                        ? "diff: previous"
+                                        : "diff: baseline"}
                             </span>
                         )}
                         {/* Lock / Edit-mode status — всегда видим, read-only */}
@@ -6045,45 +6467,6 @@ export function YamlViewerModal() {
                         className="help-modal__actions"
                         style={{ gap: 6, alignItems: "center" }}
                     >
-                        <div
-                            style={{
-                                display: "inline-flex",
-                                background: "var(--bg-750, #1e293b)",
-                                border: "1px solid var(--border, #334155)",
-                                borderRadius: 6,
-                                padding: 2,
-                                gap: 2,
-                                marginRight: 6,
-                            }}
-                        >
-                            {(["code", "constructor"] as const).map((m) => (
-                                <button
-                                    key={m}
-                                    type="button"
-                                    onClick={() => setEditorMode(m)}
-                                    disabled={isSaving}
-                                    style={{
-                                        padding: "4px 12px",
-                                        fontSize: 12,
-                                        background:
-                                            editorMode === m ? "var(--bg-600, #334155)" : "transparent",
-                                        border: "none",
-                                        borderRadius: 4,
-                                        color:
-                                            editorMode === m
-                                                ? "var(--text-100, #f1f5f9)"
-                                                : "var(--text-400, #94a3b8)",
-                                        cursor: isSaving ? "not-allowed" : "pointer",
-                                        fontWeight: editorMode === m ? 600 : 400,
-                                        opacity: isSaving ? 0.5 : 1,
-                                        transition: "background 0.15s, color 0.15s",
-                                        whiteSpace: "nowrap",
-                                    }}
-                                >
-                                    {m === "code" ? "Код" : "Конструктор"}
-                                </button>
-                            ))}
-                        </div>
                         {editorMode === "code" && (
                             <>
                                 {/* === PRIMARY: Save / Publish === */}
@@ -6193,24 +6576,41 @@ export function YamlViewerModal() {
                                 </button>
 
                                 {/* === VIEW: Diff previous / Diff published === */}
-                                {previousContent && (
+                                {isDirty && (
                                     <button
                                         className={
                                             "help-modal__icon-btn" +
-                                            (diffAgainst === "previous" ? " active" : "")
+                                            (diffAgainst === "baseline" ? " active" : "")
                                         }
-                                        onClick={handleDiffPrevious}
+                                        onClick={handleDiffBaseline}
                                         disabled={diffDisabled}
                                         style={dimStyle(diffDisabled)}
                                         title={
                                             isSaving
                                                 ? "Дождитесь окончания сохранения"
-                                                : diffAgainst === "previous"
+                                                : diffAgainst === "baseline"
                                                     ? "Вернуться к редактору"
-                                                    : "Diff с предыдущим сохранением на диске"
+                                                    : `Diff: правки ↔ ${yamlContentSource === "draft" ? "черновик" : "опубликованная версия"} (без сохранения)`
                                         }
                                     >
                                         <MIcon name="difference" />
+                                    </button>
+                                )}
+
+                                {previousContent && previousContent !== savedContent && (
+                                    <button
+                                        className="menu__item"
+                                        onClick={() => {
+                                            handleDiffPrevious();
+                                            close();
+                                        }}
+                                    >
+                                        <span className="menu__icon">
+                                            <MIcon name="history_toggle_off" size="sm" />
+                                        </span>
+                                        <span className="menu__text">
+                                            Diff: предыдущее сохранение
+                                        </span>
                                     </button>
                                 )}
 
@@ -6589,6 +6989,53 @@ export function YamlViewerModal() {
                                 </Popover>
                             </>
                         )}
+
+                        <div
+                            style={{
+                                display: "inline-flex",
+                                background: "var(--bg-750, #1e293b)",
+                                border: "1px solid var(--border, #334155)",
+                                borderRadius: 6,
+                                padding: 2,
+                                gap: 2,
+                                marginRight: 6,
+                            }}
+                        >
+                            {(["code", "constructor"] as const).map((m) => (
+                                <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => {
+                                        if (editorMode === m) return;
+                                        if (m === "code") {
+                                            switchToCode();
+                                        } else {
+                                            setEditorMode("constructor");
+                                        }
+                                    }}
+                                    disabled={isSaving}
+                                    style={{
+                                        padding: "4px 12px",
+                                        fontSize: 12,
+                                        background:
+                                            editorMode === m ? "var(--bg-600, #334155)" : "transparent",
+                                        border: "none",
+                                        borderRadius: 4,
+                                        color:
+                                            editorMode === m
+                                                ? "var(--text-100, #f1f5f9)"
+                                                : "var(--text-400, #94a3b8)",
+                                        cursor: isSaving ? "not-allowed" : "pointer",
+                                        fontWeight: editorMode === m ? 600 : 400,
+                                        opacity: isSaving ? 0.5 : 1,
+                                        transition: "background 0.15s, color 0.15s",
+                                        whiteSpace: "nowrap",
+                                    }}
+                                >
+                                    {m === "code" ? "Код" : "Конструктор"}
+                                </button>
+                            ))}
+                        </div>
                         <button
                             className="help-modal__close"
                             onClick={handleClose}
@@ -7309,6 +7756,37 @@ export function YamlViewerModal() {
 
                                     {/* Right: quickjumps + fold controls */}
                                     <div className="yaml-viewer-toolbar-right">
+                                        {diffAgainst !== null && diffLineChanges.length > 0 && (
+                                            <ChangeNavigator
+                                                total={diffLineChanges.length}
+                                                activeIdx={diffChangeIdx}
+                                                trackProgress={true}
+                                                title={
+                                                    `Изменений: ${diffLineChanges.length} · ` +
+                                                    `Alt+↑ / Alt+↓ — навигация`
+                                                }
+                                                onPrev={() => goToDiffChange(-1)}
+                                                onNext={() => goToDiffChange(1)}
+                                            />
+                                        )}
+
+                                        {diffAgainst == null && isDirty && diffBlocks.length > 0 && (
+                                            <ChangeNavigator
+                                                total={diffBlocks.length}
+                                                activeIdx={activeCodeDiffIdx}
+                                                trackProgress={true}
+                                                title={
+                                                    `Изменённых блоков: ${diffBlocks.length}` +
+                                                    (diffMarks
+                                                        ? ` (+${diffMarks.added.length} / ~${diffMarks.modified.length} строк)`
+                                                        : "") +
+                                                    " · Alt+↑ / Alt+↓ — навигация"
+                                                }
+                                                onPrev={() => goToDiff(-1)}
+                                                onNext={() => goToDiff(1)}
+                                            />
+                                        )}
+
                                         {/* Скрытие затенённых строк при фокусе */}
                                         {focusTarget && focusResult && dimmedCount > 0 && (
                                             <button
@@ -7346,51 +7824,6 @@ export function YamlViewerModal() {
                                                 <MIcon name="my_location" size="sm" />
                                             </button>
                                         </Hint>
-                                        {isDirty && diffBlocks.length > 0 && (
-                                            <div
-                                                className="yaml-viewer-diff-nav"
-                                                style={{
-                                                    display: "inline-flex",
-                                                    alignItems: "center",
-                                                    gap: 1,
-                                                    marginRight: 4,
-                                                }}
-                                                title={
-                                                    `Изменённых блоков: ${diffBlocks.length}` +
-                                                    (diffMarks
-                                                        ? ` (+${diffMarks.added.length} / ~${diffMarks.modified.length} строк)`
-                                                        : "")
-                                                }
-                                            >
-                                                <button
-                                                    type="button"
-                                                    className="yaml-viewer-fold-btn"
-                                                    onClick={() => goToDiff(-1)}
-                                                    title="Предыдущий изменённый блок"
-                                                >
-                                                    <MIcon name="keyboard_arrow_up" size="sm" />
-                                                </button>
-                                                <span
-                                                    style={{
-                                                        fontSize: 11,
-                                                        minWidth: 18,
-                                                        textAlign: "center",
-                                                        color: "var(--text-400)",
-                                                        fontFamily: "JetBrains Mono, monospace",
-                                                    }}
-                                                >
-                                                    {diffBlocks.length}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    className="yaml-viewer-fold-btn"
-                                                    onClick={() => goToDiff(1)}
-                                                    title="Следующий изменённый блок"
-                                                >
-                                                    <MIcon name="keyboard_arrow_down" size="sm" />
-                                                </button>
-                                            </div>
-                                        )}
                                         <div className="yaml-viewer-fold-controls">
                                             {([1, 2, 3, 4, 5] as const).map((lvl) => (
                                                 <Hint key={lvl} info={HINTS.fold}>
@@ -7408,11 +7841,93 @@ export function YamlViewerModal() {
                                                     </button>
                                                 </Hint>
                                             ))}
+                                            <Hint info={HINTS["unfold-all"]}>
+                                                <button className="yaml-viewer-fold-btn" onClick={foldAll}>
+                                                    <MIcon name="unfold_less" size="sm" />
+                                                </button>
+                                            </Hint>
                                             <Hint info={HINTS["fold-unfold"]}>
                                                 <button className="yaml-viewer-fold-btn" onClick={unfoldAll}>
                                                     <MIcon name="unfold_more" size="sm" />
                                                 </button>
                                             </Hint>
+                                            <Popover
+                                                align="right"
+                                                width={260}
+                                                trigger={(open) => (
+                                                    <button
+                                                        type="button"
+                                                        className={
+                                                            "yaml-viewer-fold-btn" +
+                                                            (open ? " yaml-viewer-fold-btn--active" : "")
+                                                        }
+                                                        title="Тема редактора"
+                                                    >
+                                                        <MIcon name="palette" size="sm" />
+                                                    </button>
+                                                )}
+                                            >
+                                                {(close) => (
+                                                    <div className="menu">
+                                                        <div className="menu__label">Тема редактора YAML</div>
+
+                                                        <button
+                                                            className={
+                                                                "menu__item" +
+                                                                (customThemeId === null ? " menu__item--active" : "")
+                                                            }
+                                                            onClick={() => {
+                                                                setYamlEditorThemeId(null);
+                                                                close();
+                                                            }}
+                                                        >
+                                                            <span
+                                                                className="menu__icon"
+                                                                style={{ display: "inline-flex", alignItems: "center" }}
+                                                            >
+                                                                <MIcon name="brightness_auto" size="sm" />
+                                                            </span>
+                                                            <span className="menu__text">
+                                                                Авто ({appTheme === "light" ? "светлая" : "тёмная"})
+                                                            </span>
+                                                        </button>
+
+                                                        <div className="menu__divider" />
+
+                                                        {YAML_THEMES.map((theme) => {
+                                                            const active = customThemeId === theme.id;
+                                                            return (
+                                                                <button
+                                                                    key={theme.id}
+                                                                    className={"menu__item" + (active ? " menu__item--active" : "")}
+                                                                    onClick={() => {
+                                                                        setYamlEditorThemeId(theme.id);
+                                                                        close();
+                                                                    }}
+                                                                >
+                                                                    <span
+                                                                        className="menu__icon"
+                                                                        style={{ display: "inline-flex", alignItems: "center" }}
+                                                                    >
+                                                                        <span
+                                                                            style={{
+                                                                                width: 16,
+                                                                                height: 14,
+                                                                                borderRadius: 3,
+                                                                                background: theme.bg,
+                                                                                border: `1px solid ${active ? theme.accent : "#3a3f52"}`,
+                                                                                boxShadow: `inset -3px 0 0 ${theme.accent}`,
+                                                                            }}
+                                                                        />
+                                                                    </span>
+                                                                    <span className="menu__text">{theme.label}</span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </Popover>
+
                                             <Popover
                                                 align="right"
                                                 width={280}
@@ -7708,43 +8223,6 @@ export function YamlViewerModal() {
 
                                     {/* ── Правая зона: состояние + главная подсказка ── */}
                                     <div className="yaml-viewer-statusbar__right">
-                                        {yamlContentSource === "draft" && (
-                                            <span
-                                                className="yaml-viewer-statusbar__item yaml-viewer-statusbar__item--warn"
-                                                title="Открыт черновик с сервера (не опубликован)"
-                                            >
-                                                <MIcon name="edit_note" size="sm" />
-                                                черновик
-                                            </span>
-                                        )}
-
-                                        {isDirty && (
-                                            <span
-                                                className="yaml-viewer-statusbar__item yaml-viewer-statusbar__item--warn"
-                                                title="Есть несохранённые изменения"
-                                            >
-                                                ● не сохранён
-                                            </span>
-                                        )}
-
-                                        {isLocked ? (
-                                            <span
-                                                className="yaml-viewer-statusbar__item yaml-viewer-statusbar__item--muted"
-                                                title="Файл заблокирован (двойной Shift — разблокировать)"
-                                            >
-                                                <MIcon name="lock" size="sm" />
-                                                locked
-                                            </span>
-                                        ) : (
-                                            <span
-                                                className="yaml-viewer-statusbar__item yaml-viewer-statusbar__item--ok"
-                                                title="Режим редактирования"
-                                            >
-                                                <MIcon name="lock_open" size="sm" />
-                                                редактирование
-                                            </span>
-                                        )}
-
                                         <button
                                             type="button"
                                             className="yaml-viewer-statusbar__hint"
@@ -8059,41 +8537,44 @@ export function YamlViewerModal() {
                     </div>
 
                     {/* ───────── CONSTRUCTOR MODE ───────── */}
-                    <div
-                        style={{
-                            display: editorMode === "constructor" ? "flex" : "none",
-                            flex: 1,
-                            flexDirection: "column",
-                            minHeight: 0,
-                            overflow: "hidden",
-                        }}
-                    >
-                        {isContentReady && index ? (
-                            <DomainConstructor
-                                yaml={content}
-                                modelIndex={index}
-                                onChange={handleConstructorChange}
-                                isPublished={!!publishedVersion}
-                                className="yaml-viewer-constructor"
-                            />
-                        ) : (
-                            <div
-                                style={{
-                                    flex: 1,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    color: "var(--text-400)",
-                                }}
-                            >
-                                {!isContentReady
-                                    ? mode === "remote"
-                                        ? "Загрузка схемы с сервера…"
-                                        : "Загрузка содержимого…"
-                                    : "Загрузка модели домена…"}
-                            </div>
-                        )}
-                    </div>
+                    {showConstructor && (
+                        <div
+                            style={{
+                                display: editorMode === "constructor" ? "flex" : "none",
+                                flex: 1,
+                                flexDirection: "column",
+                                minHeight: 0,
+                                overflow: "hidden",
+                            }}
+                        >
+                            {isContentReady && index ? (
+                                <DomainConstructor
+                                    key={constructorKey}
+                                    yaml={constructorYaml}
+                                    modelIndex={index}
+                                    onChange={handleConstructorChange}
+                                    isPublished={!!publishedVersion}
+                                    className="yaml-viewer-constructor"
+                                />
+                            ) : (
+                                <div
+                                    style={{
+                                        flex: 1,
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        color: "var(--text-400)",
+                                    }}
+                                >
+                                    {!isContentReady
+                                        ? mode === "remote"
+                                            ? "Загрузка схемы с сервера…"
+                                            : "Загрузка содержимого…"
+                                        : "Загрузка модели домена…"}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* ───────── LOADER (общий, поверх обеих панелей) ───────── */}
                     {showLoader && (

@@ -398,11 +398,15 @@ export function setupRegexTester(editor: any, monaco: any): () => void {
     if (!isExpanded) return;
 
     const sw = document.querySelector(".suggest-widget") as HTMLElement | null;
-    if (
+    const suggestOpen =
       sw &&
       sw.classList.contains("visible") &&
-      sw.querySelectorAll(".monaco-list-row").length > 0
-    ) {
+      sw.querySelectorAll(".monaco-list-row").length > 0;
+    const findOpen = !!document.querySelector(".find-widget.visible");
+    const renameInput = !!document.querySelector(".rename-input");
+
+    if (suggestOpen || findOpen || renameInput) {
+      // Не мешаем Monaco закрыть свой виджет
       return;
     }
 

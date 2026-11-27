@@ -15,6 +15,7 @@ import {
   RQL_MARKER,
   isRqlValue,
   stripRqlPrefix,
+  needsBlockLiteral,
 } from "./normalize";
 
 export type YamlPath = readonly (string | number)[];
@@ -121,9 +122,7 @@ export class YamlDocument {
 
   toString(): string {
     this.restoreRqlTypes();
-    const raw = this.doc.toString({ lineWidth: 0, minContentWidth: 0 });
-    // Обратная замена `<<RQL>>` → `!rql`
-    return postprocess(raw);
+    return postprocess(this.doc.toString({ lineWidth: 0 }));
   }
 
   isDirty(): boolean {
@@ -139,23 +138,23 @@ export class YamlDocument {
    * Нужно, чтобы eemeli/yaml не сериализовал их в одну строку.
    */
   private restoreRqlTypes(): void {
-    const walk = (node: any): void => {
+    const fix = (v: unknown): void => {
+      if (!isScalar(v) || !isRqlValue(v.value)) return;
+      const expr = String(stripRqlPrefix(v.value) ?? "");
+      // plain свернёт переводы строк и потеряет структуру — форсируем блок
+      v.type = needsBlockLiteral(expr) ? Scalar.BLOCK_LITERAL : Scalar.PLAIN;
+    };
+    const walk = (node: unknown): void => {
       if (!node) return;
       if (isMap(node)) {
         for (const p of node.items) {
-          const v = p.value;
-          if (isScalar(v) && isRqlValue(v.value)) {
-            const str = String(v.value);
-            if (str.includes("\n")) v.type = Scalar.BLOCK_LITERAL;
-          }
-          walk(v);
+          fix(p.key);
+          fix(p.value);
+          walk(p.value);
         }
       } else if (isSeq(node)) {
         for (const it of node.items) {
-          if (isScalar(it) && isRqlValue(it.value)) {
-            const str = String(it.value);
-            if (str.includes("\n")) it.type = Scalar.BLOCK_LITERAL;
-          }
+          fix(it);
           walk(it);
         }
       }
@@ -224,7 +223,7 @@ export function setRql(
     return;
   }
   const scalar = new Scalar(`${RQL_MARKER} ${rql}`);
-  if (rql.includes("\n")) scalar.type = Scalar.BLOCK_LITERAL;
+  scalar.type = needsBlockLiteral(rql) ? Scalar.BLOCK_LITERAL : Scalar.PLAIN;
   doc.doc.setIn(path, scalar);
 }
 

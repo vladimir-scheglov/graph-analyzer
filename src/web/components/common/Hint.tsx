@@ -109,6 +109,14 @@ export const HINTS: Record<string, HintInfo> = {
         color: "var(--text-400)",
     },
 
+    "unfold-all": {
+        icon: "unfold_less",
+        title: "Свернуть всё",
+        description: "Установить все регионы в файле как свернутые.",
+        example: "",
+        color: "var(--text-400)",
+    },
+
     // ── Dropdown с дополнительными свёртками ──
     "fold-more": {
         icon: "more_horiz",
@@ -360,10 +368,10 @@ function HintTooltip({ info, anchor }: { info: HintInfo; anchor: HTMLElement | n
                 <span className="yaml-quickjump-hint-tooltip__title">{info.title}</span>
             </div>
             <div className="yaml-quickjump-hint-tooltip__desc">{info.description}</div>
-            <div className="yaml-quickjump-hint-tooltip__example">
+            {info.example && (<div className="yaml-quickjump-hint-tooltip__example">
                 <span className="yaml-quickjump-hint-tooltip__example-label">Пример</span>
                 <code>{info.example}</code>
-            </div>
+            </div>)}
             {info.hint && (
                 <div className="yaml-quickjump-hint-tooltip__hint">
                     <MIcon name="lightbulb" size="sm" />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { debounce } from './yaml/debounce';
-import { useEditorStore } from './store/editor-store';
+import { commitPipeline, useEditorStore } from './store/editor-store';
 import { EntitiesSection } from './sections/entities/EntitiesSection';
 import { ModelIndexLike } from './resolver/ref-resolver';
 import { ModelIndex } from '../../../shared/model-types';
@@ -23,7 +23,10 @@ import { MetadataModal } from './sections/metadata/MetadataModal';
 import { ToastContainer } from './ui/ToastContainer';
 import { toast } from './ui/toast';
 import { DomainGraph } from './graph/DomainGraph';
-
+import {
+    EVT_CONSTRUCTOR_FLUSH, flushPendingCommits,
+    type ConstructorFlushDetail,
+} from './ui/pending-commit';
 
 // ============ Типы ============
 
@@ -101,6 +104,41 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
         }, debounceMs),
         [debounceMs],
     );
+
+    // ── Мгновенная отдача YAML по запросу (без дебаунса) ──
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent<ConstructorFlushDetail>).detail ?? {};
+            detail.accept?.();
+
+            // 1) уводим фокус — естественный UX, поле выходит из режима правки
+            const active = document.activeElement;
+            if (active instanceof HTMLElement && active !== document.body) {
+                try { active.blur(); } catch { /* noop */ }
+            }
+
+            // 2) коммитим ВСЕ грязные поля, а не только focused
+            flushPendingCommits();
+
+            // 3) источник истины — doc, а не буфер дебаунсера
+            emitChange.cancel();
+            let yaml: string | null = null;
+            try {
+                yaml = useEditorStore.getState().doc.toString();
+                // критично: иначе init-эффект пересоздаст doc и побьёт !rql-блоки
+                lastEmittedYamlRef.current = yaml;
+                onChangeRef.current(yaml);
+            } catch (err) {
+                console.error('[constructor-flush] emit failed', err);
+            }
+
+            // 4) подтверждение после кадра — родитель успел применить setContent
+            requestAnimationFrame(() => detail.done?.(yaml));
+        };
+
+        document.addEventListener(EVT_CONSTRUCTOR_FLUSH, handler);
+        return () => document.removeEventListener(EVT_CONSTRUCTOR_FLUSH, handler);
+    }, [emitChange]);
 
     // ---------- Локальный UI-стейт ---------
     const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -195,7 +233,10 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
     }, [yaml, modelIndex.generatedAt]);
 
     // ---------- Flush при unmount ----------
-    useEffect(() => () => emitChange.flush(), [emitChange]);
+    useEffect(() => () => {
+        commitPipeline.flush(useEditorStore.getState().doc);
+        emitChange.flush();
+    }, [emitChange]);
 
     // ---------- Sync activeTab → store ----------
     const handleTabChange = (key: TabKey) => {
@@ -214,15 +255,6 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
             message: `${e.key}: ${e.message}`,
         })),
     ];
-
-    useEffect(() => {
-        if (!initialized) return;
-        const roundTrip = new YamlDocument(doc.toString());
-        console.log('[round-trip errors]', roundTrip.errors);
-        // и сравнить фрагмент с !rql:
-        const idx = doc.toString().indexOf('!rql');
-        console.log('[toString sample around !rql]', doc.toString().slice(idx - 50, idx + 200));
-    }, [initialized]);
 
     return (
         <div className={`dc-root ${className ?? ''}`}>

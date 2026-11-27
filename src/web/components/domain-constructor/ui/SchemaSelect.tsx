@@ -1,44 +1,46 @@
 import {
-    useEffect, useMemo, useRef, useState, type FC, type KeyboardEvent,
+    useEffect, useMemo, useRef, useState,
+    type FC, type KeyboardEvent,
 } from 'react';
+import { AnchoredLayer } from './anchored-layer';
 
 export interface SchemaSelectOption {
     /** Сохраняемое значение (локальный ID для своего домена, FQID для чужого). */
     value: string;
     /** Отображаемое имя (может быть пустым). */
     name: string;
-    /** ID для отображения и поиска (локальный или FQID). */
+    /** ID для отображения и поиска. */
     id: string;
-    /** Домен, к которому относится элемент (lowercase). */
+    /** Домен элемента (lowercase). */
     domain: string;
-    /** Доп. инфа: тип действия, side связи и т.п. */
+    /** Доп. инфа: тип действия, сторона связи и т.п. */
     hint?: string;
-    /** Помечать как «не сохранено в ModelIndex». */
+    /** Есть только в YAML, ещё не в ModelIndex. */
     unsaved?: boolean;
+    /** Значение не найдено ни в схеме, ни в модели. */
+    missing?: boolean;
 }
 
 interface Props {
     value: string | null;
     onChange: (v: string | null) => void;
     options: SchemaSelectOption[];
-    /** Домен схемы (для разделения «текущий / другие»). */
     currentDomainId: string;
     placeholder?: string;
     disabled?: boolean;
-    /** Показать кнопку «очистить» (✕). */
     allowClear?: boolean;
-    /** Кастомный текст для пустого результата поиска. */
     emptyText?: string;
+    /** Заголовок bottom-sheet на узких экранах. */
+    title?: string;
+    ariaLabel?: string;
+    className?: string;
 }
 
-/**
- * Комбобокс выбора элемента схемы.
- *
- * - Группирует опции: сначала «Текущий домен», затем — по одному заголовку на домен.
- * - Поиск по `name` и `id` (case-insensitive).
- * - Формат опции: `name (id)` + опциональный hint (серым).
- * - Клавиатура: ↑/↓, Enter, Esc, Home/End.
- */
+const cx = (...p: Array<string | false | null | undefined>) => p.filter(Boolean).join(' ');
+
+const label = (o: SchemaSelectOption) =>
+    o.name && o.name !== o.id ? `${o.name} (${o.id})` : o.id;
+
 export const SchemaSelect: FC<Props> = ({
     value,
     onChange,
@@ -48,273 +50,250 @@ export const SchemaSelect: FC<Props> = ({
     disabled = false,
     allowClear = true,
     emptyText = 'Ничего не найдено',
+    title = 'Выбор значения',
+    ariaLabel,
+    className,
 }) => {
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState('');
-    const [highlightedIndex, setHighlightedIndex] = useState(0);
+    const [active, setActive] = useState(0);
 
-    const rootRef = useRef<HTMLDivElement>(null);
-    const searchRef = useRef<HTMLInputElement>(null);
+    const anchorRef = useRef<HTMLButtonElement | null>(null);
+    const listRef = useRef<HTMLDivElement | null>(null);
+    const optionRefs = useRef(new Map<number, HTMLDivElement>());
+    const idRef = useRef(`dcs-${Math.random().toString(36).slice(2, 9)}`);
+    const listId = `${idRef.current}-list`;
 
-    const currentDomain = currentDomainId.toLowerCase();
-
-    // ---- Выбранный элемент ----
+    const current = currentDomainId.toLowerCase();
     const selected = useMemo(
         () => options.find((o) => o.value === value) ?? null,
         [options, value],
     );
 
-    const displayLabel = selected
-        ? formatOption(selected)
-        : value
-            ? `— ${value} (не найден) —`
-            : placeholder;
-
-    // ---- Фильтрация по поиску ----
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         if (!q) return options;
         return options.filter(
             (o) =>
-                (o.name || '').toLowerCase().includes(q) ||
-                o.id.toLowerCase().includes(q),
+                o.name.toLowerCase().includes(q)
+                || o.id.toLowerCase().includes(q)
+                || o.domain.toLowerCase().includes(q)
+                || (o.hint ?? '').toLowerCase().includes(q),
         );
     }, [options, search]);
 
-    // ---- Группировка ----
     const groups = useMemo(() => {
-        const current: SchemaSelectOption[] = [];
+        const own: SchemaSelectOption[] = [];
         const others = new Map<string, SchemaSelectOption[]>();
-
-        for (const opt of filtered) {
-            if (opt.domain === currentDomain) {
-                current.push(opt);
-            } else {
-                const arr = others.get(opt.domain);
-                if (arr) arr.push(opt);
-                else others.set(opt.domain, [opt]);
+        for (const o of filtered) {
+            if (o.domain === current) own.push(o);
+            else {
+                const arr = others.get(o.domain);
+                if (arr) arr.push(o);
+                else others.set(o.domain, [o]);
             }
         }
-
-        // сортировка внутри групп по name (или по id, если name пусто)
-        const cmp = (a: SchemaSelectOption, b: SchemaSelectOption) => {
-            const an = (a.name || a.id).toLowerCase();
-            const bn = (b.name || b.id).toLowerCase();
-            return an.localeCompare(bn);
-        };
-        current.sort(cmp);
+        const cmp = (a: SchemaSelectOption, b: SchemaSelectOption) =>
+            (a.name || a.id).toLowerCase().localeCompare((b.name || b.id).toLowerCase());
+        own.sort(cmp);
         for (const arr of others.values()) arr.sort(cmp);
+        return { own, others: [...others.entries()].sort(([a], [b]) => a.localeCompare(b)) };
+    }, [filtered, current]);
 
-        // domains sorted by id
-        const otherDomains = [...others.entries()].sort(([a], [b]) => a.localeCompare(b));
-
-        return { current, otherDomains };
-    }, [filtered, currentDomain]);
-
-    // ---- Плоский список (для клавиатуры) ----
-    const flatList = useMemo(() => {
-        const out: SchemaSelectOption[] = [];
-        if (groups.current.length > 0) out.push(...groups.current);
-        for (const [, arr] of groups.otherDomains) out.push(...arr);
+    const flat = useMemo(() => {
+        const out: SchemaSelectOption[] = [...groups.own];
+        for (const [, arr] of groups.others) out.push(...arr);
         return out;
     }, [groups]);
 
-    // ---- Клик вне — закрыть ----
     useEffect(() => {
         if (!open) return;
-        const handler = (e: MouseEvent) => {
-            if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [open]);
+        setSearch('');
+        const idx = options.findIndex((o) => o.value === value);
+        setActive(idx >= 0 ? idx : 0);
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // ---- Фокус при открытии + сброс ----
-    useEffect(() => {
-        if (open) {
-            setSearch('');
-            setHighlightedIndex(0);
-            // фокус на поиск — на следующем кадре (после рендера)
-            requestAnimationFrame(() => searchRef.current?.focus());
-        }
-    }, [open]);
+    useEffect(() => { setActive(0); }, [search]);
 
-    // ---- Сброс highlight при поиске ----
-    useEffect(() => {
-        setHighlightedIndex(0);
-    }, [search]);
-
-    // ---- Scroll highlighted в видимую область ----
-    const optionRefs = useRef<Map<number, HTMLDivElement>>(new Map());
     useEffect(() => {
         if (!open) return;
-        const el = optionRefs.current.get(highlightedIndex);
-        el?.scrollIntoView({ block: 'nearest' });
-    }, [highlightedIndex, open]);
+        optionRefs.current.get(active)?.scrollIntoView({ block: 'nearest' });
+    }, [active, open]);
 
-    // ---- Хэндлеры ----
-    const openDropdown = () => {
-        if (disabled) return;
-        setOpen(true);
-    };
+    useEffect(() => {
+        if (disabled && open) setOpen(false);
+    }, [disabled, open]);
 
-    const selectOption = (opt: SchemaSelectOption) => {
-        onChange(opt.value);
+    const pick = (o: SchemaSelectOption) => {
+        onChange(o.value);
         setOpen(false);
     };
 
-    const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setHighlightedIndex((i) => Math.min(i + 1, flatList.length - 1));
+            e.preventDefault(); e.stopPropagation();
+            setActive((i) => Math.min(i + 1, Math.max(0, flat.length - 1)));
         } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setHighlightedIndex((i) => Math.max(i - 1, 0));
+            e.preventDefault(); e.stopPropagation();
+            setActive((i) => Math.max(i - 1, 0));
         } else if (e.key === 'Home') {
-            e.preventDefault();
-            setHighlightedIndex(0);
+            e.preventDefault(); e.stopPropagation(); setActive(0);
         } else if (e.key === 'End') {
-            e.preventDefault();
-            setHighlightedIndex(flatList.length - 1);
+            e.preventDefault(); e.stopPropagation(); setActive(Math.max(0, flat.length - 1));
         } else if (e.key === 'Enter') {
-            e.preventDefault();
-            const opt = flatList[highlightedIndex];
-            if (opt) selectOption(opt);
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            setOpen(false);
+            e.preventDefault(); e.stopPropagation();
+            const o = flat[active];
+            if (o) pick(o);
+        } else if (e.key !== 'Escape') {
+            e.stopPropagation();
         }
     };
 
-    // ---- Рендер ----
-    let runningIndex = -1;
-    const renderOption = (opt: SchemaSelectOption) => {
-        runningIndex++;
-        const idx = runningIndex;
-        const isSelected = opt.value === value;
-        const isHighlighted = idx === highlightedIndex;
+    const onTriggerKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+        if (disabled) return;
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(true);
+        }
+    };
+
+    let running = -1;
+    const renderOption = (o: SchemaSelectOption) => {
+        running += 1;
+        const idx = running;
+        const isSelected = o.value === value;
+        const isActive = idx === active;
         return (
             <div
-                key={`${opt.domain}::${opt.value}`}
+                key={`${o.domain}::${o.value}`}
+                id={`${idRef.current}-opt-${idx}`}
                 ref={(el) => {
                     if (el) optionRefs.current.set(idx, el);
                     else optionRefs.current.delete(idx);
                 }}
-                className={
-                    'dc-schema-select__option' +
-                    (isSelected ? ' dc-schema-select__option--selected' : '') +
-                    (isHighlighted ? ' dc-schema-select__option--highlighted' : '')
-                }
-                onMouseEnter={() => setHighlightedIndex(idx)}
-                onMouseDown={(e) => {
-                    // избежать потери фокуса на search
-                    e.preventDefault();
-                    selectOption(opt);
-                }}
+                role="option"
+                aria-selected={isSelected}
+                className={cx(
+                    'dcs-opt',
+                    isSelected && 'dcs-opt--selected',
+                    isActive && 'dcs-opt--active',
+                )}
+                onPointerEnter={() => setActive(idx)}
+                onPointerDown={(e) => { e.preventDefault(); pick(o); }}
             >
-                <span className="dc-schema-select__option-name">
-                    {opt.name || opt.id}
+                <span className="dcs-opt__check" aria-hidden="true">{isSelected ? '✓' : ''}</span>
+                <span className="dcs-opt__body">
+                    <span className="dcs-opt__name">{o.name || o.id}</span>
+                    {o.name && o.name !== o.id && <span className="dcs-opt__id">{o.id}</span>}
                 </span>
-                {opt.name && opt.name !== opt.id && (
-                    <span className="dc-schema-select__option-id">({opt.id})</span>
+                {o.hint && <span className="dcs-opt__hint">{o.hint}</span>}
+                {o.missing && (
+                    <span className="dcs-opt__flag dcs-opt__flag--missing" title="Не найдено в схеме и модели инсталляции">⚠</span>
                 )}
-                {!opt.name && null /* уже показали id вместо name */}
-                {opt.hint && (
-                    <span className="dc-schema-select__option-hint">{opt.hint}</span>
-                )}
-                {opt.unsaved && (
-                    <span className="dc-schema-select__option-unsaved" title="Не сохранено в ModelIndex">
-                        ⚠
-                    </span>
+                {o.unsaved && (
+                    <span className="dcs-opt__flag dcs-opt__flag--unsaved" title="Есть только в черновике схемы">●</span>
                 )}
             </div>
         );
     };
 
-    return (
-        <div
-            ref={rootRef}
-            className={'dc-schema-select' + (disabled ? ' dc-schema-select--disabled' : '')}
-        >
-            <div
-                className={
-                    'dc-schema-select__trigger' + (open ? ' dc-schema-select__trigger--open' : '')
-                }
-                onClick={() => (open ? setOpen(false) : openDropdown())}
-                tabIndex={disabled ? -1 : 0}
-                role="combobox"
-                aria-expanded={open}
-                aria-haspopup="listbox"
-                onKeyDown={(e) => {
-                    if (!open && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) {
-                        e.preventDefault();
-                        openDropdown();
-                    }
-                }}
-            >
-                <span
-                    className={
-                        'dc-schema-select__value' +
-                        (!selected && !value ? ' dc-schema-select__value--placeholder' : '')
-                    }
-                >
-                    {displayLabel}
-                </span>
-                {value && allowClear && !disabled && (
-                    <button
-                        type="button"
-                        className="dc-schema-select__clear"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onChange(null);
-                        }}
-                        title="Очистить"
-                    >×</button>
-                )}
-                <span className="dc-schema-select__arrow">{open ? '▴' : '▾'}</span>
-            </div>
+    const display = selected ? label(selected) : value || placeholder;
+    const external = !!selected && selected.domain !== current;
 
-            {open && (
-                <div className="dc-schema-select__dropdown">
+    return (
+        <div className={cx('dc-schema-select', 'dcs', disabled && 'dc-schema-select--disabled', className)}>
+            <button
+                ref={anchorRef}
+                type="button"
+                className={cx('dcs-trigger', open && 'dcs-trigger--open', !selected && !value && 'dcs-trigger--empty')}
+                disabled={disabled}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                aria-controls={open ? listId : undefined}
+                aria-label={ariaLabel ?? title}
+                onClick={() => setOpen((v) => !v)}
+                onKeyDown={onTriggerKeyDown}
+            >
+                <span className="dcs-trigger__value" title={display}>
+                    {selected?.missing && <span className="dcs-trigger__warn">⚠</span>}
+                    {display}
+                </span>
+                {external && <span className="dcs-trigger__domain">{selected!.domain}</span>}
+                {selected?.unsaved && <span className="dcs-trigger__dot" title="Не сохранено в модели" />}
+                {value && allowClear && !disabled && (
+                    <span
+                        role="button"
+                        tabIndex={-1}
+                        className="dcs-trigger__clear"
+                        title="Очистить"
+                        onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); onChange(null); setOpen(false); }}
+                    >×</span>
+                )}
+                <span className="dcs-trigger__arrow" aria-hidden="true">{open ? '▴' : '▾'}</span>
+            </button>
+
+            <AnchoredLayer
+                open={open}
+                anchorRef={anchorRef}
+                onClose={() => setOpen(false)}
+                minWidth={280}
+                maxWidth={480}
+                preferredHeight={360}
+                role="dialog"
+                ariaLabel={title}
+            >
+                <div className="dcs-head">
+                    <span className="dcs-head__title">{title}</span>
+                    <span className="dcs-head__count">{filtered.length}</span>
+                    <button type="button" className="dcs-head__close" onClick={() => setOpen(false)} aria-label="Закрыть">×</button>
+                </div>
+
+                <div className="dcs-search">
+                    <span className="dcs-search__icon" aria-hidden="true">⌕</span>
                     <input
-                        ref={searchRef}
-                        className="dc-schema-select__search dc-input"
-                        placeholder="Поиск по имени или ID…"
+                        data-layer-autofocus
+                        className="dcs-search__input"
+                        placeholder="Поиск по имени, ID или домену…"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        onKeyDown={handleKeyDown}
+                        onKeyDown={onSearchKeyDown}
+                        role="combobox"
+                        aria-expanded
+                        aria-controls={listId}
+                        aria-activedescendant={flat[active] ? `${idRef.current}-opt-${active}` : undefined}
+                        autoComplete="off"
+                        spellCheck={false}
                     />
-
-                    <div className="dc-schema-select__list" role="listbox">
-                        {filtered.length === 0 && (
-                            <div className="dc-schema-select__empty">{emptyText}</div>
-                        )}
-
-                        {groups.current.length > 0 && (
-                            <div className="dc-schema-select__group">
-                                <div className="dc-schema-select__group-label">Текущий домен</div>
-                                {groups.current.map(renderOption)}
-                            </div>
-                        )}
-
-                        {groups.otherDomains.map(([domain, opts]) => (
-                            <div key={domain} className="dc-schema-select__group">
-                                <div className="dc-schema-select__group-label">{domain}</div>
-                                {opts.map(renderOption)}
-                            </div>
-                        ))}
-                    </div>
+                    {search && (
+                        <button type="button" className="dcs-search__clear" onClick={() => setSearch('')} aria-label="Очистить поиск">×</button>
+                    )}
                 </div>
-            )}
+
+                <div ref={listRef} id={listId} className="dcs-list" role="listbox" aria-label={title}>
+                    {flat.length === 0 && <div className="dcs-empty">{emptyText}</div>}
+                    {groups.own.length > 0 && (
+                        <div className="dcs-group">
+                            <div className="dcs-group__label">Текущий домен</div>
+                            {groups.own.map(renderOption)}
+                        </div>
+                    )}
+                    {groups.others.map(([domain, opts]) => (
+                        <div key={domain} className="dcs-group">
+                            <div className="dcs-group__label dcs-group__label--ext">{domain}</div>
+                            {opts.map(renderOption)}
+                        </div>
+                    ))}
+                </div>
+
+                <div className="dcs-foot">
+                    <span><kbd>↑</kbd><kbd>↓</kbd> выбор</span>
+                    <span><kbd>Enter</kbd> применить</span>
+                    <span><kbd>Esc</kbd> закрыть</span>
+                    <span className="dcs-foot__spacer" />
+                    <span className="dcs-foot__total">{filtered.length} / {options.length}</span>
+                </div>
+            </AnchoredLayer>
         </div>
     );
 };
-
-// ============ Утилита форматирования ============
-
-function formatOption(o: SchemaSelectOption): string {
-    if (o.name && o.name !== o.id) return `${o.name} (${o.id})`;
-    return o.id;
-}

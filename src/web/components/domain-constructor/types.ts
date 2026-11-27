@@ -92,6 +92,8 @@ export interface AttributeSchema {
   // Table (maxRows) — для пользовательских Table-типов, не для attribute-таблиц
   // searchable (только для атрибутов связи, но иногда всплывает)
   searchable?: boolean;
+  /** Ссылка на сущность-родитель, из которой атрибут переопределён (zod AttributeBase.inheritedFrom). */
+  inheritedFrom?: string;
 }
 
 // ============ Сущность ============
@@ -103,6 +105,34 @@ export interface EntitySortingRule {
   createIndex?: boolean;
 }
 
+// ============ Идентификация / реконсиляция ============
+export type IdentificationNode =
+  | { attribute: string }
+  | { or: IdentificationNode[] }
+  | { and: IdentificationNode[] };
+
+export interface IdentificationRule {
+  id: string;
+  /** Учитывать регистр строк (по умолчанию регистр не учитывается). */
+  caseSensitive?: boolean;
+  /** VRL-правило первичной фильтрации входящих данных. */
+  filter?: string;
+  rule: IdentificationNode[];
+}
+
+export type MergeStrategyType =
+  | 'replace' | 'array_merge' | 'array_concat' | 'earliest_date' | 'latest_date';
+
+export interface SourcePriorityItem { source: string }
+
+export type ReconciliationRule =
+  | {
+      attribute: string;
+      sourcePriority: SourcePriorityItem[];
+      mergeStrategy?: { type: MergeStrategyType };
+    }
+  | { default: SourcePriorityItem[] };
+
 export interface EntitySchema {
   path: YamlPath;
   id: string;
@@ -113,9 +143,8 @@ export interface EntitySchema {
   kind?: 'regular' | 'abstract' | 'static';
   attributes: AttributeSchema[];
   sorting?: EntitySortingRule[];
-  // Всё остальное — по мере необходимости (L2+):
-  identification?: unknown[];
-  reconciliation?: unknown[];
+  identification?: IdentificationRule[];
+  reconciliation?: ReconciliationRule[];
   projection?: Array<{ attribute: string }>;
   searching?: Array<{ attribute: string }>;
   icons?: string | null;
@@ -155,7 +184,7 @@ export interface DataTypeSchema {
   id: string;
   name?: string;
   description?: string;
-  kind: 'Enum' | 'Table' | 'Workflow';
+  kind: "Enum" | "Table" | "Workflow";
   // Enum
   values?: EnumValue[];
   // Workflow
@@ -164,6 +193,15 @@ export interface DataTypeSchema {
   transitions?: WorkflowTransition[];
   // Table
   attributes?: TableAttribute[];
+  /** Workflow: конечные статусы (finals) */
+  finals?: string[];
+
+  /** Table: правила сортировки (sorting) */
+  sorting?: Array<{
+    id: string;
+    name?: string;
+    by: Array<{ attribute: string; direction?: "asc" | "desc" }>;
+  }>;
   maxRows?: number;
   // view (общая для всех)
   view?: unknown; // L2 — раскроем, когда будем делать форму
@@ -196,15 +234,18 @@ export interface LinkageSchema {
   description?: string;
   side1: string;
   side2: string;
-  type: '1_1' | '1_n' | 'n_n';
+  type: "1_1" | "1_n" | "n_n";
   undirected?: boolean;
   useForSearch?: boolean;
-  excludeOnGraph?: boolean | 'off';
+  excludeOnGraph?: boolean | "off";
   nameFrom?: { side1?: string; side2?: string };
   attributes?: AttributeSchema[];
   view?: { iconColor?: string };
   sorting?: EntitySortingRule[];
   searching?: Array<{ attribute: string }>;
+  /** Заполняется системой автоматически; в схеме задавать нельзя. */
+  side1Descendants?: string[];
+  side2Descendants?: string[];
 }
 
 // ============ Action ============
@@ -272,7 +313,19 @@ export interface ViewSchema {
   table?: unknown;
   actionPanel?: unknown[];
   isMixin?: boolean;
-  // вложенные views/widgets/groups — L2
+  /** Вложенные карточки (panel / modal / page). */
+  views?: any[];
+  /** Виджеты представления сущности. */
+  widgets?: any[];
+  /** Группы виджетов (block / tab / form / tabs / resizable_block_pair). */
+  groups?: any[];
+  /** Дерево (type: tree) или дерево навигации (dashboard_tree). */
+  tree?: unknown;
+  variant?: string;
+  list?: string;
+  tabs?: any[];
+  defaultTab?: string;
+  layout?: Record<string, unknown>;
 }
 
 // ============ Menu / Media ============
@@ -424,8 +477,10 @@ export interface TransitiveLinkageJoin {
   id: string;
   linkage: string;
   side?: 1 | 2;
-  search?: { enabled?: boolean; mode?: 'entity' | 'linkage' | 'both' };
+  search?: { enabled?: boolean; mode?: "entity" | "linkage" | "both" };
   joins?: TransitiveLinkageJoin[];
+  /** Описание звена цепи. */
+  description?: string;
 }
 
 export interface TransitiveLinkageSchema {

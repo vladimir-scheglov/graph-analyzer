@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useModelIndex } from './hooks/useModelIndex';
 
 import { useGraphStore } from './state/useGraphStore';
 import {
@@ -50,6 +51,28 @@ export default function App() {
     const edges = useGraphStore((s) => s.edges);
     const rules = useGraphStore((s) => s.rules);
     const viewMode = useGraphStore((s) => s.viewMode);
+
+    const { loading: modelLoading } = useModelIndex();
+    const [showModelLoader, setShowModelLoader] = useState(true);
+
+    useEffect(() => {
+        if (modelLoading) {
+            setShowModelLoader(true);
+            return;
+        }
+        // Модель загружена. Прячем лоадер через 2 rAF — чтобы перекрыть
+        // синхронные перерисовки и эффекты, которые случаются сразу после
+        // setState({ index, loading: false }).
+        let raf1 = 0;
+        let raf2 = 0;
+        raf1 = requestAnimationFrame(() => {
+            raf2 = requestAnimationFrame(() => setShowModelLoader(false));
+        });
+        return () => {
+            cancelAnimationFrame(raf1);
+            cancelAnimationFrame(raf2);
+        };
+    }, [modelLoading]);
 
     useDependencyFreshness();
     // ============ Инициализация (однократно) ============
@@ -305,6 +328,32 @@ export default function App() {
         hiddenNodeIds
     ]);
 
+    useEffect(() => {
+        const diff = GRAPH_DATA.cacheDiff;
+        if (!diff) return;
+        if (!diff.previousFetchedAt || !diff.currentFetchedAt) return;
+
+        const total =
+            diff.added.length + diff.removed.length + diff.changed.length;
+        if (total === 0) return;
+
+        const serverKey = REMOTE_INFO?.server || null;
+        let ackedAt: string | null = null;
+        try {
+            ackedAt = localStorage.getItem(
+                `dg-whatsnew-ack:${serverKey || "__local__"}`,
+            );
+        } catch {
+            ackedAt = null;
+        }
+
+        if (ackedAt === diff.currentFetchedAt) return;
+        // уже видел более свежий (после откатов кэша)
+        if (ackedAt && ackedAt >= diff.currentFetchedAt) return;
+
+        useGraphStore.getState().setWhatsNewOpen(true);
+    }, []);
+
     // ============ Рендер ============
     return (
         <div className="app">
@@ -362,6 +411,7 @@ export default function App() {
                     onResetAll={handleResetAll}
                     onRelayout={relayout}
                     onShowToast={() => setToastVisible(true)}
+                    cacheDiff={GRAPH_DATA.cacheDiff || null}
                 />
 
                 <GraphArea
@@ -400,7 +450,52 @@ export default function App() {
                 showDontShowAgain={!!CACHE_TOAST_KEY}
                 dontShowCacheToast={dontShowCacheToast}
                 onDontShowCacheToastChange={handleDontShowCacheToast}
+                cacheDiff={GRAPH_DATA.cacheDiff || null}
             />
+
+            {showModelLoader && (
+                <div
+                    style={{
+                        position: "fixed",
+                        inset: 0,
+                        zIndex: 99999,
+                        background: "rgba(10, 15, 26, 0.85)",
+                        backdropFilter: "blur(4px)",
+                        WebkitBackdropFilter: "blur(4px)",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 16,
+                        color: "var(--text-200, #e2e8f0)",
+                        fontFamily: "system-ui, -apple-system, sans-serif",
+                    }}
+                >
+                    <div
+                        style={{
+                            width: 48,
+                            height: 48,
+                            border: "3px solid rgba(99, 102, 241, 0.2)",
+                            borderTopColor: "var(--accent, #6366f1)",
+                            borderRadius: "50%",
+                            animation: "dg-spin 0.9s linear infinite",
+                        }}
+                    />
+                    <div style={{ fontSize: 14 }}>Загрузка модели доменов…</div>
+                    <div
+                        style={{
+                            fontSize: 11,
+                            color: "var(--text-500, #64748b)",
+                            textAlign: "center",
+                            maxWidth: 320,
+                        }}
+                    >
+                        Индексирование сущностей, связей и правил. Обычно занимает
+                        1–2 секунды.
+                    </div>
+                    <style>{`@keyframes dg-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+                </div>
+            )}
         </div>
     );
 }

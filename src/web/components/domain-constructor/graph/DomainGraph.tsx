@@ -208,19 +208,19 @@ const DomainGraphInner2: FC = () => {
             <AddLinkageModal
                 open={!!pendingConnection}
                 onClose={() => setPendingConnection(null)}
-                presetSide1={
-                    pendingConnection
-                        ? fqidToSideRef(pendingConnection.sourceFqid)
-                        : undefined
-                }
-                presetSide2={
-                    pendingConnection
-                        ? fqidToSideRef(pendingConnection.targetFqid)
-                        : undefined
-                }
-                onCreated={() => {
-                    setPendingConnection(null);
-                }}
+                //presetSide1={
+                //    pendingConnection
+                //        ? fqidToSideRef(pendingConnection.sourceFqid)
+                //        : undefined
+                //}
+                //presetSide2={
+                //    pendingConnection
+                //        ? fqidToSideRef(pendingConnection.targetFqid)
+                //        : undefined
+                //}
+                //onCreated={() => {
+                //    setPendingConnection(null);
+                //}}
             />
         </div>
     );

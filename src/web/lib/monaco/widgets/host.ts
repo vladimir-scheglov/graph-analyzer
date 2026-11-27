@@ -179,25 +179,25 @@ export function setupWidgetHost(
   const cursorSub = editor.onDidChangeCursorPosition(schedule);
   const modelSub = editor.onDidChangeModelContent(schedule);
 
-  editor.addCommand(monaco.KeyCode.Escape, () => {
-    if (currentActions.length === 0) return;
-
-    // Не трогаем Esc, если открыт suggest или find
-    const sw = document.querySelector(".suggest-widget") as HTMLElement | null;
-    if (
-      sw &&
-      sw.classList.contains("visible") &&
-      sw.querySelectorAll(".monaco-list-row").length > 0
-    )
-      return;
-    if (document.querySelector(".find-widget.visible")) return;
-
-    dismissedKey = currentKey();
-    currentActions = [];
-    currentCtx = null;
-    currentLine = -1;
-    render();
-    editor.focus();
+  editor.addAction({
+    id: "dg-widget-host-dismiss",
+    label: "Скрыть панель действий",
+    keybindings: [monaco.KeyCode.Escape],
+    precondition:
+      "!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible && !renameInputVisible",
+    run: () => {
+      if (currentActions.length === 0) return;
+      dismissedKey = currentKey();
+      currentActions = [];
+      currentCtx = null;
+      currentLine = -1;
+      render();
+      try {
+        editor.focus();
+      } catch {
+        /* ignore */
+      }
+    },
   });
 
   update();

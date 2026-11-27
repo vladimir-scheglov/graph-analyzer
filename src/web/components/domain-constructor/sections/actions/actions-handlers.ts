@@ -1,67 +1,112 @@
-import type { YamlDocument } from "../../yaml/document";
+import { isSeq } from "yaml";
+import type { YamlDocument, YamlPath } from "../../yaml/document";
+import { uniqueId } from "../entities/entity-utils";
+import {
+  ACTION_TYPES,
+  normalizeActionType,
+  typeMeta,
+  validateActionId,
+  type ActionType,
+} from "./action-model";
 
-// ============ Константы ============
+export { ACTION_TYPES, validateActionId };
+export type { ActionType };
 
-export const ACTION_TYPES = [
-  { value: "open_panel", label: "Открыть панель" },
-  { value: "open_modal", label: "Открыть модальное окно" },
-  { value: "open_page", label: "Открыть полноэкранную карточку" },
-  { value: "opengraphview", label: "Открыть граф связей" },
-  { value: "openboardview", label: "Открыть доску" },
-  { value: "open_list", label: "Открыть списочное представление" },
-  { value: "open_tree", label: "Открыть дерево" },
-  { value: "open_view", label: "Открыть представление без контекста" },
-  { value: "remove", label: "Удалить объект" },
-  { value: "bulk", label: "Массовое действие" },
-  { value: "tree_bulk", label: "Массовое действие в дереве" },
-  { value: "setattributevalue", label: "Установить значение атрибута" },
-  { value: "automation", label: "Запустить автоматизацию" },
-  { value: "scenario", label: "Запустить сценарий" },
-  { value: "generateqrcode", label: "Сгенерировать QR-код" },
-  { value: "copyentitylink", label: "Скопировать ссылку на объект" },
-  { value: "open_external_widget_modal", label: "Открыть внешний виджет" },
-] as const;
+// ============ toolkit ============
+const arr = (doc: YamlDocument, path: YamlPath): any[] => {
+  const v = doc.get(path);
+  return Array.isArray(v) ? v : [];
+};
+const plain = (v: unknown): any => JSON.parse(JSON.stringify(v ?? null));
 
-export type ActionType = (typeof ACTION_TYPES)[number]["value"];
-
-/** Типы, которым нужен `entity`. */
-export const TYPES_WITH_ENTITY: ActionType[] = [
-  "open_panel",
-  "open_modal",
-  "open_page",
-  "opengraphview",
-  "openboardview",
-  "remove",
-  "bulk",
-  "tree_bulk",
-  "setattributevalue",
-  "automation",
-  "generateqrcode",
-  "copyentitylink",
-];
-
-// ============ CRUD ============
-
-export function findActionIndex(doc: YamlDocument, actionId: string): number {
-  const arr = doc.get(["actions"]);
-  if (!Array.isArray(arr)) return -1;
-  return arr.findIndex((a: any) => a && a.id === actionId);
+function push(doc: YamlDocument, path: YamlPath, item: unknown): number {
+  let node = doc.getNode(path);
+  if (node !== undefined && !isSeq(node)) {
+    doc.set(path, []);
+    node = doc.getNode(path);
+  }
+  const i = isSeq(node) ? node.items.length : 0;
+  doc.set([...path, i], item);
+  return i;
 }
 
+function moveInSeq(
+  doc: YamlDocument,
+  path: YamlPath,
+  from: number,
+  to: number,
+): void {
+  const node = doc.getNode(path);
+  if (!isSeq(node)) return;
+  const len = node.items.length;
+  if (from < 0 || from >= len || to < 0 || to >= len || from === to) return;
+  const [item] = node.items.splice(from, 1);
+  node.items.splice(to, 0, item);
+}
+
+function removeFromSeq(doc: YamlDocument, path: YamlPath, index: number): void {
+  const list = arr(doc, path);
+  if (list.length <= 1) doc.doc.deleteIn(path as any);
+  else doc.doc.deleteIn([...path, index] as any);
+}
+
+function setOrDelete(doc: YamlDocument, path: YamlPath, value: unknown): void {
+  const empty =
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0) ||
+    (value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.keys(value).length === 0);
+  if (empty) doc.doc.deleteIn(path as any);
+  else doc.set(path, value);
+}
+
+export function findActionIndex(doc: YamlDocument, actionId: string): number {
+  return arr(doc, ["actions"]).findIndex((a) => a?.id === actionId);
+}
+
+const base = (doc: YamlDocument, actionId: string): YamlPath | null => {
+  const i = findActionIndex(doc, actionId);
+  return i < 0 ? null : ["actions", i];
+};
+
+export function readAction(
+  doc: YamlDocument,
+  actionId: string,
+): Record<string, unknown> | null {
+  const b = base(doc, actionId);
+  if (!b) return null;
+  const raw = doc.get(b);
+  return raw && typeof raw === "object"
+    ? (raw as Record<string, unknown>)
+    : null;
+}
+
+// ============ CRUD ============
 export function addAction(
   doc: YamlDocument,
-  data: { id: string; type: ActionType; name?: string; entity?: string },
+  data: {
+    id: string;
+    type: ActionType;
+    name?: string;
+    description?: string;
+    entity?: string;
+    extra?: Record<string, unknown>;
+  },
 ): void {
-  const arr = doc.get(["actions"]);
-  const idx = Array.isArray(arr) ? arr.length : 0;
-  doc.set(["actions", idx], {
+  const meta = typeMeta(data.type);
+  const node: Record<string, unknown> = {
     id: data.id,
     type: data.type,
     ...(data.name ? { name: data.name } : {}),
-    ...(data.entity && TYPES_WITH_ENTITY.includes(data.type)
-      ? { entity: data.entity }
-      : {}),
-  });
+    ...(data.description ? { description: data.description } : {}),
+    ...(meta.needsEntity && data.entity ? { entity: data.entity } : {}),
+    ...(data.extra ?? {}),
+  };
+  push(doc, ["actions"], node);
 }
 
 export function updateActionField(
@@ -70,140 +115,420 @@ export function updateActionField(
   field: string,
   value: unknown,
 ): void {
-  const idx = findActionIndex(doc, actionId);
-  if (idx < 0) return;
-  if (value === undefined || value === null || value === "") {
-    doc.doc.deleteIn(["actions", idx, field] as any);
-  } else {
-    doc.set(["actions", idx, field], value);
-  }
+  const b = base(doc, actionId);
+  if (b) setOrDelete(doc, [...b, field], value);
+}
+
+export function updateActionPath(
+  doc: YamlDocument,
+  actionId: string,
+  path: readonly (string | number)[],
+  value: unknown,
+): void {
+  const b = base(doc, actionId);
+  if (b) setOrDelete(doc, [...b, ...path], value);
 }
 
 export function deleteAction(doc: YamlDocument, actionId: string): void {
-  const idx = findActionIndex(doc, actionId);
-  if (idx < 0) return;
-  doc.doc.deleteIn(["actions", idx] as any);
+  const b = base(doc, actionId);
+  if (b) doc.doc.deleteIn(b as any);
 }
 
-// ============ Change type (нужно чистить несовместимые поля) ============
+export function duplicateAction(
+  doc: YamlDocument,
+  actionId: string,
+): string | null {
+  const b = base(doc, actionId);
+  if (!b) return null;
+  const src = doc.get(b);
+  if (!src) return null;
+  const used = new Set(
+    arr(doc, ["actions"])
+      .map((a) => a?.id)
+      .filter(Boolean),
+  );
+  const newId = uniqueId(`${actionId}Copy`.slice(0, 63), used);
+  const copy = plain(src);
+  copy.id = newId;
+  if (copy.name) copy.name = `${copy.name} (копия)`;
+  push(doc, ["actions"], copy);
+  return newId;
+}
 
+/** Смена типа: сохраняет id/name/description/entity, очищает несовместимые поля. */
 export function changeActionType(
   doc: YamlDocument,
   actionId: string,
   newType: ActionType,
 ): void {
-  const idx = findActionIndex(doc, actionId);
-  if (idx < 0) return;
-  const action = doc.get(["actions", idx]) as
-    | Record<string, unknown>
-    | undefined;
-  if (!action) return;
-
-  // Оставляем только универсальные поля
-  const base: Record<string, unknown> = {
-    id: action.id,
+  const b = base(doc, actionId);
+  if (!b) return;
+  const src = doc.get(b) as Record<string, unknown> | undefined;
+  if (!src) return;
+  const meta = typeMeta(newType);
+  const next: Record<string, unknown> = {
+    id: src.id,
     type: newType,
+    ...(src.name ? { name: src.name } : {}),
+    ...(src.description ? { description: src.description } : {}),
+    ...(meta.needsEntity && src.entity ? { entity: src.entity } : {}),
   };
-  if (action.name) base.name = action.name;
-  if (action.description) base.description = action.description;
-  if (action.entity && TYPES_WITH_ENTITY.includes(newType)) {
-    base.entity = action.entity;
+  if (newType === "open_modal") next.operation = "create";
+  if (newType === "open_page") next.operation = "view";
+  if (newType === "bulk") next.operation = "remove";
+  if (newType === "tree_bulk") {
+    next.operation = "remove";
+    next.bulkSettings = [];
   }
-  doc.set(["actions", idx], base);
+  if (newType === "set_attribute_value") next.values = [];
+  if (newType === "open_external_widget_modal") next.params = { widget: "" };
+  doc.set(b, next);
 }
 
-// ============ values (setattributevalue) ============
+/** Каскадное переименование ID действия во всех ссылках схемы. */
+export function renameAction(
+  doc: YamlDocument,
+  oldId: string,
+  newId: string,
+): number {
+  const b = base(doc, oldId);
+  if (!b || oldId === newId) return 0;
+  const domainId = String(doc.get(["id"]) ?? "");
+  const oldFq = `${domainId}/${oldId}`.toLowerCase();
+  const newFq = `${domainId}/${newId}`;
+  let n = 0;
+  doc.set([...b, "id"], newId);
 
-export function addActionValue(doc: YamlDocument, actionId: string): void {
-  const idx = findActionIndex(doc, actionId);
-  if (idx < 0) return;
-  const values = doc.get(["actions", idx, "values"]);
-  const i = Array.isArray(values) ? values.length : 0;
-  doc.set(["actions", idx, "values", i], { attribute: "", value: "" });
+  const KEYS = new Set(["action", "openView"]);
+  const walk = (node: unknown, path: YamlPath) => {
+    if (node == null || path.length > 16) return;
+    if (Array.isArray(node)) {
+      node.forEach((v, i) => walk(v, [...path, i]));
+      return;
+    }
+    if (typeof node !== "object") return;
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      if (KEYS.has(k) && typeof v === "string") {
+        if (v === oldId) {
+          doc.set([...path, k], newId);
+          n++;
+        } else if (v.toLowerCase() === oldFq) {
+          doc.set([...path, k], newFq);
+          n++;
+        }
+      }
+      walk(v, [...path, k]);
+    }
+  };
+  for (const section of ["views", "mixins", "widgets", "accessRules"]) {
+    walk(doc.get([section]), [section]);
+  }
+  return n;
 }
 
-export function removeActionValue(
+/** Массовое исправление устаревших имён типов. */
+export function normalizeActionTypes(doc: YamlDocument): number {
+  let n = 0;
+  arr(doc, ["actions"]).forEach((a, i) => {
+    const raw = String(a?.type ?? "");
+    const canonical = normalizeActionType(raw);
+    if (!raw || canonical === raw) return;
+    doc.set(["actions", i, "type"], canonical);
+    n++;
+  });
+  return n;
+}
+
+// ============ set_attribute_value ============
+export function addValue(
   doc: YamlDocument,
   actionId: string,
-  i: number,
+  attribute = "",
 ): void {
-  const idx = findActionIndex(doc, actionId);
-  if (idx < 0) return;
-  doc.doc.deleteIn(["actions", idx, "values", i] as any);
+  const b = base(doc, actionId);
+  if (b) push(doc, [...b, "values"], { attribute, value: true });
 }
 
-export function updateActionValueField(
+export function removeValue(
   doc: YamlDocument,
   actionId: string,
-  i: number,
+  index: number,
+): void {
+  const b = base(doc, actionId);
+  if (b) removeFromSeq(doc, [...b, "values"], index);
+}
+
+export function updateValueField(
+  doc: YamlDocument,
+  actionId: string,
+  index: number,
   field: "attribute" | "value",
   value: unknown,
 ): void {
-  const idx = findActionIndex(doc, actionId);
-  if (idx < 0) return;
-  doc.set(["actions", idx, "values", i, field], value);
+  const b = base(doc, actionId);
+  if (b) setOrDelete(doc, [...b, "values", index, field], value);
 }
 
-// ============ Валидация ============
+export function moveValue(
+  doc: YamlDocument,
+  actionId: string,
+  from: number,
+  to: number,
+): void {
+  const b = base(doc, actionId);
+  if (b) moveInSeq(doc, [...b, "values"], from, to);
+}
 
-export function validateActionId(id: string): string | null {
-  if (!id) return "ID обязателен";
-  if (id.length > 63) return "Не более 63 символов";
-  if (!/^[A-Za-z][A-Za-z0-9_.]*$/.test(id)) {
-    return "Только латинские буквы, цифры, _ и .";
+// ============ use-списки (attributes / linkages) ============
+export type UseKind = "attributes" | "linkages";
+
+export function setUseType(
+  doc: YamlDocument,
+  actionId: string,
+  path: readonly (string | number)[],
+  kind: UseKind,
+  type: "all" | "specific" | null,
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  const full = [...b, ...path, kind];
+  if (!type) {
+    doc.doc.deleteIn(full as any);
+    return;
   }
-  return null;
-}
-
-export function getActionTypeLabel(type: string): string {
-  return ACTION_TYPES.find((t) => t.value === type)?.label ?? type;
-}
-
-/** Требования по типу действия: какие поля обязательны. */
-export function getActionRequirements(type: ActionType): {
-  requiresEntity: boolean;
-  requiresModal?: boolean;
-  requiresPanel?: boolean;
-  requiresView?: boolean;
-  requiresPageView?: boolean;
-  requiresScenario?: boolean;
-} {
-  switch (type) {
-    case "open_panel":
-      return { requiresEntity: true, requiresPanel: true };
-    case "open_modal":
-      return { requiresEntity: true, requiresModal: true };
-    case "open_page":
-      return { requiresEntity: true, requiresPageView: true };
-    case "open_list":
-      return { requiresEntity: false, requiresView: true };
-    case "open_tree":
-      return { requiresEntity: false, requiresView: true };
-    case "open_view":
-      return { requiresEntity: false, requiresView: true };
-    case "openboardview":
-      return { requiresEntity: true };
-    case "opengraphview":
-      return { requiresEntity: true };
-    case "remove":
-      return { requiresEntity: true };
-    case "bulk":
-      return { requiresEntity: true };
-    case "tree_bulk":
-      return { requiresEntity: false };
-    case "setattributevalue":
-      return { requiresEntity: true };
-    case "automation":
-      return { requiresEntity: false };
-    case "scenario":
-      return { requiresEntity: false, requiresScenario: true };
-    case "generateqrcode":
-      return { requiresEntity: true };
-    case "copyentitylink":
-      return { requiresEntity: true };
-    case "open_external_widget_modal":
-      return { requiresEntity: false };
-    default:
-      return { requiresEntity: false };
+  if (type === "all") {
+    doc.set(full, { type: "all" });
+    return;
   }
+  const existing = arr(doc, [...full, "use"]);
+  doc.set(full, { type: "specific", use: existing });
+}
+
+export function addUseItem(
+  doc: YamlDocument,
+  actionId: string,
+  path: readonly (string | number)[],
+  kind: UseKind,
+  value = "",
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  const full = [...b, ...path, kind];
+  doc.set(full, { type: "specific", use: arr(doc, [...full, "use"]) });
+  push(
+    doc,
+    [...full, "use"],
+    kind === "attributes" ? { attribute: value } : { widget: value },
+  );
+}
+
+export function removeUseItem(
+  doc: YamlDocument,
+  actionId: string,
+  path: readonly (string | number)[],
+  kind: UseKind,
+  index: number,
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  removeFromSeq(doc, [...b, ...path, kind, "use"], index);
+}
+
+export function updateUseItem(
+  doc: YamlDocument,
+  actionId: string,
+  path: readonly (string | number)[],
+  kind: UseKind,
+  index: number,
+  value: string,
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  doc.set(
+    [
+      ...b,
+      ...path,
+      kind,
+      "use",
+      index,
+      kind === "attributes" ? "attribute" : "widget",
+    ],
+    value,
+  );
+}
+
+export function moveUseItem(
+  doc: YamlDocument,
+  actionId: string,
+  path: readonly (string | number)[],
+  kind: UseKind,
+  from: number,
+  to: number,
+): void {
+  const b = base(doc, actionId);
+  if (b) moveInSeq(doc, [...b, ...path, kind, "use"], from, to);
+}
+
+// ============ tree_bulk.bulkSettings ============
+export function addBulkSetting(
+  doc: YamlDocument,
+  actionId: string,
+  entity = "",
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  push(doc, [...b, "bulkSettings"], {
+    entity,
+    attributes: { type: "all" },
+    linkages: { type: "all" },
+  });
+}
+
+export function removeBulkSetting(
+  doc: YamlDocument,
+  actionId: string,
+  index: number,
+): void {
+  const b = base(doc, actionId);
+  if (b) removeFromSeq(doc, [...b, "bulkSettings"], index);
+}
+
+export function updateBulkSettingEntity(
+  doc: YamlDocument,
+  actionId: string,
+  index: number,
+  entity: string,
+): void {
+  const b = base(doc, actionId);
+  if (b) setOrDelete(doc, [...b, "bulkSettings", index, "entity"], entity);
+}
+
+export function moveBulkSetting(
+  doc: YamlDocument,
+  actionId: string,
+  from: number,
+  to: number,
+): void {
+  const b = base(doc, actionId);
+  if (b) moveInSeq(doc, [...b, "bulkSettings"], from, to);
+}
+
+// ============ scenario.hooks ============
+export function setHookEnabled(
+  doc: YamlDocument,
+  actionId: string,
+  hook: string,
+  enabled: boolean,
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  const full = [...b, "hooks", hook];
+  if (!enabled) {
+    doc.doc.deleteIn(full as any);
+    const hooks = doc.get([...b, "hooks"]);
+    if (hooks && typeof hooks === "object" && Object.keys(hooks).length === 0) {
+      doc.doc.deleteIn([...b, "hooks"] as any);
+    }
+    return;
+  }
+  doc.set(full, { notify: {}, artifacts: {} });
+}
+
+export function updateHookField(
+  doc: YamlDocument,
+  actionId: string,
+  hook: string,
+  path: readonly (string | number)[],
+  value: unknown,
+): void {
+  const b = base(doc, actionId);
+  if (b) setOrDelete(doc, [...b, "hooks", hook, ...path], value);
+}
+
+// ============ params (внешний виджет) ============
+export function setParam(
+  doc: YamlDocument,
+  actionId: string,
+  key: string,
+  value: unknown,
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  if (!key.trim()) return;
+  setOrDelete(doc, [...b, "params", key], value);
+}
+
+export function renameParam(
+  doc: YamlDocument,
+  actionId: string,
+  oldKey: string,
+  newKey: string,
+): void {
+  const b = base(doc, actionId);
+  if (!b || !newKey.trim() || oldKey === newKey) return;
+  const value = doc.get([...b, "params", oldKey]);
+  doc.doc.deleteIn([...b, "params", oldKey] as any);
+  doc.set([...b, "params", newKey], value);
+}
+
+export function removeParam(
+  doc: YamlDocument,
+  actionId: string,
+  key: string,
+): void {
+  const b = base(doc, actionId);
+  if (b) doc.doc.deleteIn([...b, "params", key] as any);
+}
+
+// ============ graphParams / openBoardsFromGraph ============
+export function updateGraphParam(
+  doc: YamlDocument,
+  actionId: string,
+  field: string,
+  value: unknown,
+): void {
+  const b = base(doc, actionId);
+  if (b) setOrDelete(doc, [...b, "graphParams", field], value);
+}
+
+export function setBoardsFromGraph(
+  doc: YamlDocument,
+  actionId: string,
+  enabled: boolean,
+  name?: string,
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  if (!enabled) {
+    doc.doc.deleteIn([...b, "openBoardsFromGraph"] as any);
+    return;
+  }
+  doc.set([...b, "openBoardsFromGraph"], {
+    openBoards: true,
+    ...(name ? { name } : {}),
+  });
+}
+
+export function updateBoardsName(
+  doc: YamlDocument,
+  actionId: string,
+  name: string,
+): void {
+  const b = base(doc, actionId);
+  if (b) setOrDelete(doc, [...b, "openBoardsFromGraph", "name"], name);
+}
+
+// ============ Контекст open_list ============
+export function setContextMode(
+  doc: YamlDocument,
+  actionId: string,
+  mode: "none" | "attribute" | "linkage" | "join",
+): void {
+  const b = base(doc, actionId);
+  if (!b) return;
+  for (const k of ["attribute", "linkage", "join", "side", "widgetId"]) {
+    doc.doc.deleteIn([...b, k] as any);
+  }
+  if (mode === "none") return;
+  doc.set([...b, mode], "");
 }

@@ -46,6 +46,8 @@ import { ViewGraphModal } from '../modals/ViewGraphModal';
 import { YamlFulltextSearchModal } from '../modals/YamlFulltextSearchModal';
 import { GeneratedPreviewModal } from '../modals/GeneratedPreviewModal';
 import { ChangelogModal } from '../modals/ChangelogModal';
+import { CacheDiff } from '../../../shared/types';
+import { WhatsNewModal } from '../modals/WhatsNewModal';
 
 
 export interface AppModalsProps {
@@ -64,6 +66,7 @@ export interface AppModalsProps {
     showDontShowAgain?: boolean;
     dontShowCacheToast?: boolean;
     onDontShowCacheToastChange?: (checked: boolean) => void;
+    cacheDiff: CacheDiff | null;
 }
 
 export function AppModals(props: AppModalsProps) {
@@ -179,6 +182,7 @@ export function AppModals(props: AppModalsProps) {
             <GeneratedPreviewModal />
             <ChangelogModal />
             <Dialog />
+            <WhatsNewModal diff={props.cacheDiff} server={props.remoteInfo?.server || null} />
         </>
     );
 }

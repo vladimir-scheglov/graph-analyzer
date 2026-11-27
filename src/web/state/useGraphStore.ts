@@ -574,6 +574,10 @@ export interface GraphState {
     filePath: string,
     pos: { lineNumber: number; column: number },
   ) => void;
+  yamlEditorThemeId: string | null;
+  setYamlEditorThemeId: (id: string | null) => void;
+  whatsNewOpen: boolean;
+  setWhatsNewOpen: (v: boolean) => void;
 }
 
 // ============ Хелперы для чтения localStorage ============
@@ -1382,6 +1386,25 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       } catch {}
       return { editorScrollPositions: next };
     }),
+  yamlEditorThemeId: (() => {
+    try {
+      const v = localStorage.getItem("dg-yaml-editor-theme");
+      return v && v.length > 0 ? v : null;
+    } catch {
+      return null;
+    }
+  })(),
+  setYamlEditorThemeId: (id) => {
+    try {
+      if (id === null) localStorage.removeItem("dg-yaml-editor-theme");
+      else localStorage.setItem("dg-yaml-editor-theme", id);
+    } catch {
+      /* ignore */
+    }
+    set({ yamlEditorThemeId: id });
+  },
+  whatsNewOpen: false,
+  setWhatsNewOpen: (v) => set({ whatsNewOpen: v }),
 
   // Сброс всего
   resetAll: () =>

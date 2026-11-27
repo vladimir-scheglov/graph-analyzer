@@ -6,6 +6,8 @@ import type { ModelIndexLike } from "../resolver/ref-resolver";
 import { RefResolver } from "../resolver/ref-resolver";
 import { InheritanceResolver } from "../resolver/inheritance";
 import { MixinResolver } from "../resolver/mixins";
+import { createCommitPipeline } from "../perf/fast-commit";
+import { normalizeModelIndex } from "../resolver/model-index-safe";
 
 // ============ Снимок ============
 
@@ -89,6 +91,7 @@ export interface EditorStore {
   refResolver: () => RefResolver;
   inheritanceResolver: () => InheritanceResolver;
   mixinResolver: () => MixinResolver;
+  revision: number;
 }
 
 interface InitArgs {
@@ -123,6 +126,16 @@ function getResolvers(modelIndex: ModelIndexLike) {
   return resolverCache;
 }
 
+const pipeline = createCommitPipeline({
+  serialize: (d) => d.toString(),
+  onYaml: (yaml) => {
+    // emitChange внутри DomainConstructor уже дебаунсит 400 мс —
+    // здесь только отдаём текст наружу, никакого setState({ yaml })
+    useEditorStore.getState().onYamlChange?.(yaml);
+  },
+  delay: 160,
+});
+
 // ============ Store ============
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -131,7 +144,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   schema: EMPTY_SCHEMA,
   pathMap: new Map(),
   structuralErrors: [],
-  modelIndex: {
+  revision: 0,
+  modelIndex: normalizeModelIndex({
     generatedAt: "",
     domains: [],
     entitiesByFqid: {},
@@ -144,7 +158,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     schemasByDomain: {},
     viewWidgets: [],
     viewGroups: [],
-  },
+  }),
   isPublished: false,
   selectionKey: null,
   activeTab: "entities",
@@ -167,7 +181,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       schema: parsed.schema,
       pathMap: parsed.pathMap,
       structuralErrors: parsed.structuralErrors,
-      modelIndex,
+      modelIndex: normalizeModelIndex(modelIndex),
       isPublished,
       selectionKey: null,
       activeTab: initialTab ?? "entities",
@@ -176,30 +190,19 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       lastCommittedYaml: yaml,
       onYamlChange,
     });
+    pipeline.flush(get().doc);
   },
 
   commit: (fn) => {
-    const { doc, undoStack, selectionKey, onYamlChange } = get();
-    const before = doc.toString();
-    const result = fn(doc);
-    const after = typeof result === "string" ? result : doc.toString();
-    if (after === before) return;
-
-    const newUndo = [
-      ...undoStack,
-      { yaml: before, selectionKey, ts: Date.now() },
-    ].slice(-HISTORY_LIMIT);
-
-    // doc уже мутирован — пересобираем schema/pathMap из него.
-    const parsed = parseDomainSchema(doc);
+    const { doc, schema, revision } = get();
+    if (!doc) return;
+    const { result, schema: nextSchema } = pipeline.apply(doc, schema, fn);
     set({
-      schema: parsed.schema,
-      pathMap: parsed.pathMap,
-      structuralErrors: parsed.structuralErrors,
-      undoStack: newUndo,
-      redoStack: [],
+      schema: nextSchema,
+      revision: revision + 1,
+      ...(typeof result === "string" ? { selectionKey: result } : {}),
     });
-    onYamlChange?.(after);
+    pipeline.schedule(doc);
   },
 
   applyYaml: (yaml, opts) => {
@@ -226,6 +229,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       undoStack: stack,
       redoStack: pushHistory ? [] : get().redoStack,
     });
+
+    pipeline.flush(get().doc);
   },
 
   undo: () => {
@@ -250,6 +255,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       undoStack: undoStack.slice(0, -1),
       redoStack: [...redoStack, current],
     });
+
+    pipeline.flush(get().doc);
   },
 
   redo: () => {
@@ -274,6 +281,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       redoStack: redoStack.slice(0, -1),
       undoStack: [...undoStack, current].slice(-HISTORY_LIMIT),
     });
+
+    pipeline.flush(get().doc);
   },
 
   canUndo: () => get().undoStack.length > 0,
@@ -290,6 +299,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       pathMap: parsed.pathMap,
       structuralErrors: parsed.structuralErrors,
     });
+
+    pipeline.flush(get().doc);
   },
 
   refResolver: () => getResolvers(get().modelIndex).ref,
@@ -313,3 +324,5 @@ export const selectSelectedLinkage = (s: EditorStore) => {
   const id = s.selectionKey.slice("linkage:".length);
   return s.schema.linkages.find((l) => l.id === id) ?? null;
 };
+
+export { pipeline as commitPipeline };

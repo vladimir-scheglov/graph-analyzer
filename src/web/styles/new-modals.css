@@ -2575,3 +2575,13 @@
 .auto-recommendations__group__sev--info .material-symbols-outlined {
     color: var(--accent);
 }
+.yaml-fold-line-count {
+  color: var(--text-500, #64748b);
+  font-style: italic;
+  font-size: 0.88em;
+  margin-left: 4px;
+  opacity: 0.75;
+  user-select: none;
+  pointer-events: none;
+  letter-spacing: 0;
+}

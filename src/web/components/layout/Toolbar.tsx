@@ -13,6 +13,7 @@ import { ActiveModesBar } from "./ActiveModesBar";
 import { CacheMenu } from "../popovers/CacheMenu";
 import { fitActiveOrAll } from '../../lib/fit';
 import { confirmDialog } from '../../lib/dialogs';
+import { CacheDiff } from '../../../shared/types';
 
 export interface ToolbarProps {
     counts: { domain: number; missing: number; broken: number; linkage: number; fqid: number };
@@ -43,6 +44,7 @@ export interface ToolbarProps {
     onResetAll: () => void;
     onRelayout: () => void;
     onShowToast: () => void;
+    cacheDiff: CacheDiff | null;
 }
 
 export function Toolbar(props: ToolbarProps) {
@@ -55,6 +57,7 @@ export function Toolbar(props: ToolbarProps) {
     const rfInstance = useGraphStore((s) => s.rfInstance);
     const theme = useGraphStore((s) => s.theme);
     const setViewMode = useGraphStore((s) => s.setViewMode);
+    const { cacheDiff } = props; 
 
     const cycleActive = !!props.cycleHighlight;
     const analysisActive =
@@ -183,6 +186,20 @@ export function Toolbar(props: ToolbarProps) {
                 </Popover>
 
                 <div className="toolbar__spacer" />
+
+                {cacheDiff && (cacheDiff.added.length + cacheDiff.removed.length + cacheDiff.changed.length) > 0 && (
+                    <button
+                        className="btn btn--small"
+                        onClick={() => useGraphStore.getState().setWhatsNewOpen(true)}
+                        title="Что нового с последнего обновления"
+                    >
+                        <MIcon name="celebration" size="sm" />
+                        <span>Что нового</span>
+                        <span className="badge">
+                            {cacheDiff.added.length + cacheDiff.removed.length + cacheDiff.changed.length}
+                        </span>
+                    </button>
+                )}
 
                 {props.remoteInfo?.server && (
                     <Popover

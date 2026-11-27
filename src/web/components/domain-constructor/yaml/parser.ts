@@ -28,6 +28,11 @@ import type {
   TransitiveLinkageJoin,
   ExchangeSettingsSchema,
   ExchangeEntitySettings,
+  MergeStrategyType,
+  ReconciliationRule,
+  SourcePriorityItem,
+  IdentificationRule,
+  IdentificationNode,
 } from "../types";
 
 // ============ Публичный API ============
@@ -356,6 +361,8 @@ function parseEntity(
     kind: raw.kind as EntitySchema["kind"],
     attributes,
     sorting: sorting.length ? sorting : undefined,
+    identification: parseIdentification(raw.identification),
+    reconciliation: parseReconciliation(raw.reconciliation),
     projection: Array.isArray(raw.projection)
       ? (raw.projection as any[])
           .filter((p) => p && typeof p.attribute === "string")
@@ -431,6 +438,7 @@ function parseAttribute(
       : undefined,
     incrementTemplate: str(raw.incrementTemplate),
     searchable: bool(raw.searchable),
+    inheritedFrom: str(raw.inheritedFrom),
   };
 }
 
@@ -483,6 +491,29 @@ function parseDataType(
             (t) => t && typeof t.from === "string" && typeof t.to === "string",
           )
           .map((t) => ({ from: t.from, to: t.to }))
+      : undefined,
+    finals: Array.isArray(raw.finals)
+      ? (raw.finals as unknown[]).map((f) => String(f))
+      : undefined,
+
+    sorting: Array.isArray(raw.sorting)
+      ? (raw.sorting as any[])
+          .filter((s) => s && typeof s.id === "string")
+          .map((s) => ({
+            id: s.id as string,
+            name: typeof s.name === "string" ? s.name : undefined,
+            by: Array.isArray(s.by)
+              ? (s.by as any[])
+                  .filter((b) => b && typeof b.attribute === "string")
+                  .map((b) => ({
+                    attribute: b.attribute as string,
+                    direction:
+                      b.direction === "desc"
+                        ? ("desc" as const)
+                        : ("asc" as const),
+                  }))
+              : [],
+          }))
       : undefined,
     attributes: Array.isArray(raw.attributes)
       ? (raw.attributes as any[])
@@ -540,6 +571,31 @@ function parseLinkage(
           .filter((s) => s && typeof s.attribute === "string")
           .map((s) => ({ attribute: s.attribute }))
       : undefined,
+    sorting: Array.isArray(raw.sorting)
+      ? (raw.sorting as any[])
+          .filter((s) => s && typeof s.id === "string")
+          .map((s) => ({
+            id: s.id,
+            name: str(s.name),
+            createIndex: bool(s.createIndex),
+            by: Array.isArray(s.by)
+              ? (s.by as any[])
+                  .filter((b) => b && typeof b.attribute === "string")
+                  .map((b) => ({
+                    attribute: b.attribute,
+                    direction: (b.direction === "desc" ? "desc" : "asc") as
+                      | "asc"
+                      | "desc",
+                  }))
+              : [],
+          }))
+      : undefined,
+    side1Descendants: Array.isArray(raw.side1Descendants)
+      ? (raw.side1Descendants as unknown[]).map(String)
+      : undefined,
+    side2Descendants: Array.isArray(raw.side2Descendants)
+      ? (raw.side2Descendants as unknown[]).map(String)
+      : undefined,
   };
 }
 
@@ -592,7 +648,8 @@ function parseView(
 ): ViewSchema {
   const id = String(raw.id);
   pathMap.set(`view:${id}`, path);
-
+  const list = (v: unknown): any[] | undefined =>
+    Array.isArray(v) ? v : undefined;
   return {
     path,
     id,
@@ -606,14 +663,26 @@ function parseView(
         ? {
             type: str((raw.source as any).type),
             entity: str((raw.source as any).entity),
-            joins: Array.isArray((raw.source as any).joins)
-              ? (raw.source as any).joins
-              : undefined,
+            joins: list((raw.source as any).joins),
           }
         : undefined,
     table: raw.table,
-    actionPanel: Array.isArray(raw.actionPanel) ? raw.actionPanel : undefined,
+    actionPanel: list(raw.actionPanel),
     isMixin: bool(raw.isMixin),
+    // Коллекции обязательны: без них карточки, виджеты и группы «не находятся»,
+    // хотя присутствуют в YAML.
+    views: list(raw.views),
+    widgets: list(raw.widgets),
+    groups: list(raw.groups),
+    tree: raw.tree,
+    variant: str(raw.variant),
+    list: str(raw.list),
+    tabs: list(raw.tabs),
+    defaultTab: str(raw.defaultTab),
+    layout:
+      raw.layout && typeof raw.layout === "object"
+        ? (raw.layout as Record<string, unknown>)
+        : undefined,
   };
 }
 
@@ -922,6 +991,7 @@ function parseTransitiveJoins(raw: unknown): TransitiveLinkageJoin[] {
         side: j.side === 1 || j.side === 2 ? j.side : undefined,
         search,
         joins: parseTransitiveJoins(j.joins),
+        description: str(j.description),
       };
     });
 }
@@ -979,4 +1049,60 @@ function parseExchangeSettings(
     attributeFormats,
     entities: Object.keys(entities).length > 0 ? entities : undefined,
   };
+}
+
+// ============ Identification / Reconciliation ============
+function parseIdentificationNodes(raw: unknown): IdentificationNode[] {
+  if (!Array.isArray(raw)) return [];
+  const out: IdentificationNode[] = [];
+  for (const n of raw as any[]) {
+    if (!n || typeof n !== 'object') continue;
+    if (typeof n.attribute === 'string') out.push({ attribute: n.attribute });
+    else if (Array.isArray(n.or)) out.push({ or: parseIdentificationNodes(n.or) });
+    else if (Array.isArray(n.and)) out.push({ and: parseIdentificationNodes(n.and) });
+  }
+  return out;
+}
+
+function parseIdentification(raw: unknown): IdentificationRule[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: IdentificationRule[] = (raw as any[])
+    .filter((r) => r && typeof r.id === 'string')
+    .map((r) => ({
+      id: r.id,
+      caseSensitive: r.caseSensitive === true ? true : undefined,
+      filter: typeof r.filter === 'string' ? r.filter : undefined,
+      rule: parseIdentificationNodes(r.rule),
+    }));
+  return out.length ? out : undefined;
+}
+
+function parseSources(raw: unknown): SourcePriorityItem[] {
+  return Array.isArray(raw)
+    ? (raw as any[])
+        .filter((s) => s && typeof s.source === 'string')
+        .map((s) => ({ source: s.source }))
+    : [];
+}
+
+function parseReconciliation(raw: unknown): ReconciliationRule[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: ReconciliationRule[] = [];
+  for (const r of raw as any[]) {
+    if (!r || typeof r !== 'object') continue;
+    if (Array.isArray(r.default)) {
+      out.push({ default: parseSources(r.default) });
+      continue;
+    }
+    if (typeof r.attribute !== 'string') continue;
+    out.push({
+      attribute: r.attribute,
+      sourcePriority: parseSources(r.sourcePriority),
+      mergeStrategy:
+        r.mergeStrategy && typeof r.mergeStrategy.type === 'string'
+          ? { type: r.mergeStrategy.type as MergeStrategyType }
+          : undefined,
+    });
+  }
+  return out.length ? out : undefined;
 }

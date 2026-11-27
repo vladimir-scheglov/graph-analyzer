@@ -1,7 +1,8 @@
-import { isMap, isScalar, isSeq } from "yaml";
+import { isMap, isScalar, isSeq, Scalar } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
 import { getAvailableConstraints } from "../../model/compat-tables";
 import { escapeRegExp, uniqueId } from "./entity-utils";
+import type { AttributeSchema } from "../../types";
 
 export type AttributeOwnerType = "entity" | "linkage";
 
@@ -100,7 +101,7 @@ export function addEntity(
     attributes?: Array<Record<string, unknown>>;
   },
 ): void {
-  push(doc, ["entities"], {
+  const plain = {
     id: data.id,
     ...(data.name ? { name: data.name } : {}),
     ...(data.description ? { description: data.description } : {}),
@@ -108,7 +109,16 @@ export function addEntity(
     ...(data.kind && data.kind !== "regular" ? { kind: data.kind } : {}),
     ...(data.inherits ? { inherits: data.inherits } : {}),
     attributes: data.attributes ?? [],
-  });
+  };
+
+  const node = {
+    ...plain,
+    attributes: Array.isArray((plain as any).attributes)
+      ? (plain as any).attributes
+      : [],
+  };
+
+  push(doc, ["entities"], node);
 }
 
 export function updateEntityField(
@@ -694,3 +704,169 @@ export function validateDataId(id: string): string | null {
 }
 
 export const validateEntityId = validateDataId;
+
+/**
+ * Переименование сущности с переписыванием всех ссылок в схеме:
+ * наследование, стороны связей, Reference-атрибуты, представления,
+ * правила данных, действия, колонки таблиц и ключ настроек обмена.
+ * Возвращает количество обновлённых ссылок.
+ */
+export function renameEntity(doc: YamlDocument, oldId: string, newId: string): number {
+  const idx = findEntityIndex(doc, oldId);
+  if (idx < 0 || oldId === newId) return 0;
+
+  const domainId = String(doc.get(['id']) ?? '');
+  const oldFqid = `${domainId}/${oldId}`;
+  const newFqid = `${domainId}/${newId}`;
+  let count = 0;
+
+  doc.set(['entities', idx, 'id'], newId);
+
+  const anyList = (path: YamlPath): any[] => {
+    const v = doc.get(path);
+    return Array.isArray(v) ? v : [];
+  };
+
+  const fix = (path: YamlPath): void => {
+    const v = doc.get(path);
+    if (typeof v !== 'string') return;
+    if (v === oldId) { doc.set(path, newId); count++; return; }
+    if (v.toLowerCase() === oldFqid.toLowerCase()) { doc.set(path, newFqid); count++; }
+  };
+
+  // наследование
+  anyList(['entities']).forEach((_, i) => fix(['entities', i, 'inherits']));
+
+  // атрибуты сущностей и связей: Reference, элементы массивов, источники префиксов
+  (['entities', 'linkages'] as const).forEach((section) => {
+    anyList([section]).forEach((_, i) => {
+      anyList([section, i, 'attributes']).forEach((_, ai) => {
+        const base: YamlPath = [section, i, 'attributes', ai];
+        fix([...base, 'entity']);
+        fix([...base, 'item', 'entity']);
+        anyList([...base, 'prefixRules']).forEach((_, ri) =>
+          fix([...base, 'prefixRules', ri, 'source', 'entity']));
+      });
+    });
+  });
+
+  // стороны связей
+  anyList(['linkages']).forEach((_, i) => {
+    fix(['linkages', i, 'side1']);
+    fix(['linkages', i, 'side2']);
+  });
+
+  // представления: карточки, списки, join-колонки
+  anyList(['views']).forEach((_, vi) => {
+    fix(['views', vi, 'entity']);
+    fix(['views', vi, 'source', 'entity']);
+    anyList(['views', vi, 'table', 'columns']).forEach((_, ci) =>
+      fix(['views', vi, 'table', 'columns', ci, 'join', 'entity']));
+  });
+
+  // деревья, правила данных, действия
+  anyList(['trees']).forEach((_, i) => fix(['trees', i, 'entity']));
+  anyList(['dataRules']).forEach((_, i) => fix(['dataRules', i, 'entity']));
+  anyList(['actions']).forEach((_, i) => {
+    fix(['actions', i, 'entity']);
+    anyList(['actions', i, 'bulkSettings']).forEach((_, bi) =>
+      fix(['actions', i, 'bulkSettings', bi, 'entity']));
+  });
+
+  // колонки пользовательских таблиц (Reference)
+  anyList(['dataTypes']).forEach((_, i) => {
+    anyList(['dataTypes', i, 'attributes']).forEach((_, ai) =>
+      fix(['dataTypes', i, 'attributes', ai, 'entity']));
+  });
+
+  // настройки обмена: переименование ключа карты
+  const ex = doc.getNode(['exchangeSettings', 'entities']);
+  if (ex && isMap(ex)) {
+    for (const pair of ex.items as any[]) {
+      const keyVal = pair?.key?.value ?? pair?.key;
+      if (typeof keyVal === 'string' && keyVal.toLowerCase() === oldId.toLowerCase()) {
+        pair.key = new Scalar(newId);
+        count++;
+        break;
+      }
+    }
+  }
+
+  return count;
+}
+// ============ Наследование: переопределение / подтягивание / откат ============
+function plainAttribute(attr: AttributeSchema | Record<string, any>): Record<string, unknown> {
+  const copy = JSON.parse(JSON.stringify(attr));
+  delete copy.path;
+  return copy;
+}
+
+/** Создать собственную копию родительского атрибута с маркером inheritedFrom. */
+export function overrideAttributeFromParent(
+  doc: YamlDocument,
+  entityId: string,
+  attr: AttributeSchema,
+  parentFqid: string,
+): string | null {
+  const idx = findEntityIndex(doc, entityId);
+  if (idx < 0 || !attr?.id) return null;
+  const attrs = (doc.get(["entities", idx, "attributes"]) as any[]) ?? [];
+  if (attrs.some((a) => a?.id === attr.id)) return null;
+  const node = plainAttribute(attr);
+  node.inheritedFrom = parentFqid;
+  doc.appendToArray(["entities", idx, "attributes"], node);
+  return attr.id;
+}
+
+/** Перенести отдельные поля родителя в собственную запись атрибута. */
+export function pullAttributeFields(
+  doc: YamlDocument,
+  entityId: string,
+  attrId: string,
+  parent: AttributeSchema,
+  keys: readonly string[],
+): number {
+  const loc = findOwnerAttrLocation(doc, "entity", entityId, attrId);
+  if (!loc) return 0;
+  const src = plainAttribute(parent);
+  let n = 0;
+  for (const key of keys) {
+    if (key === "id" || key === "inheritedFrom") continue;
+    const v = src[key];
+    const empty = v === undefined || v === null || v === ""
+      || (Array.isArray(v) && v.length === 0);
+    if (empty) doc.doc.deleteIn([...loc, key] as any);
+    else doc.set([...loc, key], v);
+    n++;
+  }
+  return n;
+}
+
+/** Полностью выровнять собственную запись по родителю (id и маркер сохраняются). */
+export function pullAttributeAll(
+  doc: YamlDocument,
+  entityId: string,
+  attrId: string,
+  parent: AttributeSchema,
+  parentFqid: string,
+): boolean {
+  const loc = findOwnerAttrLocation(doc, "entity", entityId, attrId);
+  if (!loc) return false;
+  const node = plainAttribute(parent);
+  node.id = attrId;
+  node.inheritedFrom = parentFqid;
+  doc.set(loc, node);
+  return true;
+}
+
+/** Удалить собственную копию — атрибут снова становится унаследованным. */
+export function revertAttributeToParent(
+  doc: YamlDocument,
+  entityId: string,
+  attrId: string,
+): boolean {
+  const loc = findOwnerAttrLocation(doc, "entity", entityId, attrId);
+  if (!loc) return false;
+  doc.doc.deleteIn(loc as any);
+  return true;
+}

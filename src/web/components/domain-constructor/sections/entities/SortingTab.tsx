@@ -14,12 +14,14 @@ import {
 } from "./entity-handlers";
 import { useInheritedAttributes } from "./use-inherited-attributes";
 import { EmptyState, InlineText, Switch } from "./ui";
+import { useCommitVoid } from "./commit-void";
 
 export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
     const commit = useEditorStore((s) => s.commit);
     const modelIndex = useEditorStore((s) => s.modelIndex);
     const inherited = useInheritedAttributes(entity, modelIndex);
     const rules = entity.sorting ?? [];
+    const mutate = useCommitVoid();
 
     const [dragBy, setDragBy] = useState<{ rule: number; index: number } | null>(null);
     const [overBy, setOverBy] = useState<{ rule: number; index: number } | null>(null);
@@ -41,7 +43,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                 <div className="ent-toolbar__spacer" />
                 <button
                     className="ent-btn ent-btn--primary"
-                    onClick={() => commit((doc) => addSortingRule(doc, entity.id) ?? void 0)}
+                    onClick={() => mutate((doc) => addSortingRule(doc, entity.id) ?? void 0)}
                 >
                     + Правило сортировки
                 </button>
@@ -53,7 +55,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                     title="Правил сортировки нет"
                     hint="Создайте правило: например, «По названию» (name ↑) или «Сначала новые» (createdAt ↓). Индексацию включайте только для больших объёмов данных."
                     action={
-                        <button className="ent-btn ent-btn--primary" onClick={() => commit((doc) => addSortingRule(doc, entity.id) ?? void 0)}>
+                        <button className="ent-btn ent-btn--primary" onClick={() => mutate((doc) => addSortingRule(doc, entity.id) ?? void 0)}>
                             + Создать правило
                         </button>
                     }
@@ -76,27 +78,27 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                                         if (v !== rule.id && ruleIds.has(v)) return "ID уже используется";
                                         return null;
                                     }}
-                                    onCommit={(v) => commit((doc) => updateSortingRuleField(doc, entity.id, ri, "id", v))}
+                                    onCommit={(v) => mutate((doc) => updateSortingRuleField(doc, entity.id, ri, "id", v))}
                                 />
                             </span>
                             <div style={{ flex: 1, minWidth: 140 }}>
                                 <InlineText
                                     value={rule.name ?? ""}
                                     placeholder="Название правила (напр. «По названию»)"
-                                    onCommit={(v) => commit((doc) => updateSortingRuleField(doc, entity.id, ri, "name", v))}
+                                    onCommit={(v) => mutate((doc) => updateSortingRuleField(doc, entity.id, ri, "name", v))}
                                 />
                             </div>
                             <Switch
                                 small
                                 checked={!!rule.createIndex}
-                                onChange={(v) => commit((doc) => updateSortingRuleField(doc, entity.id, ri, "createIndex", v ? true : undefined))}
+                                onChange={(v) => mutate((doc) => updateSortingRuleField(doc, entity.id, ri, "createIndex", v ? true : undefined))}
                                 label="Создать индекс"
                             />
                             <button
                                 className="ent-iconbtn"
                                 disabled={ri === 0}
                                 title="Выше"
-                                onClick={() => commit((doc) => moveSortingRule(doc, entity.id, ri, ri - 1))}
+                                onClick={() => mutate((doc) => moveSortingRule(doc, entity.id, ri, ri - 1))}
                             >
                                 ↑
                             </button>
@@ -104,14 +106,14 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                                 className="ent-iconbtn"
                                 disabled={ri === rules.length - 1}
                                 title="Ниже"
-                                onClick={() => commit((doc) => moveSortingRule(doc, entity.id, ri, ri + 1))}
+                                onClick={() => mutate((doc) => moveSortingRule(doc, entity.id, ri, ri + 1))}
                             >
                                 ↓
                             </button>
                             <button
                                 className="ent-iconbtn ent-iconbtn--danger"
                                 title="Удалить правило"
-                                onClick={() => commit((doc) => deleteSortingRule(doc, entity.id, ri))}
+                                onClick={() => mutate((doc) => deleteSortingRule(doc, entity.id, ri))}
                             >
                                 ×
                             </button>
@@ -136,7 +138,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                                 onDrop={(e) => {
                                     e.preventDefault();
                                     if (dragBy?.rule === ri && dragBy.index !== bi) {
-                                        commit((doc) => moveSortingBy(doc, entity.id, ri, dragBy.index, bi));
+                                        mutate((doc) => moveSortingBy(doc, entity.id, ri, dragBy.index, bi));
                                     }
                                     setDragBy(null);
                                     setOverBy(null);
@@ -158,7 +160,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                                     className="ent-select"
                                     style={{ flex: 1 }}
                                     value={b.attribute}
-                                    onChange={(e) => commit((doc) => updateSortingByField(doc, entity.id, ri, bi, "attribute", e.target.value))}
+                                    onChange={(e) => mutate((doc) => updateSortingByField(doc, entity.id, ri, bi, "attribute", e.target.value))}
                                 >
                                     <option value="">— атрибут —</option>
                                     {attrOptions.map((a) => (
@@ -171,7 +173,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                                     className="ent-dirbtn"
                                     title="Направление сортировки"
                                     onClick={() =>
-                                        commit((doc) =>
+                                        mutate((doc) =>
                                             updateSortingByField(doc, entity.id, ri, bi, "direction", b.direction === "asc" ? "desc" : "asc"),
                                         )
                                     }
@@ -180,7 +182,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                                 </button>
                                 <button
                                     className="ent-iconbtn ent-iconbtn--danger"
-                                    onClick={() => commit((doc) => removeSortingBy(doc, entity.id, ri, bi))}
+                                    onClick={() => mutate((doc) => removeSortingBy(doc, entity.id, ri, bi))}
                                 >
                                     ×
                                 </button>
@@ -194,7 +196,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                                 value=""
                                 onChange={(e) => {
                                     if (!e.target.value) return;
-                                    commit((doc) => addSortingBy(doc, entity.id, ri, e.target.value));
+                                    mutate((doc) => addSortingBy(doc, entity.id, ri, e.target.value));
                                 }}
                             >
                                 <option value="">+ добавить атрибут в правило…</option>
