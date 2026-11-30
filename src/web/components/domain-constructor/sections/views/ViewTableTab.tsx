@@ -105,6 +105,7 @@ export const ViewTableTab: FC<Props> = ({ viewId, raw }) => {
                                     />
                                 </div>
                                 <input
+                                    key={`lbl:${str(m?.label)}`}
                                     className="ent-inline vw-item__labelinput" defaultValue={str(m?.label)} placeholder="Название пункта"
                                     onKeyDown={(e) => e.stopPropagation()}
                                     onBlur={(e) => commit((d) => {

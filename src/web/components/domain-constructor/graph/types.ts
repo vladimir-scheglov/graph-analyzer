@@ -14,6 +14,8 @@ export interface EntityNodeData {
   attributeCount: number;
   /** Собственные / унаследованные. */
   inherits?: string | null;
+  /** Не совпал с поиском — приглушается, но остаётся на карте. */
+  dimmed?: boolean;
 }
 
 export interface LinkageEdgeData {
@@ -68,8 +70,10 @@ export type GraphEdgeData =
 
 export interface GraphFilterOptions {
   layers: Set<GraphLayer>;
-  /** Поиск по name/id сущности. */
+  /** Поиск по name/id сущности (подсветка, не фильтрация). */
   search: string;
   /** Только эти типы связей (для слоя linkages). */
   linkageTypes: Set<string>;
+  /** Фокус на сущности: показываются только она и её соседи. */
+  focusFqid?: string | null;
 }

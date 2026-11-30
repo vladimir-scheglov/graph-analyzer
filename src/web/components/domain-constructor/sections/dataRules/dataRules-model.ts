@@ -1009,11 +1009,11 @@ export function validateRule(schema: any, rule: DataRuleRec | null) {
   // Ограничения Zod-схемы текущей версии: публикация будет отклонена.
   if (rule.target === "linkage") {
     add({
-      severity: "warning",
-      tab: "check",
+      severity: "error",
+      tab: "main",
       field: "target",
       message:
-        "Zod текущей версии: target: linkage помечен как «not supported yet» — публикация может быть отклонена",
+        "target: linkage не поддерживается платформой («not supported yet») — публикация будет отклонена. Используйте target: entity со связями в правиле.",
     });
   }
   if (rule.target === "entityAttribute" && rule.effect === "allowed") {

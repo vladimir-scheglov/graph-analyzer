@@ -371,6 +371,9 @@ export const ActionsSection: FC = () => {
                                                     {isLegacyType(meta?.type ?? a.type) && (
                                                         <span className="ent-pill ent-pill--danger" title="Устаревшее имя типа">⚠ тип</span>
                                                     )}
+                                                    {!placementIndex.placements.get(a.id.toLowerCase())?.length && (
+                                                        <span className="ent-pill ent-pill--warn" title="Не размещено в интерфейсе">⚠</span>
+                                                    )}
                                                 </span>
                                                 <span className="ent-entity-item__compact">
                                                     <IssueBadge errors={errors} warnings={warnings} />
@@ -379,9 +382,6 @@ export const ActionsSection: FC = () => {
                                                         <span className="ent-tree__draft" title="Нет в опубликованной модели">●</span>
                                                     )}
                                                 </span>
-                                                {!placementIndex.placements.get(a.id.toLowerCase())?.length && (
-                                                    <span className="ent-pill ent-pill--warn" title="Не размещено в интерфейсе">⚠</span>
-                                                )}
                                             </span>
                                             <span
                                                 className="ent-item__delete"

@@ -57,10 +57,10 @@ export function buildGraph(
     );
   };
 
-  // 1a. Сущности из YAML (own)
+  // 1a. Сущности из YAML (own). Поиск не убирает узлы, а приглушает их —
+  //     карта сохраняет структуру, совпадения подсвечиваются.
   for (const e of schema.entities) {
     const fqid = makeFqid(currentDomainId, e.id);
-    if (!entityMatches(fqid, e.name ?? "", e.id)) continue;
     nodeMap.set(fqid, {
       id: fqid,
       data: {
@@ -71,6 +71,7 @@ export function buildGraph(
         kind: "own",
         attributeCount: e.attributes.length,
         inherits: e.inherits ?? null,
+        dimmed: !!q && !entityMatches(fqid, e.name ?? "", e.id),
       },
     });
   }
@@ -106,8 +107,6 @@ export function buildGraph(
     const name = fromModel?.name ?? fqid.split("/").pop() ?? fqid;
     const entityId = fqid.split("/").pop() ?? fqid;
 
-    if (!entityMatches(fqid, name, entityId)) return;
-
     nodeMap.set(fqid, {
       id: fqid,
       data: {
@@ -118,6 +117,7 @@ export function buildGraph(
         kind: "external",
         attributeCount: fromModel?.attributes?.length ?? 0,
         inherits: fromModel?.inherits ?? null,
+        dimmed: !!q && !entityMatches(fqid, name, entityId),
       },
     });
   }
@@ -284,6 +284,25 @@ export function buildGraph(
         walkJoin(join, rootFqid, 1);
       }
     }
+  }
+
+  // ============ 3. Фокус: сущность + её соседи ============
+  const focus = filter.focusFqid;
+  if (focus && nodeMap.has(focus)) {
+    const neighborhood = new Set<string>([focus]);
+    for (const e of edges) {
+      if (e.source === focus) neighborhood.add(e.target);
+      if (e.target === focus) neighborhood.add(e.source);
+    }
+    return {
+      nodes: nodes.filter((n) => neighborhood.has(n.id)),
+      edges: edges.filter(
+        (e) =>
+          (e.source === focus || e.target === focus) &&
+          neighborhood.has(e.source) &&
+          neighborhood.has(e.target),
+      ),
+    };
   }
 
   return { nodes, edges };

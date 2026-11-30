@@ -197,7 +197,7 @@ export const AddLinkageModal: FC<Props> = ({
 
     return (
         <div className="ent-modal-backdrop" onClick={onClose}>
-            <div className="ent-modal ent-modal--wide ent-scroll" onClick={(e) => e.stopPropagation()}>
+            <div className="ent-modal ent-modal--wide ent-scroll ent" onClick={(e) => e.stopPropagation()}>
                 <h3 className="ent-modal__title">{title ?? 'Новая связь'}</h3>
 
                 {presetSide1 && (

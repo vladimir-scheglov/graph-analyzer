@@ -22,10 +22,21 @@ const IDENT_LITERAL = /\{@(YYYY|YY|MM|DD|prefix|inc)\}/g;
 export function customKindOf(
   schema: DomainSchema,
   dataType: string,
+  modelIndex?: { dataTypes?: Array<{ id: string; domainId: string; kind: string }> },
 ): "Enum" | "Workflow" | "Table" | undefined {
-  const local = dataType.includes("/") ? dataType.split("/")[1] : dataType;
+  if (dataType.includes("/")) {
+    const fqid = dataType.toLowerCase();
+    const local = schema.dataTypes.find(
+      (d) => `${schema.metadata.id.toLowerCase()}/${d.id.toLowerCase()}` === fqid,
+    );
+    if (local) return local.kind;
+    const fromModel = modelIndex?.dataTypes?.find(
+      (d) => `${String(d.domainId).toLowerCase()}/${String(d.id).toLowerCase()}` === fqid,
+    );
+    return fromModel?.kind as "Enum" | "Workflow" | "Table" | undefined;
+  }
   return schema.dataTypes.find(
-    (d) => d.id.toLowerCase() === local.toLowerCase(),
+    (d) => d.id.toLowerCase() === dataType.toLowerCase(),
   )?.kind;
 }
 
@@ -52,14 +63,14 @@ export function validateAttribute(
 
   // ---- тип-специфичные поля ----
   if (attr.dataType === "Reference") {
-    if (!attr.entity) err("Не указана связанная сущность", "type");
+    if (!attr.entity) err("Не указана связанная сущность", "main");
     else if (
       !attr.entity.includes("/") &&
       !ctx.schema.entities.some(
         (e) => e.id.toLowerCase() === attr.entity!.toLowerCase(),
       )
     ) {
-      err(`Сущность «${attr.entity}» не найдена в домене`, "type");
+      err(`Сущность «${attr.entity}» не найдена в домене`, "main");
     }
   }
 

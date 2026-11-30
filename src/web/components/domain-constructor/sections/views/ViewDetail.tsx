@@ -15,6 +15,7 @@ import { EntityWidgetsTab } from './EntityWidgetsTab';
 import { EntityGroupsTab } from './EntityGroupsTab';
 import { EntityCardsTab } from './EntityCardsTab';
 import { ViewUsagesTab } from './ViewUsagesTab';
+import { EntityStructureWorkspace } from './structure/EntityStructureWorkspace';
 import { Row, SectionCard } from './view-ui';
 import {
     entityInfo, exportViewAsJson, exportViewAsYaml, findPublishedView, findViewUsages,
@@ -354,6 +355,7 @@ const ViewDetailBody: FC<{ viewId: string }> = ({ viewId }) => {
     const modelIndex = useEditorStore((s) => s.modelIndex);
     const select = useEditorStore((s) => s.select);
     const commit = useEditorStore((s) => s.commit);
+    const requestUiRulesForView = useEditorStore((s) => s.requestUiRulesForView);
 
     const [tab, setTab] = useState<ViewTab>('main');
     const [exportOpen, setExportOpen] = useState(false);
@@ -375,6 +377,14 @@ const ViewDetailBody: FC<{ viewId: string }> = ({ viewId }) => {
         () => new Set(arr((schema as any)?.views).filter((v) => v?.id !== viewId).map((v) => str(v?.id))),
         [schema, viewId],
     );
+    const uiRulesCount = useMemo(() => {
+        const ids = new Set<string>([viewId]);
+        const v = arr((schema as any)?.views).find((x) => x?.id === viewId);
+        if (v?.type === 'entity') {
+            for (const c of arr(v.views)) if (c?.id) ids.add(c.id);
+        }
+        return arr((schema as any)?.uiRules).filter((r) => ids.has(str(r?.view))).length;
+    }, [schema, viewId]);
 
     /* ── ВСЕ ХУКИ ВЫШЕ ── */
 
@@ -451,6 +461,13 @@ const ViewDetailBody: FC<{ viewId: string }> = ({ viewId }) => {
                                 commit((d) => { newId = duplicateView(d, viewId); });
                                 if (newId) { select(`view:${newId}`); toast.success(`Создана копия «${newId}»`); }
                             }}>⧉ Дублировать</button>
+                        {(type === 'entity' || type === 'list') && (
+                            <button
+                                className="ent-btn ent-btn--sm"
+                                title="UI-правила, действующие на это представление"
+                                onClick={() => requestUiRulesForView(viewId)}
+                            >⚡ Правила{uiRulesCount > 0 ? ` (${uiRulesCount})` : ''}</button>
+                        )}
                         <div className="dt-pop-wrap" ref={exportRef}>
                             <button className="ent-btn ent-btn--sm" aria-haspopup="menu" aria-expanded={exportOpen}
                                 onClick={() => setExportOpen((v) => !v)}>⇩ Экспорт ▾</button>
@@ -532,6 +549,9 @@ const ViewDetailBody: FC<{ viewId: string }> = ({ viewId }) => {
                             <ViewMainTab viewId={viewId} raw={raw} />
                             {showTreeJoins && <TreeSourceJoins viewId={viewId} raw={raw} />}
                         </>
+                    )}
+                    {tab === 'structure' && (
+                        <EntityStructureWorkspace viewId={viewId} onSelect={select} modelIndex={modelIndex} />
                     )}
                     {tab === 'columns' && <ViewColumnsTab viewId={viewId} raw={raw} />}
                     {tab === 'table' && <ViewTableTab viewId={viewId} raw={raw} />}

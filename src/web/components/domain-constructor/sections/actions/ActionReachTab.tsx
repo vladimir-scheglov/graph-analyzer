@@ -2,7 +2,7 @@ import { useMemo, useState, type FC } from 'react';
 import { useEditorStore } from '../../store/editor-store';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/toast';
-import { cx, EmptyState, Kbd } from '../entities/ui';
+import { cx, Kbd } from '../entities/ui';
 import {
     actionPlacements, diagnosePlacement, groupPlacements, PLACEMENT_META,
     type ActionPlacement, type PlacementIndex, type ViewEntry,
@@ -36,7 +36,8 @@ export const ActionReachTab: FC<Props> = ({ actionId, index }) => {
     const targets = useMemo(() => wireTargets(doc, schema, actionId), [doc, schema, actionId]);
 
     const placed = placements.length > 0;
-    const actionable = issues.filter((i) => i.severity === 'warning');
+    // Общее «не размещено» уже показано баннером выше — не дублируем.
+    const actionable = issues.filter((i) => i.severity === 'warning' && !i.generic);
 
     const open = (selectKey?: string, tab?: string) => {
         if (!selectKey) return;
@@ -138,15 +139,6 @@ export const ActionReachTab: FC<Props> = ({ actionId, index }) => {
                         </div>
                     ))}
                 </section>
-            )}
-
-            {!placed && (
-                <EmptyState
-                    icon="∘"
-                    title="Размещений нет"
-                    hint="Действие описано в схеме, но ни один виджет, меню карточки или действие строки на него не ссылается. Кнопка «Добавить размещение» создаст виджет и подключит его."
-                    action={<button className="ent-btn ent-btn--primary" onClick={openWire}>⚡ Добавить размещение</button>}
-                />
             )}
 
             {auxGroups.length > 0 && (

@@ -28,12 +28,14 @@ export interface YamlError {
 
 export class YamlDocument {
   private originalText: string;
+  private sourceText: string;
   readonly doc: Document.Parsed;
 
   constructor(text: string) {
     // 1) Сначала нормализуем многострочные inline-!rql в block-literal
     // 2) Потом заменяем `!rql` на строковый маркер — парсер не знает про тег
     const prepared = preprocess(normalizeRqlBlocks(text));
+    this.sourceText = text;
     this.originalText = prepared;
 
     this.doc = parseDocument(prepared, {
@@ -121,6 +123,10 @@ export class YamlDocument {
   }
 
   toString(): string {
+    // Документ с ошибками парсинга сериализовать нельзя (yaml бросает
+    // «Document with errors cannot be stringified») — отдаём исходный текст
+    // без изменений, чтобы не потерять правки пользователя и не уронить UI.
+    if (this.doc.errors.length > 0) return this.sourceText;
     this.restoreRqlTypes();
     return postprocess(this.doc.toString({ lineWidth: 0 }));
   }

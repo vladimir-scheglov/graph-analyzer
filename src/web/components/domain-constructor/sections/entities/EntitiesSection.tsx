@@ -6,6 +6,7 @@ import { Highlight, matchesQuery, parseSearchQuery } from '../../ui/search';
 import { readDensity, writeDensity, DensityToggle, type Density } from '../../ui/density';
 import { EntityDetail } from './EntityDetail';
 import { AddEntityModal } from './AddEntityModal';
+import { EntityWizardModal } from './EntityWizardModal';
 import { EntityTree } from './EntityTree';
 import { deleteEntity, updateEntityField } from './entity-handlers';
 import { validateEntityAttributes } from './attribute-validation';
@@ -58,6 +59,7 @@ export const EntitiesSection: FC = () => {
     const isPublished = useEditorStore((s) => s.isPublished);
 
     const [addOpen, setAddOpen] = useState(false);
+    const [wizardOpen, setWizardOpen] = useState(false);
     const [pendingDelete, setPendingDelete] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState<StatusFilter>('all');
@@ -303,6 +305,12 @@ export const EntitiesSection: FC = () => {
                                         allowIdOnly
                                     />
                                     <button
+                                        className="ent-btn ent-btn--square"
+                                        title="Мастер: сущность + CRUD-набор (список, карточка, действия, меню)"
+                                        aria-label="Мастер новой сущности"
+                                        onClick={() => setWizardOpen(true)}
+                                    >⚡</button>
+                                    <button
                                         className="ent-btn ent-btn--primary ent-btn--square"
                                         title="Новая сущность"
                                         aria-label="Новая сущность"
@@ -478,6 +486,7 @@ export const EntitiesSection: FC = () => {
             </div>
 
             <AddEntityModal open={addOpen} onClose={() => setAddOpen(false)} />
+            <EntityWizardModal open={wizardOpen} onClose={() => setWizardOpen(false)} />
 
             <ConfirmDialog
                 open={!!pendingReparent}

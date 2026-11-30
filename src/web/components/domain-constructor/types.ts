@@ -213,6 +213,7 @@ export interface SequenceSchema {
   path: YamlPath;
   id: string;
   startFrom: number;
+  name?: string;
   description?: string;
 }
 
@@ -319,6 +320,8 @@ export interface ViewSchema {
   widgets?: any[];
   /** Группы виджетов (block / tab / form / tabs / resizable_block_pair). */
   groups?: any[];
+  /** Подключения примесей (EntityViewMixinList / ListDomainViewMixinList). */
+  mixins?: any[];
   /** Дерево (type: tree) или дерево навигации (dashboard_tree). */
   tree?: unknown;
   variant?: string;
@@ -391,17 +394,29 @@ export interface DataRuleSchema {
   help?: string;
 }
 
-export type UiRuleTarget = 'list_view' | 'entity_view' | 'entity_attribute';
+export type UiRuleTarget =
+  | 'list_view' | 'entity_view'
+  /** Не поддерживаются платформой (zod: «not supported yet» / требования). */
+  | 'entity_widget' | 'entity_attribute';
+/** Платформа: hidden / show / readonly / editable. hiddenEmpty/variant — только в требованиях. */
 export type UiRuleEffect =
-  | 'hidden' | 'show' | 'hiddenEmpty' | 'readonly' | 'editable' | 'variant';
+  | 'hidden' | 'show' | 'readonly' | 'editable' | 'hiddenEmpty' | 'variant';
 
 export interface UiRuleWidgetRef {
   widget: string;
+  /** Не поддерживается платформой; хранится для предупреждения. */
   nested?: unknown;
+  /** ID пресетов; в YAML пишутся как [{ preset }]. */
   presets?: string[];
 }
 export interface UiRuleGroupRef { group: string; presets?: string[] }
 export interface UiRuleColumnRef { column: string; presets?: string[] }
+
+export interface UiRuleContextData {
+  type: 'entity' | 'linkage';
+  entity?: string;
+  linkage?: string;
+}
 
 export interface UiRuleSchema {
   path: YamlPath;
@@ -411,12 +426,14 @@ export interface UiRuleSchema {
   target: UiRuleTarget;
   view: string;
   contextViews?: string[];
-  operations?: Array<'view' | 'edit' | 'create'>;
-  condition: string | null;
+  contextData?: UiRuleContextData;
+  condition: string | boolean | null;
   effect: UiRuleEffect;
   widgets?: UiRuleWidgetRef[];
   groups?: UiRuleGroupRef[];
   columns?: UiRuleColumnRef[];
+  /** Поля ниже платформа не поддерживает — только предупреждение и очистка. */
+  operations?: Array<'view' | 'edit' | 'create'>;
   presets?: string[];
   message?: string;
   help?: string;
@@ -425,9 +442,12 @@ export interface UiRuleSchema {
 export interface UiPresetSchema {
   path: YamlPath;
   id: string;
+  /** Платформа (zod) принимает только id и props; name/description игнорируются. */
   name?: string;
   description?: string;
-  props: Record<string, string | number | boolean>;
+  props: Record<string, unknown>;
+  /** Альтернативная форма props из zod (массив объектов) — конвертируется в объект. */
+  propsArray?: Array<Record<string, unknown>>;
 }
 
 // ============ Trees / Transitive ============
@@ -500,9 +520,11 @@ export interface ExchangeEntitySettings {
   enable?: boolean;
   label?: string;
   forExport?: string;
+  /** Строка ID через запятую (формат платформы). */
   upsertWith?: string;
   ignoreAttributes?: string;
-  exportSystemAttributes?: string | string[];
+  /** 'all' или строка ID системных атрибутов через запятую. */
+  exportSystemAttributes?: string;
   noCmsSync?: boolean;
 }
 
@@ -511,15 +533,29 @@ export interface ExchangeEntitySettings {
 export interface MixinSchema {
   path: YamlPath;
   id: string;
+  /** Платформа (zod) поле name не принимает — только для удобства в конструкторе. */
   name?: string;
   description?: string;
   type: 'linkage' | 'view';
   weight?: number;
   useForChild?: boolean;
-  // L2 — раскроем, когда будем делать формы
   linkage?: string;
-  entity?: unknown;
-  views?: unknown[];
+  entity?: string | { from?: string; to?: string };
+  showMixinInHistory?: boolean;
+  views?: MixinViewSchema[];
+}
+
+export type MixinViewType = 'panel' | 'tab' | 'form' | 'list' | 'page';
+
+export interface MixinViewSchema {
+  id?: string;
+  type: MixinViewType;
+  /** Источник встраивания (type: view): представление с isMixin или своего домена. */
+  fromView?: string;
+  to?: Partial<Record<MixinViewType, string>>;
+  change?: { add?: Record<string, any>; delete?: Record<string, any> };
+  replace?: Record<string, any>;
+  [key: string]: unknown;
 }
 
 // ============ ExchangeSettings ============

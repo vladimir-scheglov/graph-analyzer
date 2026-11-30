@@ -13,6 +13,7 @@ import {
     removeSub, renameSub, updateSub,
 } from './view-handlers';
 import { TypePicker } from '../../ui/picker';
+import { CreateRuleFromWidgetsModal } from '../uiRules/CreateRuleFromWidgetsModal';
 
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -30,6 +31,8 @@ export const EntityWidgetsTab: FC<Props> = ({ viewId, raw }) => {
 
     const [query, setQuery] = useState('');
     const [group, setGroup] = useState<string>('all');
+    const [checked, setChecked] = useState<Set<string>>(new Set());
+    const [ruleModalOpen, setRuleModalOpen] = useState(false);
     const [inspectorW, setInspectorW] = useState(430);
     const splitDrag = useRef<{ x: number; w: number } | null>(null);
     const rowRefs = useRef(new Map<string, HTMLDivElement>());
@@ -83,9 +86,36 @@ export const EntityWidgetsTab: FC<Props> = ({ viewId, raw }) => {
         >
             <div className="ent-attr__list" onKeyDown={onKeyDown}>
                 <div className="ent-toolbar ent-attr__toolbar">
+                    <input
+                        type="checkbox"
+                        className="ent-check"
+                        title="Выбрать все видимые виджеты"
+                        checked={visible.length > 0 && visible.every((w: any) => checked.has(w.id))}
+                        onChange={(e) => {
+                            const next = new Set(checked);
+                            for (const w of visible) {
+                                if (e.target.checked) next.add(w.id); else next.delete(w.id);
+                            }
+                            setChecked(next);
+                        }}
+                    />
                     <SearchField className="ent-attr__search" value={query} onChange={setQuery}
                         placeholder="Поиск виджета…" allowIdOnly />
                     <div className="ent-toolbar__spacer" />
+                    {checked.size > 0 && (
+                        <>
+                            <button
+                                className="ent-btn ent-btn--sm"
+                                title="Создать UI-правило для выбранных виджетов"
+                                onClick={() => setRuleModalOpen(true)}
+                            >⚡ Правило ({checked.size})</button>
+                            <button
+                                className="ent-iconbtn"
+                                title="Снять выбор"
+                                onClick={() => setChecked(new Set())}
+                            >✕</button>
+                        </>
+                    )}
                     <button
                         className="ent-btn ent-btn--primary ent-btn--sm"
                         onClick={() => {
@@ -121,6 +151,18 @@ export const EntityWidgetsTab: FC<Props> = ({ viewId, raw }) => {
                                 onClick={() => select(`view:${viewId}/widget:${w.id}`)}
                                 {...drag.row(i)}
                             >
+                                <input
+                                    type="checkbox"
+                                    className="ent-check vw-row2__check"
+                                    title="Выбрать для UI-правила"
+                                    checked={checked.has(w.id)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => {
+                                        const next = new Set(checked);
+                                        if (e.target.checked) next.add(w.id); else next.delete(w.id);
+                                        setChecked(next);
+                                    }}
+                                />
                                 <span className="vw-row2__ord">{widgets.indexOf(w) + 1}</span>
                                 <span className="ent-drag" {...(drag.handle(i) as any)}>⋮⋮</span>
                                 <span className="vw-row2__glyph">{m.glyph}</span>
@@ -197,6 +239,13 @@ export const EntityWidgetsTab: FC<Props> = ({ viewId, raw }) => {
                     </div>
                 )}
             </aside>
+
+            <CreateRuleFromWidgetsModal
+                open={ruleModalOpen}
+                onClose={() => setRuleModalOpen(false)}
+                viewId={viewId}
+                widgetIds={[...checked]}
+            />
         </div>
     );
 };
@@ -328,7 +377,7 @@ const WidgetInspector: FC<{
                         )}
                         {dataType === 'Array' && (
                             <Row label="Высота ячейки (строк)">
-                                <input className="ent-inline" type="number" defaultValue={widget.rowHeight ?? ''}
+                                <input key={`rh:${widget.rowHeight ?? ''}`} className="ent-inline" type="number" defaultValue={widget.rowHeight ?? ''}
                                     onKeyDown={(e) => e.stopPropagation()}
                                     onBlur={(e) => set(['rowHeight'], e.target.value === '' ? undefined : Number(e.target.value))} />
                             </Row>
@@ -647,7 +696,7 @@ const WidgetInspector: FC<{
                                 onCommit={(v) => set(['variables', 'rql'], v)} />
                         </Row>
                         <Row label="Лимит строк">
-                            <input className="ent-inline" type="number" defaultValue={widget.variables?.limit ?? ''}
+                            <input key={`lm:${widget.variables?.limit ?? ''}`} className="ent-inline" type="number" defaultValue={widget.variables?.limit ?? ''}
                                 onKeyDown={(e) => e.stopPropagation()}
                                 onBlur={(e) => set(['variables', 'limit'], e.target.value === '' ? undefined : Number(e.target.value))} />
                         </Row>
@@ -752,7 +801,7 @@ const SimpleColumnList: FC<{
             {columns.map((c: any, i: number) => (
                 <div key={i} className={cx('vw-item', 'vw-item--wide', drag.rowClass(i))} {...drag.row(i)}>
                     <span className="ent-drag" {...(drag.handle(i) as any)}>⋮⋮</span>
-                    <input className="ent-inline ent-inline--mono vw-item__id" defaultValue={str(c?.id)}
+                    <input key={`id:${str(c?.id)}`} className="ent-inline ent-inline--mono vw-item__id" defaultValue={str(c?.id)}
                         onKeyDown={(e) => e.stopPropagation()} onBlur={(e) => onSet(i, 'id', e.target.value)} />
                     <div className="vw-item__pick">
                         <RefPicker value={str(c?.attribute ?? c?.linkageAttribute)} options={attrOptions} glyph="▦" placeholder="Атрибут"

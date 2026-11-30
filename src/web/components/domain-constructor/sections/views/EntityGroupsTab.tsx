@@ -248,7 +248,7 @@ const GroupInspector: FC<{
                         ))}
                         {type === 'resizable_block_pair' && (
                             <Row label="Ширина левой секции, %">
-                                <input className="ent-inline" type="number" min={1} max={99}
+                                <input key={`sr:${layout.sizeRatio?.left ?? ''}`} className="ent-inline" type="number" min={1} max={99}
                                     defaultValue={layout.sizeRatio?.left ?? ''}
                                     onKeyDown={(e) => e.stopPropagation()}
                                     onBlur={(e) => set(['layout', 'sizeRatio'], e.target.value === '' ? undefined : { left: Number(e.target.value) })} />

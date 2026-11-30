@@ -189,6 +189,13 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
     }, [expanded]);
 
     useEffect(() => { setMiniRql(null); setIssuesOpen(false); }, [ruleId]);
+    // Режим условия мог измениться снаружи (undo/redo, правка в «Код») —
+    // синхронизируем локальный переключатель с фактическим condition.
+    useEffect(() => {
+        if (!rule) return;
+        const m = rule.conditionAlways ? "always" : rule.conditionNever ? "never" : "rql";
+        setCondMode((prev) => (prev === m ? prev : m));
+    }, [rule?.conditionAlways, rule?.conditionNever]);
     useEffect(() => {
         if (rule && !rule.attributes.length && rule.linkages.length) setScope("linkages");
     }, [ruleId, rule?.attributes.length, rule?.linkages.length]);
@@ -247,7 +254,8 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
     });
 
     const withUndo = (label: string, tone: BulkAction["tone"], detail: string | undefined, run: () => void) => {
-        const snap = snapshotSection(doc, ["dataRules", arr(doc.get(["dataRules"])).findIndex((r: any) => str(r?.id) === ruleId), "rule"]);
+        const idx = arr(doc.get(["dataRules"])).findIndex((r: any) => str(r?.id) === ruleId);
+        const snap = snapshotSection(doc, idx >= 0 ? ["dataRules", idx, "rule"] : ["dataRules"]);
         run();
         setBulk({ key: ++bulkSeq.current, label, tone, detail, undo: () => commit((d) => { restoreSection(d, snap); }) });
     };
@@ -378,7 +386,7 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
                         <div className="dr-sub__head">Значение по умолчанию</div>
                         <div className="dr-sub__grid">
                             <Cell label="Статическое значение" hint="Значение соответствующего типа данных">
-                                <input className="dr-input" defaultValue={a.value ?? ""} placeholder="Например: NEW"
+                                <input key={`v:${a.value ?? ""}`} className="dr-input" defaultValue={a.value ?? ""} placeholder="Например: NEW"
                                     onKeyDown={(e) => e.stopPropagation()}
                                     onBlur={(e) => setField(activeBucket, a.index, "value", e.target.value || undefined)} />
                             </Cell>
@@ -399,12 +407,12 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
                             {isLinkBucket && (
                                 <>
                                     <Cell label="Минимум связей">
-                                        <input className="dr-input" type="number" min={0} defaultValue={a.min_count ?? ""} placeholder="—"
+                                        <input key={`min:${a.min_count ?? ""}`} className="dr-input" type="number" min={0} defaultValue={a.min_count ?? ""} placeholder="—"
                                             onKeyDown={(e) => e.stopPropagation()}
                                             onBlur={(e) => setField(activeBucket, a.index, "min_count", e.target.value)} />
                                     </Cell>
                                     <Cell label="Максимум связей">
-                                        <input className="dr-input" type="number" min={0} defaultValue={a.max_count ?? ""} placeholder="—"
+                                        <input key={`max:${a.max_count ?? ""}`} className="dr-input" type="number" min={0} defaultValue={a.max_count ?? ""} placeholder="—"
                                             onKeyDown={(e) => e.stopPropagation()}
                                             onBlur={(e) => setField(activeBucket, a.index, "max_count", e.target.value)} />
                                     </Cell>
@@ -420,14 +428,14 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
                         <div className="dr-sub__grid">
                             {!em.forbidsMessage && (
                                 <Cell label="Сообщение при нарушении">
-                                    <input className="dr-input" defaultValue={a.message ?? ""} placeholder="Выбрано недопустимое значение"
+                                    <input key={`m:${a.message ?? ""}`} className="dr-input" defaultValue={a.message ?? ""} placeholder="Выбрано недопустимое значение"
                                         onKeyDown={(e) => e.stopPropagation()}
                                         onBlur={(e) => setField(activeBucket, a.index, "message", e.target.value || undefined)} />
                                 </Cell>
                             )}
                             {!em.forbidsHelp && (
                                 <Cell label="Справка при наведении">
-                                    <input className="dr-input" defaultValue={a.help ?? ""} placeholder="Выберите стандарт сначала"
+                                    <input key={`h:${a.help ?? ""}`} className="dr-input" defaultValue={a.help ?? ""} placeholder="Выберите стандарт сначала"
                                         onKeyDown={(e) => e.stopPropagation()}
                                         onBlur={(e) => setField(activeBucket, a.index, "help", e.target.value || undefined)} />
                                 </Cell>
@@ -449,6 +457,9 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
                             {rule.name || ruleId}
                             <span className="ent-pill" style={{ color: `var(${em.hue})`, borderColor: `color-mix(in srgb, var(${em.hue}) 45%, transparent)` }}>{em.glyph} {em.label}</span>
                             <span className="ent-pill">{tm.glyph} {tm.label}</span>
+                            {(rule.target === "linkage" || (rule.target === "entityAttribute" && rule.effect === "allowed")) && (
+                                <span className="ent-pill ent-pill--danger" title="Платформа отклонит схему с такой комбинацией (zod: not supported yet)">⚠ не поддерживается</span>
+                            )}
                             {condMode === "always" ? <span className="ent-pill ent-pill--warn">∞ всегда</span>
                                 : condMode === "never" ? <span className="ent-pill">⊘ никогда</span>
                                     : <span className="ent-pill ent-pill--accent">RQL</span>}

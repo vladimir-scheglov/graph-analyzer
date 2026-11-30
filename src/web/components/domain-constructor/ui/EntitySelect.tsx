@@ -63,7 +63,14 @@ export const EntitySelect: FC<Props> = ({
             });
         }
 
-        const list = [...byFqid.values()];
+        // Сначала сущности текущего домена, затем чужие домены по алфавиту.
+        const list = [...byFqid.values()].sort((a, b) => {
+            const aOwn = a.domain === currentDomainId ? 0 : 1;
+            const bOwn = b.domain === currentDomainId ? 0 : 1;
+            if (aOwn !== bOwn) return aOwn - bOwn;
+            if (a.domain !== b.domain) return a.domain.localeCompare(b.domain);
+            return (a.name || a.id).toLowerCase().localeCompare((b.name || b.id).toLowerCase());
+        });
 
         if (value) {
             const v = norm(value);

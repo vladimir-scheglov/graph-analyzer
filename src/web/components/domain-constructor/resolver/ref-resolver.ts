@@ -21,6 +21,7 @@ export interface ModelIndexLike {
     attributes?: Array<{ id: string; dataType: string }>;
   }>;
   dataTypes: Array<{ id: string; domainId: string; kind: string }>;
+  uiRules?: Array<{ id: string; domainId: string }>;
   actionsById: Record<string, unknown>;
   viewElementsByDomain: Record<string, Record<string, unknown>>;
   schemasByDomain: Record<

@@ -1,37 +1,68 @@
-import type { YamlDocument } from "../../yaml/document";
+import { Document } from "yaml";
+import type { YamlDocument, YamlPath } from "../../yaml/document";
+import type { UiRuleContextData, UiRuleEffect, UiRuleTarget } from "../../types";
+import { cleanRql } from "../dataRules/dataRules-model";
 
-export type UiRuleTarget = "list_view" | "entity_view" | "entity_attribute";
-export type UiRuleEffect =
-  | "hidden"
-  | "show"
-  | "hiddenEmpty"
-  | "readonly"
-  | "editable"
-  | "variant";
-export type UiRuleOperation = "view" | "edit" | "create";
+export type UiRuleObjectKind = "widgets" | "groups" | "columns";
 
-export const TARGET_OPTIONS: Array<{ value: UiRuleTarget; label: string }> = [
-  { value: "list_view", label: "Списочное представление" },
-  { value: "entity_view", label: "Представление сущности" },
-  { value: "entity_attribute", label: "Атрибут (table / array)" },
-];
+/** Эффекты, которые реально поддерживает платформа (zod UiRule.rule.effect). */
+export const PLATFORM_EFFECTS: UiRuleEffect[] = ["hidden", "show", "readonly", "editable"];
 
-export const EFFECT_OPTIONS: Array<{
-  value: UiRuleEffect;
-  label: string;
-  requiresPresets: boolean;
-}> = [
-  { value: "hidden", label: "Скрыть", requiresPresets: false },
-  { value: "show", label: "Показать", requiresPresets: false },
-  { value: "hiddenEmpty", label: "Скрыть пустой", requiresPresets: false },
-  { value: "readonly", label: "Только для чтения", requiresPresets: false },
-  {
-    value: "editable",
-    label: "Доступно для редактирования",
-    requiresPresets: false,
+export const EFFECT_META: Record<string, {
+  label: string; short: string; glyph: string; hue: string; hint: string; supported: boolean;
+}> = {
+  hidden: {
+    label: "Скрыть", short: "hidden", glyph: "⊘", hue: "--ent-warning", supported: true,
+    hint: "Скрывает виджеты, группы и колонки в интерфейсе. Парное правило show возвращает их обратно.",
   },
-  { value: "variant", label: "Вариант (с пресетами)", requiresPresets: true },
-];
+  show: {
+    label: "Показать", short: "show", glyph: "◉", hue: "--ent-green", supported: true,
+    hint: "Показывает объекты, игнорируя скрытие другими правилами (чёрный список).",
+  },
+  readonly: {
+    label: "Только чтение", short: "readonly", glyph: "▣", hue: "--ent-blue", supported: true,
+    hint: "Запрещает редактирование виджетов и колонок. Парное правило editable разрешает обратно.",
+  },
+  editable: {
+    label: "Редактируемо", short: "editable", glyph: "✎", hue: "--ent-teal", supported: true,
+    hint: "Разрешает редактирование, игнорируя readonly-правила.",
+  },
+  hiddenEmpty: {
+    label: "Скрыть пустой", short: "hiddenEmpty", glyph: "⊘", hue: "--ent-faint", supported: false,
+    hint: "Есть только в требованиях — платформа такой эффект не поддерживает.",
+  },
+  variant: {
+    label: "Вариант (пресеты)", short: "variant", glyph: "◆", hue: "--ent-faint", supported: false,
+    hint: "Есть только в требованиях — платформа такой эффект не поддерживает.",
+  },
+};
+
+export const TARGET_META: Record<string, {
+  label: string; short: string; glyph: string; hue: string; hint: string; supported: boolean;
+}> = {
+  entity_view: {
+    label: "Карточка сущности", short: "entity_view", glyph: "◈", hue: "--ent-primary", supported: true,
+    hint: "Виджеты и группы представления сущности (панель, модальное окно, страница).",
+  },
+  list_view: {
+    label: "Список", short: "list_view", glyph: "☰", hue: "--ent-cyan", supported: true,
+    hint: "Колонки таблицы и виджеты панели действий списочного представления.",
+  },
+  entity_widget: {
+    label: "Вложенные структуры", short: "entity_widget", glyph: "▦", hue: "--ent-faint", supported: false,
+    hint: "Платформа отклоняет схему с target: entity_widget («not supported yet»).",
+  },
+  entity_attribute: {
+    label: "Атрибут (table/array)", short: "entity_attribute", glyph: "▤", hue: "--ent-faint", supported: false,
+    hint: "Цель из требований к UI Rules; в текущей схеме платформы отсутствует.",
+  },
+};
+
+export const OBJECT_KIND_META: Record<UiRuleObjectKind, { key: string; label: string; glyph: string; addLabel: string }> = {
+  widgets: { key: "widget", label: "Виджеты", glyph: "▦", addLabel: "+ виджет…" },
+  groups: { key: "group", label: "Группы", glyph: "⊞", addLabel: "+ группа…" },
+  columns: { key: "column", label: "Колонки", glyph: "☰", addLabel: "+ колонка…" },
+};
 
 // ============ Поиск / CRUD ============
 
@@ -43,7 +74,10 @@ export function findUiRuleIndex(doc: YamlDocument, id: string): number {
 
 export function addUiRule(
   doc: YamlDocument,
-  data: { id: string; target: UiRuleTarget; view: string; name?: string },
+  data: {
+    id: string; target: UiRuleTarget; view: string;
+    name?: string; effect?: UiRuleEffect; condition?: string | boolean;
+  },
 ): void {
   const arr = doc.get(["uiRules"]);
   const idx = Array.isArray(arr) ? arr.length : 0;
@@ -52,17 +86,95 @@ export function addUiRule(
     ...(data.name ? { name: data.name } : {}),
     target: data.target,
     view: data.view,
-    condition: "!rql true",
-    rule: {
-      effect: "hidden",
-      ...(data.target === "list_view"
-        ? { columns: [] }
-        : data.target === "entity_view"
-          ? { widgets: [], groups: [] }
-          : { widgets: [] }),
-    },
+    condition: data.condition ?? true,
+    rule: { effect: data.effect ?? "hidden" },
   });
 }
+
+export function deleteUiRule(doc: YamlDocument, id: string): void {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0) return;
+  doc.doc.deleteIn(["uiRules", idx] as any);
+}
+
+export function duplicateUiRule(doc: YamlDocument, id: string): string | null {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0) return null;
+  const raw = doc.get(["uiRules", idx]) as Record<string, unknown> | undefined;
+  if (!raw) return null;
+  const arr = doc.get(["uiRules"]) as any[];
+  const ids = new Set(arr.map((r) => r?.id).filter(Boolean));
+  let nid = `${id}Copy`;
+  let n = 2;
+  while (ids.has(nid)) nid = `${id}Copy${n++}`;
+  const node = doc.getNode(["uiRules", idx]) as { clone?: () => unknown } | undefined;
+  const copy = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
+  copy.id = nid;
+  const seq = doc.getNode(["uiRules"]) as { items?: unknown[] } | undefined;
+  if (seq?.items && node?.clone) {
+    const cloned = node.clone() as any;
+    if (cloned?.set) cloned.set("id", nid);
+    seq.items.splice(idx + 1, 0, cloned);
+  } else {
+    doc.set(["uiRules", idx + 1], copy);
+  }
+  return nid;
+}
+
+/**
+ * Копия правила для другого представления. Объекты фильтруются по списку
+ * keep (те, что нашлись в целевом представлении); пустые массивы удаляются.
+ */
+export function duplicateUiRuleToView(
+  doc: YamlDocument,
+  id: string,
+  newView: string,
+  keep: { widgets?: string[]; groups?: string[]; columns?: string[] },
+): string | null {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0) return null;
+  const raw = doc.get(["uiRules", idx]) as Record<string, any> | undefined;
+  if (!raw) return null;
+  const arr = doc.get(["uiRules"]) as any[];
+  const ids = new Set(arr.map((r) => r?.id).filter(Boolean));
+  let nid = `${id}Copy`;
+  let n = 2;
+  while (ids.has(nid)) nid = `${id}Copy${n++}`;
+
+  const copy = JSON.parse(JSON.stringify(raw)) as Record<string, any>;
+  copy.id = nid;
+  copy.view = newView;
+  const rule = (copy.rule ?? {}) as Record<string, any>;
+  for (const kind of ["widgets", "groups", "columns"] as const) {
+    const key = OBJECT_KIND_META[kind].key;
+    const allowed = keep[kind];
+    if (!Array.isArray(rule[kind])) continue;
+    if (!allowed) { delete rule[kind]; continue; }
+    const set = new Set(allowed);
+    rule[kind] = rule[kind].filter((x: any) => set.has(x?.[key]));
+    if (rule[kind].length === 0) delete rule[kind];
+  }
+  copy.rule = rule;
+  doc.set(["uiRules", arr.length], copy);
+  return nid;
+}
+
+export function renameUiRule(doc: YamlDocument, id: string, newId: string): void {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0 || id === newId) return;
+  doc.set(["uiRules", idx, "id"], newId);
+}
+
+/** Порядок правил = приоритет: ниже в схеме — выше приоритет. */
+export function moveUiRule(doc: YamlDocument, from: number, to: number): void {
+  const seq = doc.getNode(["uiRules"]) as { items?: unknown[] } | undefined;
+  if (!seq?.items) return;
+  if (from === to || from < 0 || to < 0 || from >= seq.items.length || to >= seq.items.length) return;
+  const [item] = seq.items.splice(from, 1);
+  seq.items.splice(to, 0, item);
+}
+
+// ============ Поля верхнего уровня ============
 
 export function updateUiRuleTop(
   doc: YamlDocument,
@@ -79,172 +191,176 @@ export function updateUiRuleTop(
   }
 }
 
-export function updateUiRuleContext(
-  doc: YamlDocument,
-  id: string,
-  contextViews: string[],
-): void {
+export function setUiRuleTarget(doc: YamlDocument, id: string, target: UiRuleTarget): void {
   const idx = findUiRuleIndex(doc, id);
   if (idx < 0) return;
-  if (contextViews.length === 0) {
-    doc.doc.deleteIn(["uiRules", idx, "context"] as any);
+  doc.set(["uiRules", idx, "target"], target);
+  // Структурные ограничения платформы: groups запрещены для list_view,
+  // columns допустимы только для list_view.
+  if (target === "list_view") {
+    doc.doc.deleteIn(["uiRules", idx, "rule", "groups"] as any);
+  } else {
+    doc.doc.deleteIn(["uiRules", idx, "rule", "columns"] as any);
+  }
+}
+
+export function setUiRuleEffect(doc: YamlDocument, id: string, effect: UiRuleEffect): void {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0) return;
+  doc.set(["uiRules", idx, "rule", "effect"], effect);
+}
+
+export function setUiRuleCondition(doc: YamlDocument, id: string, value: string | boolean): void {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0) return;
+  if (typeof value === "boolean") {
+    doc.set(["uiRules", idx, "condition"], value);
     return;
   }
-  doc.set(["uiRules", idx, "context", "views"], contextViews);
+  const cleaned = cleanRql(value).trim();
+  doc.set(["uiRules", idx, "condition"], cleaned === "" || cleaned === "true" ? true : cleaned);
 }
 
-export function updateUiRuleCondition(
-  doc: YamlDocument,
-  id: string,
-  rql: string,
-): void {
-  const idx = findUiRuleIndex(doc, id);
-  if (idx < 0) return;
-  doc.set(["uiRules", idx, "condition"], rql);
-}
+// ============ Контекст ============
 
-export function updateUiRuleRuleField(
-  doc: YamlDocument,
-  id: string,
-  field:
-    | "effect"
-    | "operations"
-    | "widgets"
-    | "groups"
-    | "columns"
-    | "presets"
-    | "message"
-    | "help",
-  value: unknown,
-): void {
-  const idx = findUiRuleIndex(doc, id);
-  if (idx < 0) return;
-  if (
-    value === undefined ||
-    value === null ||
-    (Array.isArray(value) && value.length === 0)
-  ) {
-    doc.doc.deleteIn(["uiRules", idx, "rule", field] as any);
-  } else {
-    doc.set(["uiRules", idx, "rule", field], value);
+function pruneContext(doc: YamlDocument, idx: number): void {
+  const ctx = doc.get(["uiRules", idx, "context"]);
+  if (!ctx || typeof ctx !== "object") return;
+  const views = (ctx as any).views;
+  if (Array.isArray(views) && views.length === 0) {
+    doc.doc.deleteIn(["uiRules", idx, "context", "views"] as any);
+  }
+  const rest = doc.get(["uiRules", idx, "context"]);
+  if (!rest || typeof rest !== "object" || Object.keys(rest as object).length === 0) {
+    doc.doc.deleteIn(["uiRules", idx, "context"] as any);
   }
 }
 
-export function deleteUiRule(doc: YamlDocument, id: string): void {
+export function setUiRuleContextViews(doc: YamlDocument, id: string, views: string[]): void {
   const idx = findUiRuleIndex(doc, id);
   if (idx < 0) return;
-  doc.doc.deleteIn(["uiRules", idx] as any);
-}
-
-// ============ widgets / groups / columns ============
-
-export function addUiRuleWidget(
-  doc: YamlDocument,
-  id: string,
-  widgetId: string,
-): void {
-  const idx = findUiRuleIndex(doc, id);
-  if (idx < 0) return;
-  const widgets = doc.get(["uiRules", idx, "rule", "widgets"]);
-  const i = Array.isArray(widgets) ? widgets.length : 0;
-  doc.set(["uiRules", idx, "rule", "widgets", i], { widget: widgetId });
-}
-
-export function removeUiRuleWidget(
-  doc: YamlDocument,
-  id: string,
-  i: number,
-): void {
-  const idx = findUiRuleIndex(doc, id);
-  if (idx < 0) return;
-  doc.doc.deleteIn(["uiRules", idx, "rule", "widgets", i] as any);
-}
-
-export function updateUiRuleWidgetField(
-  doc: YamlDocument,
-  id: string,
-  i: number,
-  field: string,
-  value: unknown,
-): void {
-  const idx = findUiRuleIndex(doc, id);
-  if (idx < 0) return;
-  if (value === undefined || value === null || value === "") {
-    doc.doc.deleteIn(["uiRules", idx, "rule", "widgets", i, field] as any);
+  const clean = views.map((v) => v.trim()).filter(Boolean);
+  if (clean.length === 0) {
+    doc.doc.deleteIn(["uiRules", idx, "context", "views"] as any);
   } else {
-    doc.set(["uiRules", idx, "rule", "widgets", i, field], value);
+    doc.set(["uiRules", idx, "context", "views"], clean);
+  }
+  pruneContext(doc, idx);
+}
+
+export function setUiRuleContextData(doc: YamlDocument, id: string, data: UiRuleContextData | null): void {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0) return;
+  if (!data) {
+    doc.doc.deleteIn(["uiRules", idx, "context", "data"] as any);
+  } else {
+    const value: Record<string, unknown> = { type: data.type };
+    if (data.type === "entity" && data.entity) value.entity = data.entity;
+    if (data.type === "linkage" && data.linkage) value.linkage = data.linkage;
+    doc.set(["uiRules", idx, "context", "data"], value);
+  }
+  pruneContext(doc, idx);
+}
+
+// ============ Объекты правила (widgets / groups / columns) ============
+
+export function addUiRuleObject(
+  doc: YamlDocument, id: string, kind: UiRuleObjectKind, objectId: string,
+): void {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0 || !objectId) return;
+  const key = OBJECT_KIND_META[kind].key;
+  const list = doc.get(["uiRules", idx, "rule", kind]);
+  if (Array.isArray(list) && list.some((x: any) => x?.[key] === objectId)) return;
+  const i = Array.isArray(list) ? list.length : 0;
+  doc.set(["uiRules", idx, "rule", kind, i], { [key]: objectId });
+}
+
+export function removeUiRuleObject(doc: YamlDocument, id: string, kind: UiRuleObjectKind, i: number): void {
+  const idx = findUiRuleIndex(doc, id);
+  if (idx < 0) return;
+  doc.doc.deleteIn(["uiRules", idx, "rule", kind, i] as any);
+  const list = doc.get(["uiRules", idx, "rule", kind]);
+  if (Array.isArray(list) && list.length === 0) {
+    doc.doc.deleteIn(["uiRules", idx, "rule", kind] as any);
   }
 }
 
-export function addUiRuleGroup(
-  doc: YamlDocument,
-  id: string,
-  groupId: string,
+export function moveUiRuleObject(
+  doc: YamlDocument, id: string, kind: UiRuleObjectKind, from: number, to: number,
 ): void {
   const idx = findUiRuleIndex(doc, id);
   if (idx < 0) return;
-  const groups = doc.get(["uiRules", idx, "rule", "groups"]);
-  const i = Array.isArray(groups) ? groups.length : 0;
-  doc.set(["uiRules", idx, "rule", "groups", i], { group: groupId });
+  const seq = doc.getNode(["uiRules", idx, "rule", kind]) as { items?: unknown[] } | undefined;
+  if (!seq?.items) return;
+  if (from === to || from < 0 || to < 0 || from >= seq.items.length || to >= seq.items.length) return;
+  const [item] = seq.items.splice(from, 1);
+  seq.items.splice(to, 0, item);
 }
 
-export function removeUiRuleGroup(
-  doc: YamlDocument,
-  id: string,
-  i: number,
+/** Пресеты пишутся объектами [{ preset: id }] — формат платформы. */
+export function setObjectPresets(
+  doc: YamlDocument, id: string, kind: UiRuleObjectKind, i: number, presets: string[],
 ): void {
   const idx = findUiRuleIndex(doc, id);
   if (idx < 0) return;
-  doc.doc.deleteIn(["uiRules", idx, "rule", "groups", i] as any);
+  const clean = [...new Set(presets.filter(Boolean))];
+  if (clean.length === 0) {
+    doc.doc.deleteIn(["uiRules", idx, "rule", kind, i, "presets"] as any);
+  } else {
+    doc.set(["uiRules", idx, "rule", kind, i, "presets"], clean.map((preset) => ({ preset })));
+  }
 }
 
-export function addUiRuleColumn(
-  doc: YamlDocument,
-  id: string,
-  columnId: string,
-): void {
+// ============ Неподдерживаемые поля ============
+
+export type UiRuleLegacyField = "operations" | "presets" | "message" | "help";
+
+export function removeUiRuleLegacyField(doc: YamlDocument, id: string, field: UiRuleLegacyField): void {
   const idx = findUiRuleIndex(doc, id);
   if (idx < 0) return;
-  const cols = doc.get(["uiRules", idx, "rule", "columns"]);
-  const i = Array.isArray(cols) ? cols.length : 0;
-  doc.set(["uiRules", idx, "rule", "columns", i], { column: columnId });
+  doc.doc.deleteIn(["uiRules", idx, "rule", field] as any);
 }
 
-export function removeUiRuleColumn(
-  doc: YamlDocument,
-  id: string,
-  i: number,
-): void {
+export function removeWidgetNested(doc: YamlDocument, id: string, i: number): void {
   const idx = findUiRuleIndex(doc, id);
   if (idx < 0) return;
-  doc.doc.deleteIn(["uiRules", idx, "rule", "columns", i] as any);
+  doc.doc.deleteIn(["uiRules", idx, "rule", "widgets", i, "nested"] as any);
 }
 
-// ============ Валидация ============
+// ============ Валидация ID / экспорт ============
 
 export function validateUiRuleId(id: string): string | null {
   if (!id) return "ID обязателен";
-  if (id.length > 63) return "Не более 63 символов";
+  if (id.length > 30) return "Не более 30 символов (Data ID)";
   if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(id)) {
-    return "Только латинские буквы, цифры и _";
+    return "Латинские буквы, цифры и _, начиная с буквы";
   }
   return null;
 }
 
 export function getEffectLabel(effect: string): string {
-  return EFFECT_OPTIONS.find((e) => e.value === effect)?.label ?? effect;
+  return EFFECT_META[effect]?.label ?? effect;
 }
 
 export function getTargetLabel(target: string): string {
-  return TARGET_OPTIONS.find((t) => t.value === target)?.label ?? target;
+  return TARGET_META[target]?.label ?? target;
 }
 
-export function isEffectAllowedForTarget(
-  effect: UiRuleEffect,
-  target: UiRuleTarget,
-): boolean {
-  if (effect === "readonly" || effect === "editable") {
-    return target === "entity_view";
+export function exportUiRuleYaml(doc: YamlDocument, id: string): string {
+  const i = findUiRuleIndex(doc, id);
+  if (i < 0) return "";
+  const path: YamlPath = ["uiRules", i];
+  const node = doc.getNode(path) as { clone?: () => unknown } | null | undefined;
+  if (!node) return "";
+  try {
+    const clone = typeof node.clone === "function" ? node.clone() : node;
+    return new Document(clone as never).toString({ lineWidth: 0, indent: 2 }).replace(/\s+$/, "");
+  } catch {
+    try {
+      return new Document(doc.get(path) as never).toString({ lineWidth: 0, indent: 2 }).replace(/\s+$/, "");
+    } catch {
+      return "";
+    }
   }
-  return true;
 }

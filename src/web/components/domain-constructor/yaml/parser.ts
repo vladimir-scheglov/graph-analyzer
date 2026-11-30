@@ -97,27 +97,22 @@ export function parseDomainSchema(doc: YamlDocument): ParsedDomain {
     const path: YamlPath = ["sequences", i];
     const raw = get<Record<string, unknown>>(path);
     if (!raw || typeof raw.id !== "string") return;
-    sequences.push({
-      path,
-      id: raw.id,
-      startFrom: typeof raw.startFrom === "number" ? raw.startFrom : 1,
-      description: str(raw.description),
-    });
+    sequences.push(parseSequenceItem(raw, path));
     pathMap.set(`sequence:${raw.id}`, path);
   });
 
   // ---- CounterColorPattern (YAML-ключ без 's') ----
   const counterColorPatterns: CounterColorPatternSchema[] = [];
-  arr<unknown>(["counterColorPattern"]).forEach((_, i) => {
-    const path: YamlPath = ["counterColorPattern", i];
+  // Платформа (zod) и реальные схемы используют counterColorPatterns (мн. ч.);
+  // старые черновики могли писать counterColorPattern — поддерживаем оба ключа.
+  const ccpKey = Array.isArray(doc.get(["counterColorPatterns"]))
+    ? "counterColorPatterns"
+    : "counterColorPattern";
+  arr<unknown>([ccpKey]).forEach((_, i) => {
+    const path: YamlPath = [ccpKey, i];
     const raw = get<Record<string, unknown>>(path);
     if (!raw || typeof raw.id !== "string") return;
-    counterColorPatterns.push({
-      path,
-      id: raw.id,
-      red: str(raw.red) ?? "",
-      yellow: str(raw.yellow) ?? "",
-    });
+    counterColorPatterns.push(parseCounterColorPatternItem(raw, path));
     pathMap.set(`counterColorPattern:${raw.id}`, path);
   });
 
@@ -196,16 +191,7 @@ export function parseDomainSchema(doc: YamlDocument): ParsedDomain {
     const path: YamlPath = ["uiPresets", i];
     const raw = get<Record<string, unknown>>(path);
     if (!raw || typeof raw.id !== "string") return;
-    uiPresets.push({
-      path,
-      id: raw.id,
-      name: str(raw.name),
-      description: str(raw.description),
-      props:
-        raw.props && typeof raw.props === "object"
-          ? (raw.props as Record<string, string | number | boolean>)
-          : {},
-    });
+    uiPresets.push(parseUiPresetItem(raw, path));
     pathMap.set(`uiPreset:${raw.id}`, path);
   });
 
@@ -215,18 +201,7 @@ export function parseDomainSchema(doc: YamlDocument): ParsedDomain {
     const path: YamlPath = ["mixins", i];
     const raw = get<Record<string, unknown>>(path);
     if (!raw || typeof raw.id !== "string") return;
-    mixins.push({
-      path,
-      id: raw.id,
-      name: str(raw.name),
-      description: str(raw.description),
-      type: raw.type === "view" ? "view" : "linkage",
-      weight: num(raw.weight),
-      useForChild: bool(raw.useForChild),
-      linkage: str(raw.linkage),
-      entity: raw.entity,
-      views: Array.isArray(raw.views) ? raw.views : undefined,
-    });
+    mixins.push(parseMixinItem(raw, path));
     pathMap.set(`mixin:${raw.id}`, path);
   });
 
@@ -674,6 +649,7 @@ function parseView(
     views: list(raw.views),
     widgets: list(raw.widgets),
     groups: list(raw.groups),
+    mixins: list(raw.mixins),
     tree: raw.tree,
     variant: str(raw.variant),
     list: str(raw.list),
@@ -798,7 +774,22 @@ function parseUiRule(
       : {};
 
   const condition =
-    typeof raw.condition === "string" ? raw.condition.trim() : null;
+    typeof raw.condition === "string"
+      ? raw.condition.trim()
+      : typeof raw.condition === "boolean"
+        ? raw.condition
+        : null;
+
+  const context = (raw.context ?? {}) as Record<string, unknown>;
+  const ctxData = context.data as Record<string, unknown> | undefined;
+  const contextData =
+    ctxData && (ctxData.type === "entity" || ctxData.type === "linkage")
+      ? {
+          type: ctxData.type as "entity" | "linkage",
+          entity: str(ctxData.entity),
+          linkage: str(ctxData.linkage),
+        }
+      : undefined;
 
   return {
     path,
@@ -807,15 +798,10 @@ function parseUiRule(
     description: str(raw.description),
     target: (raw.target as UiRuleSchema["target"]) ?? "entity_view",
     view: String(raw.view ?? ""),
-    contextViews: Array.isArray((raw.context as any)?.views)
-      ? ((raw.context as any).views as unknown[]).map(String)
+    contextViews: Array.isArray(context.views)
+      ? (context.views as unknown[]).map(String)
       : undefined,
-    operations: Array.isArray(rule.operations)
-      ? (rule.operations as unknown[]).filter(
-          (o): o is "view" | "edit" | "create" =>
-            o === "view" || o === "edit" || o === "create",
-        )
-      : undefined,
+    contextData,
     condition,
     effect: (rule.effect as UiRuleSchema["effect"]) ?? "hidden",
     widgets: Array.isArray(rule.widgets)
@@ -824,9 +810,7 @@ function parseUiRule(
           .map((w) => ({
             widget: w.widget,
             nested: w.nested,
-            presets: Array.isArray(w.presets)
-              ? w.presets.map(String)
-              : undefined,
+            presets: parsePresetRefs(w.presets),
           }))
       : undefined,
     groups: Array.isArray(rule.groups)
@@ -834,9 +818,7 @@ function parseUiRule(
           .filter((g) => g && typeof g.group === "string")
           .map((g) => ({
             group: g.group,
-            presets: Array.isArray(g.presets)
-              ? g.presets.map(String)
-              : undefined,
+            presets: parsePresetRefs(g.presets),
           }))
       : undefined,
     columns: Array.isArray(rule.columns)
@@ -844,17 +826,88 @@ function parseUiRule(
           .filter((c) => c && typeof c.column === "string")
           .map((c) => ({
             column: c.column,
-            presets: Array.isArray(c.presets)
-              ? c.presets.map(String)
-              : undefined,
+            presets: parsePresetRefs(c.presets),
           }))
       : undefined,
-    presets: Array.isArray(rule.presets)
-      ? (rule.presets as unknown[]).map(String)
+    operations: Array.isArray(rule.operations)
+      ? (rule.operations as unknown[]).filter(
+          (o): o is "view" | "edit" | "create" =>
+            o === "view" || o === "edit" || o === "create",
+        )
       : undefined,
-    message: str(raw.message),
-    help: str(raw.help),
+    presets: parsePresetRefs(rule.presets),
+    message: str(rule.message),
+    help: str(rule.help),
   };
+}
+
+function parseCounterColorPatternItem(raw: Record<string, unknown>, path: YamlPath) {
+  return {
+    path,
+    id: String(raw.id),
+    red: str(raw.red) ?? "",
+    yellow: str(raw.yellow) ?? "",
+  };
+}
+
+function parseSequenceItem(raw: Record<string, unknown>, path: YamlPath) {
+  return {
+    path,
+    id: String(raw.id),
+    startFrom: typeof raw.startFrom === "number" ? raw.startFrom : 1,
+    name: str(raw.name),
+    description: str(raw.description),
+  };
+}
+
+function parseMixinItem(raw: Record<string, unknown>, path: YamlPath) {
+  return {
+    path,
+    id: String(raw.id),
+    name: str(raw.name),
+    description: str(raw.description),
+    type: (raw.type === "view" ? "view" : "linkage") as "view" | "linkage",
+    weight: num(raw.weight),
+    useForChild: bool(raw.useForChild),
+    linkage: str(raw.linkage),
+    entity: raw.entity as string | { from?: string; to?: string } | undefined,
+    showMixinInHistory: bool(raw.showMixinInHistory),
+    views: Array.isArray(raw.views) ? (raw.views as any[]) : undefined,
+  };
+}
+
+function parseUiPresetItem(raw: Record<string, unknown>, path: YamlPath) {
+  const isArrayForm = Array.isArray(raw.props);
+  return {
+    path,
+    id: String(raw.id),
+    name: str(raw.name),
+    description: str(raw.description),
+    props:
+      !isArrayForm && raw.props && typeof raw.props === "object"
+        ? (raw.props as Record<string, unknown>)
+        : {},
+    propsArray: isArrayForm
+      ? (raw.props as unknown[]).filter(
+          (x): x is Record<string, unknown> => !!x && typeof x === "object",
+        )
+      : undefined,
+  };
+}
+
+/** presets: [{ preset: id }] (платформа) или строки (черновик) → ID. */
+function parsePresetRefs(v: unknown): string[] | undefined {
+  if (!Array.isArray(v) || v.length === 0) return undefined;
+  const ids = v
+    .map((p) =>
+      typeof p === "string"
+        ? p
+        : p && typeof p === "object" && typeof (p as any).preset === "string"
+          ? (p as any).preset
+          : null,
+    )
+    .filter((x): x is string => !!x);
+  return ids.length ? ids : undefined;
 }
 
 // ============ Мелкие утилиты ============
@@ -1029,11 +1082,12 @@ function parseExchangeSettings(
         forExport: str(e.forExport),
         upsertWith: str(e.upsertWith),
         ignoreAttributes: str(e.ignoreAttributes),
+        // Платформа хранит строку через запятую; массив — legacy-черновик.
         exportSystemAttributes:
           e.exportSystemAttributes === "all"
             ? "all"
             : Array.isArray(e.exportSystemAttributes)
-              ? (e.exportSystemAttributes as unknown[]).map(String)
+              ? (e.exportSystemAttributes as unknown[]).map(String).join(",")
               : str(e.exportSystemAttributes),
         noCmsSync: bool(e.noCmsSync),
       };
@@ -1105,4 +1159,56 @@ function parseReconciliation(raw: unknown): ReconciliationRule[] | undefined {
     });
   }
   return out.length ? out : undefined;
+}
+
+/**
+ * Парсинг одного элемента секции — тот же результат, что в parseDomainSchema.
+ * Используется точечным обновлением схемы после мутаций (fast-commit):
+ * сырой YAML-объект нельзя класть в schema напрямую, т.к. модель ряда
+ * секций «плоская» (uiRules.effect из rule.effect, dataRules и т.п.).
+ * Возвращает null, если элемент невалиден (нет id) — вызывающий код
+ * должен сохранить сырое значение или пропустить элемент.
+ */
+export function parseSectionItem(
+  sec: string,
+  raw: Record<string, unknown>,
+  path: YamlPath,
+  pathMap: PathMap,
+): unknown | null {
+  if (!raw || typeof raw.id !== "string") return null;
+  switch (sec) {
+    case "entities": return parseEntity(raw, path, pathMap);
+    case "dataTypes": return parseDataType(raw, path, pathMap);
+    case "linkages": return parseLinkage(raw, path, pathMap);
+    case "actions": return parseAction(raw, path, pathMap);
+    case "views": return parseView(raw, path, pathMap);
+    case "menus": return parseMenu(raw, path, pathMap);
+    case "dataRules": return parseDataRule(raw, path, pathMap);
+    case "uiRules": return parseUiRule(raw, path, pathMap);
+    case "trees": return parseTree(raw, path, pathMap);
+    case "transitiveLinkages": return parseTransitiveLinkage(raw, path, pathMap);
+    case "sequences":
+      pathMap.set(`sequence:${raw.id}`, path);
+      return parseSequenceItem(raw, path);
+    case "counterColorPatterns":
+    case "counterColorPattern":
+      pathMap.set(`counterColorPattern:${raw.id}`, path);
+      return parseCounterColorPatternItem(raw, path);
+    case "medias":
+      pathMap.set(`media:${raw.id}`, path);
+      return {
+        path,
+        id: raw.id,
+        type: raw.type === "data" ? "data" : "icon_name",
+        iconName: str(raw.iconName),
+        description: str(raw.description),
+      };
+    case "uiPresets":
+      pathMap.set(`uiPreset:${raw.id}`, path);
+      return parseUiPresetItem(raw, path);
+    case "mixins":
+      pathMap.set(`mixin:${raw.id}`, path);
+      return parseMixinItem(raw, path);
+    default: return null;
+  }
 }

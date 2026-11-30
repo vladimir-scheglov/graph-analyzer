@@ -10,7 +10,6 @@ import {
     addView, listAdd, listMove, listRemove, listSet, panelAdd, panelList,
     availableWidgets, uid, updateViewPath, viewBase,
 } from './view-handlers';
-import { EntityStructureWorkspace } from './structure/EntityStructureWorkspace';
 import { ViewJoinsEditor } from './ViewJoinsEditor';
 import { ViewSourceJoins } from './ViewSourceJoins';
 
@@ -24,7 +23,6 @@ export const ViewMainTab: FC<Props> = ({ viewId, raw }) => {
     const doc = useEditorStore((s) => s.doc);
     const modelIndex = useEditorStore((s) => s.modelIndex);
     const commit = useEditorStore((s) => s.commit);
-    const select = useEditorStore((s) => s.select);
 
     const type = str(raw.type);
     const meta = viewTypeMeta(type);
@@ -164,9 +162,6 @@ export const ViewMainTab: FC<Props> = ({ viewId, raw }) => {
             {/* ---------- Навигация ---------- */}
             {type === 'dashboard_tree' && <NavTreeSettings viewId={viewId} raw={raw} viewOptions={viewOptions} />}
 
-            {type === 'entity' && (
-                <EntityStructureWorkspace viewId={viewId} onSelect={select} modelIndex={modelIndex} />
-            )}
         </div>
     );
 };
@@ -325,6 +320,7 @@ const TabsListSettings: FC<{
                             onChange={(v) => commit((d) => listSet(d, viewId, ['tabs'], i, 'view', v))} />
                     </div>
                     <input
+                        key={`lbl:${str(t?.label)}`}
                         className="ent-inline vw-item__labelinput" defaultValue={str(t?.label)} placeholder="Название вкладки"
                         onKeyDown={(e) => e.stopPropagation()}
                         onBlur={(e) => commit((d) => listSet(d, viewId, ['tabs'], i, 'label', e.target.value || undefined))}
@@ -349,6 +345,7 @@ const DashboardSettings: FC<{
     set: (p: readonly (string | number)[], v: unknown) => void;
 }> = ({ viewId, raw, set }) => {
     const doc = useEditorStore((s) => s.doc);
+    const schema = useEditorStore((s) => s.schema);
     const commit = useEditorStore((s) => s.commit);
     const widgets = arr(raw.widgets);
     const layout = (raw.layout as any) ?? {};
@@ -359,7 +356,7 @@ const DashboardSettings: FC<{
             value: String(w.id), label: String(w.label || w.name || w.id), hint: String(w.id),
             group: 'Доменные виджеты', badge: String(w.type ?? 'card'),
         }));
-    }, [doc]);
+    }, [doc, schema]);
 
     return (
         <>
@@ -416,6 +413,7 @@ const NavTreeSettings: FC<{
                                     onChange={(v) => commit((d) => updateViewPath(d, viewId, [...p, 'view'], v || undefined))} />
                             </div>
                             <input
+                                key={`lbl:${str(n?.label)}`}
                                 className="ent-inline vw-item__labelinput" defaultValue={str(n?.label)} placeholder="Название узла"
                                 onKeyDown={(e) => e.stopPropagation()}
                                 onBlur={(e) => commit((d) => updateViewPath(d, viewId, [...p, 'label'], e.target.value || undefined))}

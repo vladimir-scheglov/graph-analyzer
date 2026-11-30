@@ -247,11 +247,15 @@ export const ActionKitModal: FC<Props> = ({ open, presetEntity, onClose, onCreat
                                     </select>
                                 </Field>
                             </div>
-                            {!opt.entityViewId && (
-                                <Switch small checked={opt.createEntityView} onChange={(v) => set('createEntityView', v)} label="Создать форму сущности" />
-                            )}
-                            {!opt.listViewId && (
-                                <Switch small checked={opt.createListView} onChange={(v) => set('createListView', v)} label="Создать списочное представление" />
+                            {(!opt.entityViewId || !opt.listViewId) && (
+                                <div className="act-kit__create">
+                                    {!opt.entityViewId && (
+                                        <Switch small checked={opt.createEntityView} onChange={(v) => set('createEntityView', v)} label="Создать форму сущности" />
+                                    )}
+                                    {!opt.listViewId && (
+                                        <Switch small checked={opt.createListView} onChange={(v) => set('createListView', v)} label="Создать списочное представление" />
+                                    )}
+                                </div>
                             )}
                         </div>
 

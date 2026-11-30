@@ -556,9 +556,9 @@ export function setSegment(
 export function addSortingRule(
   doc: YamlDocument,
   entityId: string,
-): string | null {
+): void {
   const idx = findEntityIndex(doc, entityId);
-  if (idx < 0) return null;
+  if (idx < 0) return;
   const rules = (doc.get(["entities", idx, "sorting"]) as any[]) ?? [];
   const ids = new Set(rules.map((r) => r?.id).filter(Boolean));
   const id = uniqueId(`sort${rules.length + 1}`, ids);
@@ -569,7 +569,6 @@ export function addSortingRule(
     by: firstAttr ? [{ attribute: firstAttr, direction: "asc" }] : [],
     createIndex: false,
   });
-  return id;
 }
 
 export function updateSortingRuleField(

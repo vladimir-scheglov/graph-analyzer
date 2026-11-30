@@ -1,4 +1,4 @@
-import { useMemo, useState, type FC } from "react";
+import { useEffect, useMemo, useState, type FC } from "react";
 import { useEditorStore } from "../../../store/editor-store";
 import { toast } from "../../../ui/toast";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
@@ -14,8 +14,6 @@ import {
     MiniPicker, PaletteTool, Pill, Seg, Spacer, Toggle, Toolbar, useItemFocus,
     useRowDrag, useUndo, type EditorProps,
 } from "../dt-ui";
-import { WorkflowFlow } from "../WorkflowFlow";
-
 const PRESETS: Array<{ key: FlowPreset; label: string; hint: string }> = [
     { key: "chain", label: "Цепочка", hint: "Каждый статус → следующий по порядку" },
     { key: "fromInitial", label: "Из начального", hint: "Начальный → все остальные" },
@@ -95,11 +93,18 @@ export const WorkflowEditor: FC<EditorProps> = ({ record, validation, prefs, pat
         setQuickTo("");
     };
 
-    const pickFromDiagram = (id: string) => {
-        setQuery("");
-        setOpen((prev) => new Set(prev).add(id));
-        focus(id);
-    };
+    // Клик по статусу на диаграмме (отдельная таба) — раскрыть и подсветить строку.
+    useEffect(() => {
+        const h = (e: Event) => {
+            const id = (e as CustomEvent<string>).detail;
+            if (!id) return;
+            setQuery("");
+            setOpen((prev) => new Set(prev).add(id));
+            focus(id);
+        };
+        window.addEventListener("dtwf:focus-status", h);
+        return () => window.removeEventListener("dtwf:focus-status", h);
+    }, [focus]);
 
     return (
         <div className="dt-editor">
@@ -377,11 +382,6 @@ export const WorkflowEditor: FC<EditorProps> = ({ record, validation, prefs, pat
                         ))}
                     </div>
                 )}
-            </Block>
-
-            <Block title="Диаграмма переходов" tone="--dt-violet"
-                hint="Слоистая раскладка процесса: начальный статус слева, возвраты — дугами снизу">
-                <WorkflowFlow record={record} onPick={pickFromDiagram} />
             </Block>
 
             <BulkDialog open={bulk} title="Статусы списком" unit="статусов" existing={ids}

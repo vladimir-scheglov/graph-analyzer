@@ -60,12 +60,12 @@ export const ControlFields: FC<{
             {(t === 'bool_text' || t === 'checkbox' || t === 'switch') && (
                 <>
                     <Row label="Текст для true">
-                        <input className="ent-inline" defaultValue={String(control?.trueText ?? '')}
+                        <input key={`tt:${control?.trueText ?? ''}`} className="ent-inline" defaultValue={String(control?.trueText ?? '')}
                             onKeyDown={(e) => e.stopPropagation()}
                             onBlur={(e) => onSet('trueText', e.target.value || undefined)} placeholder="Да" />
                     </Row>
                     <Row label="Текст для false">
-                        <input className="ent-inline" defaultValue={String(control?.falseText ?? '')}
+                        <input key={`ft:${control?.falseText ?? ''}`} className="ent-inline" defaultValue={String(control?.falseText ?? '')}
                             onKeyDown={(e) => e.stopPropagation()}
                             onBlur={(e) => onSet('falseText', e.target.value || undefined)} placeholder="Нет" />
                     </Row>
@@ -73,35 +73,35 @@ export const ControlFields: FC<{
             )}
             {t.endsWith('_slider') && (
                 <Row label="Шаг">
-                    <input className="ent-inline" type="number" defaultValue={control?.step ?? ''}
+                    <input key={`st:${control?.step ?? ''}`} className="ent-inline" type="number" defaultValue={control?.step ?? ''}
                         onKeyDown={(e) => e.stopPropagation()}
                         onBlur={(e) => onSet('step', e.target.value === '' ? undefined : Number(e.target.value))} />
                 </Row>
             )}
             {t === 'drag_drop_area' && (
                 <Row label="Текст области">
-                    <input className="ent-inline" defaultValue={String(control?.text ?? '')}
+                    <input key={`tx:${control?.text ?? ''}`} className="ent-inline" defaultValue={String(control?.text ?? '')}
                         onKeyDown={(e) => e.stopPropagation()}
                         onBlur={(e) => onSet('text', e.target.value || undefined)} placeholder="Перетащите файлы" />
                 </Row>
             )}
             {(t === 'regular_button' || t === 'dropdown') && (
                 <Row label="Иконка">
-                    <input className="ent-inline ent-inline--mono" defaultValue={String(control?.icon ?? '')}
+                    <input key={`ic:${control?.icon ?? ''}`} className="ent-inline ent-inline--mono" defaultValue={String(control?.icon ?? '')}
                         onKeyDown={(e) => e.stopPropagation()}
                         onBlur={(e) => onSet('icon', e.target.value || undefined)} placeholder="icons@Add" />
                 </Row>
             )}
             {t === 'tree_path' && (
                 <Row label="Дерево">
-                    <input className="ent-inline ent-inline--mono" defaultValue={String(control?.tree ?? '')}
+                    <input key={`tr:${control?.tree ?? ''}`} className="ent-inline ent-inline--mono" defaultValue={String(control?.tree ?? '')}
                         onKeyDown={(e) => e.stopPropagation()}
                         onBlur={(e) => onSet('tree', e.target.value || undefined)} placeholder="DevicesTree" />
                 </Row>
             )}
             {t === 'text' && (
                 <Row label="Шрифт">
-                    <input className="ent-inline ent-inline--mono" defaultValue={String(control?.font ?? '')}
+                    <input key={`fo:${control?.font ?? ''}`} className="ent-inline ent-inline--mono" defaultValue={String(control?.font ?? '')}
                         onKeyDown={(e) => e.stopPropagation()}
                         onBlur={(e) => onSet('font', e.target.value || undefined)} placeholder="fonts@mono" />
                 </Row>

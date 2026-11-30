@@ -7,7 +7,7 @@ import {
 } from '../entities/ui';
 import {
     ACTION_GROUPS, ACTION_TYPES, attributeOptions, BULK_OPERATIONS, cardOptions,
-    CONTEXT_MODES, entityOptions, GRAPH_GROUP_MODES, GRAPH_VIEW_MODES, joinOptions, linkageOptions,
+    CONTEXT_MODES, GRAPH_GROUP_MODES, GRAPH_VIEW_MODES, joinOptions, linkageOptions,
     MODAL_OPERATIONS, OPEN_TARGETS, PAGE_OPERATIONS, sideRequirement, TREE_BULK_OPERATIONS,
     typeMeta, validateAction, viewOptions, widgetOptions, workflowStatusOptions,
     type ActionIssue, type ActionType,
@@ -20,6 +20,7 @@ import {
     BulkSettingsEditor, ContextPicker, HooksEditor, ParamsEditor, RefPicker, Row,
     UseEditor, ValuesEditor,
 } from './ActionEditors';
+import { EntitySelect } from '../../ui/EntitySelect';
 
 interface Props {
     actionId: string;
@@ -64,8 +65,6 @@ export const ActionParamsTab: FC<Props> = ({ actionId, raw }) => {
     );
     void entities;
 
-    const entityOpts = useMemo(() => entityOptions(schema, modelIndex), [schema, modelIndex]);
-
     const listView = (schema.views as any[]).find((v) => v.id === str(raw.view));
     const listEntity = str(listView?.source?.entity) || entity;
 
@@ -106,6 +105,19 @@ export const ActionParamsTab: FC<Props> = ({ actionId, raw }) => {
             </FormSection>
 
             <FormSection title="Основное" icon="◈">
+                {meta.needsEntity && (
+                    <Field
+                        label="Сущность"
+                        help="Действие выполняется над объектом этой сущности. Доступны сущности текущего домена и опубликованные сущности других доменов."
+                    >
+                        <EntitySelect
+                            value={entity || null}
+                            placeholder="Сущность действия"
+                            onChange={(v) => set('entity', v || undefined)}
+                        />
+                        <FieldErr field="entity" />
+                    </Field>
+                )}
                 <div className="ent-grid ent-grid--1">
                     <Field label="Описание" help="Видно только в схеме домена, в интерфейс не выводится.">
                         <InlineText
@@ -116,22 +128,6 @@ export const ActionParamsTab: FC<Props> = ({ actionId, raw }) => {
                         />
                     </Field>
                 </div>
-                {meta.needsEntity && (
-                    <Field
-                        label="Сущность"
-                        help="Действие выполняется над объектом этой сущности. Доступны сущности текущего домена и опубликованные сущности других доменов."
-                    >
-                        <RefPicker
-                            value={entity}
-                            options={entityOpts}
-                            glyph="◈"
-                            placeholder="Сущность действия"
-                            invalid={!!err('entity')}
-                            onChange={(v) => set('entity', v || undefined)}
-                        />
-                        <FieldErr field="entity" />
-                    </Field>
-                )}
                 {!meta.needsEntity && entity && (
                     <div className="ent-banner">
                         Тип «{meta.label}» не использует поле entity — оно будет удалено при смене типа.

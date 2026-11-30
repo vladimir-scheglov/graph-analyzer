@@ -145,6 +145,8 @@ export interface PlacementIssue {
   selectKey?: string;
   tab?: string;
   fix?: "place-widget";
+  /** Общее «не размещено» — дублирует баннер вкладки, в списке проблем не показывается. */
+  generic?: boolean;
 }
 
 export interface PlacementIndex {
@@ -801,6 +803,7 @@ export function diagnosePlacement(
         message: "Действие не размещено ни в одном представлении",
         hint: "Создайте виджет действия и добавьте его в панель действий, группу, меню карточки или действие строки списка.",
         fix: "place-widget",
+        generic: true,
       });
     }
     return out;

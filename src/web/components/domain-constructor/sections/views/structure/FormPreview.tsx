@@ -106,7 +106,7 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex }) => {
         const m = new Map<string, any>();
         for (const a of arr(doc?.get(["actions"]))) if (a?.id) m.set(str(a.id), a);
         return m;
-    }, [doc]);
+    }, [doc, schema]);
 
     const cards = rv ? [...rv.cards.values()] : [];
     const card = cards.find((c) => str(c.id) === cardId) ?? cards[0] ?? null;

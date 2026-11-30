@@ -16,8 +16,9 @@ import { Block, Empty, Field, Inline, NumInline, Pill, Spacer, Toolbar, useEdito
 import { EnumEditor } from "./editors/EnumEditor";
 import { WorkflowEditor } from "./editors/WorkflowEditor";
 import { TableEditor } from "./editors/TableEditor";
+import { WorkflowFlow } from "./WorkflowFlow";
 
-type Tab = "editor" | "main" | "compat" | "usages" | "yaml";
+type Tab = "editor" | "flow" | "main" | "compat" | "usages" | "yaml";
 
 const SEV_LABEL: Record<CompatSeverity, string> = {
     breaking: "Ломающие изменения",
@@ -115,6 +116,9 @@ const Body: FC<{ dtId: string }> = ({ dtId }) => {
 
     const tabs = [
         { key: "editor", label: "Редактор", count: n, dot: errors + warnings > 0 },
+        ...(record.kind === "Workflow"
+            ? [{ key: "flow", label: "Диаграмма", count: record.transitions?.length ?? 0, dot: false }]
+            : []),
         { key: "main", label: "Основное", count: null, dot: false },
         { key: "compat", label: "Совместимость", count: report?.changes.length ?? 0, dot: breaking > 0 },
         { key: "usages", label: "Использования", count: usages.length, dot: false },
@@ -249,6 +253,23 @@ const Body: FC<{ dtId: string }> = ({ dtId }) => {
                     {record.kind === "Enum" && <EnumEditor {...editorProps} />}
                     {record.kind === "Workflow" && <WorkflowEditor {...editorProps} />}
                     {record.kind === "Table" && <TableEditor {...editorProps} />}
+                </div>
+            )}
+
+            {tab === "flow" && record.kind === "Workflow" && (
+                <div className="ent-main__scroll ent-scroll">
+                    <Block title="Диаграмма переходов" tone="--dt-violet"
+                        hint="Слоистая раскладка процесса: начальный статус слева, возвраты — дугами снизу. Клик по статусу открывает его в редакторе.">
+                        <WorkflowFlow
+                            record={record}
+                            onPick={(id) => {
+                                setTab("editor");
+                                requestAnimationFrame(() => {
+                                    window.dispatchEvent(new CustomEvent("dtwf:focus-status", { detail: id }));
+                                });
+                            }}
+                        />
+                    </Block>
                 </div>
             )}
 

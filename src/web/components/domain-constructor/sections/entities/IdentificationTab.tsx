@@ -40,7 +40,6 @@ export const IdentificationTab: FC<Props> = ({ entity, onOpenReconciliation, onO
     const drag = useRowDrag((f, t) => commit((d) => moveIdentificationRule(d, entity.id, f, t)), true);
 
     const issuesFor = (ri: number): RuleIssue[] => issues.filter((i) => i.path?.[0] === ri);
-    const errorCount = issues.filter((i) => i.severity === 'error').length;
 
     const createRule = () => {
         let id: string | null = null;
@@ -80,12 +79,6 @@ export const IdentificationTab: FC<Props> = ({ entity, onOpenReconciliation, onO
                     + Правило идентификации
                 </button>
             </div>
-
-            {errorCount > 0 && (
-                <div className="ent-banner ent-banner--error">
-                    ✕ {errorCount} ошибок в правилах идентификации — публикация схемы будет отклонена.
-                </div>
-            )}
 
             {entity.attributes.length === 0 ? (
                 <EmptyState

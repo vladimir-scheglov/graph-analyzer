@@ -860,6 +860,7 @@ export const ViewColumnsTab: FC<Props> = ({ viewId, raw }) => {
                                                     <label key={k} className="vcl-width__field">
                                                         <span>{k === 'default' ? 'По умолчанию' : k === 'min' ? 'Минимум' : 'Максимум'}</span>
                                                         <input
+                                                            key={`${k}:${numOr(width[k]) ?? ''}`}
                                                             type="number" className="vcl-input vcl-input--num" min={1}
                                                             defaultValue={numOr(width[k]) ?? ''}
                                                             onKeyDown={(e) => e.stopPropagation()}

@@ -51,7 +51,7 @@ export const EntityCardsTab: FC<Props> = ({ viewId, raw }) => {
             }));
         });
         return out;
-    }, [doc]);
+    }, [doc, schema]);
 
     return (
         <div className={cx('ent-attr', 'vw-split', selected && 'ent-attr--selected')}
@@ -293,7 +293,7 @@ const CardInspector: FC<{
                                         onChange={(k) => set(['buttons', i, 'type'], k)}
                                         tabs={[{ key: 'submit', label: 'Отправка' }, { key: 'close', label: 'Закрытие' }]}
                                     />
-                                    <input className="ent-inline vw-item__labelinput" defaultValue={str(b?.label)} placeholder="Название"
+                                    <input key={`lbl:${str(b?.label)}`} className="ent-inline vw-item__labelinput" defaultValue={str(b?.label)} placeholder="Название"
                                         onKeyDown={(e) => e.stopPropagation()}
                                         onBlur={(e) => set(['buttons', i, 'label'], e.target.value || undefined)} />
                                     <button className="ent-iconbtn ent-iconbtn--danger"
@@ -448,7 +448,7 @@ const RefListSection: FC<{
                             onChange={(v) => onSet(i, v)} />
                     </div>
                     {withLabel && onLabel && (
-                        <input className="ent-inline vw-item__labelinput" defaultValue={str(x?.label)} placeholder="Название"
+                        <input key={`lbl:${str(x?.label)}`} className="ent-inline vw-item__labelinput" defaultValue={str(x?.label)} placeholder="Название"
                             onKeyDown={(e) => e.stopPropagation()} onBlur={(e) => onLabel(i, e.target.value)} />
                     )}
                     <button className="ent-iconbtn ent-iconbtn--danger" onClick={() => onRemove(i)}>×</button>

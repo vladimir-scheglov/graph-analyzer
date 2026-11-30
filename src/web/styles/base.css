@@ -154,3 +154,7 @@ button {
   border-color: var(--danger);
   color: #fca5a5;
 }
+
+.nowrap {
+  white-space: nowrap;
+}

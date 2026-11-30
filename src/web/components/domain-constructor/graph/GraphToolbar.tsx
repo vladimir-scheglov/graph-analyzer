@@ -5,13 +5,18 @@ interface Props {
     filter: GraphFilterOptions;
     onFilterChange: (f: GraphFilterOptions) => void;
     onResetView: () => void;
+    direction: 'LR' | 'TB';
+    onDirectionChange: (d: 'LR' | 'TB') => void;
+    stats: { nodes: number; edges: number };
+    focusName?: string | null;
+    onClearFocus: () => void;
 }
 
-const LAYERS: Array<{ key: GraphLayer; label: string }> = [
-    { key: 'linkages', label: 'Связи' },
-    { key: 'inheritance', label: 'Наследование' },
-    { key: 'mixins', label: 'Примеси' },
-    { key: 'transitive', label: 'Транзитивные' },
+const LAYERS: Array<{ key: GraphLayer; label: string; glyph: string }> = [
+    { key: 'linkages', label: 'Связи', glyph: '⇄' },
+    { key: 'inheritance', label: 'Наследование', glyph: '↳' },
+    { key: 'mixins', label: 'Примеси', glyph: '⧉' },
+    { key: 'transitive', label: 'Транзитивные', glyph: '⇶' },
 ];
 
 const LINKAGE_TYPES = [
@@ -20,7 +25,9 @@ const LINKAGE_TYPES = [
     { value: 'n_n', label: 'N–N' },
 ];
 
-export const GraphToolbar: FC<Props> = ({ filter, onFilterChange, onResetView }) => {
+export const GraphToolbar: FC<Props> = ({
+    filter, onFilterChange, onResetView, direction, onDirectionChange, stats, focusName, onClearFocus,
+}) => {
     const toggleLayer = (layer: GraphLayer) => {
         const next = new Set(filter.layers);
         if (next.has(layer)) next.delete(layer);
@@ -49,14 +56,14 @@ export const GraphToolbar: FC<Props> = ({ filter, onFilterChange, onResetView })
                         }
                         onClick={() => toggleLayer(l.key)}
                     >
-                        {l.label}
+                        {l.glyph} {l.label}
                     </button>
                 ))}
             </div>
 
             {filter.layers.has('linkages') && (
                 <div className="dc-graph-toolbar__section">
-                    <span className="dc-graph-toolbar__label">Тип связи:</span>
+                    <span className="dc-graph-toolbar__label">Тип:</span>
                     {LINKAGE_TYPES.map((t) => (
                         <button
                             key={t.value}
@@ -73,15 +80,35 @@ export const GraphToolbar: FC<Props> = ({ filter, onFilterChange, onResetView })
                 </div>
             )}
 
+            {focusName && (
+                <div className="dc-graph-toolbar__section">
+                    <span className="dc-graph-chip dc-graph-chip--active" title="Фокус: сущность и её соседи">
+                        ⌖ {focusName}
+                        <button className="dc-graph-chip__x" onClick={onClearFocus} title="Сбросить фокус">×</button>
+                    </span>
+                </div>
+            )}
+
             <div className="dc-graph-toolbar__spacer" />
 
             <div className="dc-graph-toolbar__section">
+                <span className="dc-graph-toolbar__label nowrap" title="Узлов / рёбер">
+                    {stats.nodes} узл. · {stats.edges} рёбер
+                </span>
                 <input
                     className="dc-input dc-input--compact"
-                    placeholder="Поиск по имени или ID"
+                    placeholder="Подсветить: имя или ID"
                     value={filter.search}
                     onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
                 />
+                <button
+                    type="button"
+                    className="dc-btn nowrap"
+                    title="Направление разметки"
+                    onClick={() => onDirectionChange(direction === 'LR' ? 'TB' : 'LR')}
+                >
+                    {direction === 'LR' ? '→ LR' : '↓ TB'}
+                </button>
                 <button type="button" className="dc-btn" onClick={onResetView}>
                     Центрировать
                 </button>

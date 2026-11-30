@@ -8,6 +8,7 @@ import { InheritanceResolver } from "../resolver/inheritance";
 import { MixinResolver } from "../resolver/mixins";
 import { createCommitPipeline } from "../perf/fast-commit";
 import { normalizeModelIndex } from "../resolver/model-index-safe";
+import { toast } from "../ui/toast";
 
 // ============ Снимок ============
 
@@ -83,6 +84,14 @@ export interface EditorStore {
   /** Выделение. */
   select: (key: ElementKey | null) => void;
   setActiveTab: (tab: string) => void;
+
+  /** Обновить модель инсталляции без пересоздания документа (после сохранения). */
+  refreshModelIndex: (modelIndex: ModelIndexLike) => void;
+
+  /** Кросс-навигация: открыть UI-правила с фильтром по представлению. */
+  pendingUiRulesView: string | null;
+  requestUiRulesForView: (viewId: string) => void;
+  consumePendingUiRulesView: () => string | null;
 
   /** Пере-парсинг после удаления из seq (pathMap сдвигается). */
   reparse: () => void;
@@ -194,13 +203,32 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   },
 
   commit: (fn) => {
-    const { doc, schema, revision } = get();
+    const { doc, schema, revision, undoStack, selectionKey } = get();
     if (!doc) return;
+    if (doc.errors.length > 0) {
+      toast.error(
+        "YAML содержит ошибки",
+        "Исправьте синтаксис в режиме «Код» — конструктор не меняет повреждённый документ.",
+      );
+      return;
+    }
+    // Снимок ДО мутации — основа undo. Пустые (no-op) коммиты в историю не пишем.
+    const before = doc.toString();
     const { result, schema: nextSchema } = pipeline.apply(doc, schema, fn);
+    const changed = doc.toString() !== before;
     set({
       schema: nextSchema,
       revision: revision + 1,
       ...(typeof result === "string" ? { selectionKey: result } : {}),
+      ...(changed
+        ? {
+            undoStack: [
+              ...undoStack,
+              { yaml: before, selectionKey, ts: Date.now() },
+            ].slice(-HISTORY_LIMIT),
+            redoStack: [],
+          }
+        : {}),
     });
     pipeline.schedule(doc);
   },
@@ -290,6 +318,16 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   select: (key) => set({ selectionKey: key }),
   setActiveTab: (tab) => set({ activeTab: tab }),
+
+  refreshModelIndex: (modelIndex) => set({ modelIndex: normalizeModelIndex(modelIndex) }),
+
+  pendingUiRulesView: null,
+  requestUiRulesForView: (viewId) => set({ pendingUiRulesView: viewId, activeTab: 'uiRules' }),
+  consumePendingUiRulesView: () => {
+    const v = get().pendingUiRulesView;
+    if (v !== null) set({ pendingUiRulesView: null });
+    return v;
+  },
 
   reparse: () => {
     const { doc } = get();

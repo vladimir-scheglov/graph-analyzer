@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type FC } from 'react';
 import { debounce } from './yaml/debounce';
-import { commitPipeline, useEditorStore } from './store/editor-store';
+import { useEditorStore } from './store/editor-store';
 import { EntitiesSection } from './sections/entities/EntitiesSection';
 import { ModelIndexLike } from './resolver/ref-resolver';
 import { ModelIndex } from '../../../shared/model-types';
@@ -19,7 +19,8 @@ import { TreesSection } from './sections/trees/TreesSection';
 import { MixinsSection } from './sections/mixins/MixinsSection';
 import { ExchangeSettingsSection } from './sections/exchangeSettings/ExchangeSettingsSection';
 import { YamlDocument } from './yaml/document';
-import { MetadataModal } from './sections/metadata/MetadataModal';
+import { MetadataSection } from './sections/metadata/MetadataSection';
+import { SectionNavigator } from './ui/SectionNavigator';
 import { ToastContainer } from './ui/ToastContainer';
 import { toast } from './ui/toast';
 import { DomainGraph } from './graph/DomainGraph';
@@ -30,10 +31,8 @@ import {
 
 // ============ Типы ============
 
-type Mode = 'visual' | 'code';
-type ViewMode = 'list' | 'map';
-
 const TABS = [
+    { key: 'metadata', label: 'Метаданные' },
     { key: 'entities', label: 'Сущности' },
     { key: 'dataTypes', label: 'Расширенные атрибуты' },
     { key: 'linkages', label: 'Связи' },
@@ -54,6 +53,25 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]['key'];
 
+/** Префикс ключа выделения → секция для хлебных крошек. */
+const CRUMB_SECTIONS: Record<string, { tab: string; label: string }> = {
+    entity: { tab: 'entities', label: 'Сущности' },
+    dataType: { tab: 'dataTypes', label: 'Типы данных' },
+    linkage: { tab: 'linkages', label: 'Связи' },
+    transitive: { tab: 'transitiveLinkages', label: 'Транзитивные связи' },
+    tree: { tab: 'trees', label: 'Деревья' },
+    action: { tab: 'actions', label: 'Действия' },
+    view: { tab: 'views', label: 'Представления' },
+    menu: { tab: 'menus', label: 'Меню' },
+    dataRule: { tab: 'dataRules', label: 'Правила данных' },
+    uiRule: { tab: 'uiRules', label: 'UI-правила' },
+    uiPreset: { tab: 'uiPresets', label: 'Пресеты UI' },
+    mixin: { tab: 'mixins', label: 'Примеси' },
+    sequence: { tab: 'sequences', label: 'Последовательности' },
+    counterColorPattern: { tab: 'counterColorPatterns', label: 'Цветовые схемы' },
+    exchange: { tab: 'exchangeSettings', label: 'Обмен данными' },
+};
+
 // ============ Основной компонент ============
 
 export interface DomainConstructorProps {
@@ -70,6 +88,8 @@ export interface DomainConstructorProps {
     /** Класс для внешней стилизации корня. */
     className?: string;
     initialTab?: TabKey;
+    /** Режим «Карта»: граф домена вместо секций (переключается снаружи). */
+    mapMode?: boolean;
 }
 
 export const DomainConstructor: FC<DomainConstructorProps> = ({
@@ -80,6 +100,7 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
     debounceMs = 400,
     className,
     initialTab = 'entities',
+    mapMode = false,
 }) => {
     // ---------- Store ----------
     const schema = useEditorStore((s) => s.schema);
@@ -89,7 +110,6 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
     const activeTab = useEditorStore((s) => s.activeTab);
     const setActiveTab = useEditorStore((s) => s.setActiveTab);
     const init = useEditorStore((s) => s.init);
-    const [metadataOpen, setMetadataOpen] = useState(false);
 
     // ---------- onChange (debounced) ----------
     const onChangeRef = useRef(onChange);
@@ -141,7 +161,6 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
     }, [emitChange]);
 
     // ---------- Локальный UI-стейт ---------
-    const [viewMode, setViewMode] = useState<ViewMode>('list');
 
     const undoStack = useEditorStore((s) => s.undoStack);
     const redoStack = useEditorStore((s) => s.redoStack);
@@ -162,9 +181,10 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
         toast.info('Повторено');
     }, [canRedo, emitChange]);
 
-    // Горячие клавиши
+    // Горячие клавиши (только в режиме секций, не на Карте)
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
+            if (mapMode) return;
             const mod = e.metaKey || e.ctrlKey;
             if (!mod) return;
 
@@ -193,7 +213,7 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
         };
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
-    }, [handleUndo, handleRedo]);
+    }, [handleUndo, handleRedo, mapMode]);
 
     // ---------- Init ----------
     // Переинициализация — только при смене yaml «снаружи» (не от нашего onChange).
@@ -216,6 +236,9 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
         if (yaml === lastEmittedYamlRef.current) {
             initialYamlRef.current = yaml;
             initialModelIndexRef.current = modelKey;
+            // Документ не трогаем, но модель инсталляции могла обновиться
+            // (серверное сохранение) — иначе бейджи и пикеры устареют.
+            useEditorStore.getState().refreshModelIndex(modelIndex as ModelIndexLike);
             return;
         }
 
@@ -232,16 +255,27 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [yaml, modelIndex.generatedAt]);
 
-    // ---------- Flush при unmount ----------
+    // ---------- Cleanup при unmount ----------
+    // НЕ отдаём YAML наружу: переключение режимов и сохранение делают явный
+    // flush (EVT_CONSTRUCTOR_FLUSH). Flush здесь при remount (смена key после
+    // правок в «Код») отправлял родителю устаревший документ старого экземпляра
+    // и перезаписывал свежие правки пользователя. Только отменяем дебаунс.
     useEffect(() => () => {
-        commitPipeline.flush(useEditorStore.getState().doc);
-        emitChange.flush();
+        emitChange.cancel();
     }, [emitChange]);
 
-    // ---------- Sync activeTab → store ----------
-    const handleTabChange = (key: TabKey) => {
-        setActiveTab(key);
-    };
+    // ---------- Хлебные крошки выделения ----------
+    const selectionKey = useEditorStore((s) => s.selectionKey);
+    const select = useEditorStore((s) => s.select);
+    const crumb = useMemo(() => {
+        if (!selectionKey) return null;
+        const parts = selectionKey.split('/');
+        const [prefix, id] = parts[0].split(':');
+        const section = CRUMB_SECTIONS[prefix];
+        if (!section || !id) return null;
+        const sub = parts[1]?.split(':');
+        return { section, id, baseKey: parts[0], sub: sub?.[1] ? { kind: sub[0], id: sub[1] } : null };
+    }, [selectionKey]);
 
     // ---------- Errors ----------
     const yamlErrors = doc.errors;
@@ -258,20 +292,44 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
 
     return (
         <div className={`dc-root ${className ?? ''}`}>
-            <Toolbar
-                viewMode={viewMode}
-                isPublished={isPublished}
-                canUndo={canUndo}
-                canRedo={canRedo}
-                onViewModeChange={setViewMode}
-                onUndo={handleUndo}
-                onRedo={handleRedo}
-                onOpenMetadata={() => setMetadataOpen(true)}
-            />
+            {!mapMode && (
+                <div className="dc-navbar ent">
+                    <SectionNavigator
+                        tab={activeTab}
+                        onChange={(k) => setActiveTab(k)}
+                        schema={schema}
+                    />
+                    {crumb && (
+                        <div className="dc-crumb" title={selectionKey ?? ''}>
+                            <button className="dc-crumb__item" onClick={() => setActiveTab(crumb.section.tab)}>
+                                {crumb.section.label}
+                            </button>
+                            <span className="dc-crumb__sep">›</span>
+                            <button
+                                className="dc-crumb__item dc-crumb__item--id"
+                                title="Выделить элемент"
+                                onClick={() => select(crumb.baseKey)}
+                            >{crumb.id}</button>
+                            {crumb.sub && (
+                                <>
+                                    <span className="dc-crumb__sep">›</span>
+                                    <span className="dc-crumb__sub" title={crumb.sub.kind}>{crumb.sub.id}</span>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
 
             {initialized && allErrors.length > 0 && (
                 <div className="dc-banner dc-banner--error" role="alert">
                     <strong>Ошибки схемы:</strong>
+                    {yamlErrors.length > 0 && (
+                        <div className="dc-banner__hint">
+                            YAML содержит синтаксические ошибки — конструктор работает в режиме
+                            только чтения. Исправьте их в режиме «Код».
+                        </div>
+                    )}
                     <ul>
                         {allErrors.map((e, i) => (
                             <li key={i}>{e.message}</li>
@@ -287,23 +345,16 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
                     </div>
                 </div>
             ) : (
-                viewMode === 'map' ? (
+                mapMode ? (
                     <div className="dc-content dc-content--map">
                         <DomainGraph />
                     </div>
                 ) : (
-                    <>
-                        <TabBar tab={activeTab as TabKey} onChange={(t) => setActiveTab(t)} />
-                        <div className="dc-content dc-content--section">
-                            {renderSection(activeTab)}
-                        </div>
-                    </>
+                    <div className="dc-content dc-content--section">
+                        {renderSection(activeTab)}
+                    </div>
                 )
             )}
-            <MetadataModal
-                open={metadataOpen}
-                onClose={() => setMetadataOpen(false)}
-            />
             <ToastContainer />
         </div>
     );
@@ -313,6 +364,7 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
 
 function renderSection(tab: string): React.ReactNode {
     switch (tab) {
+        case 'metadata': return <MetadataSection />;
         case 'entities': return <EntitiesSection />;
         case 'dataTypes': return <DataTypesSection />;
         case 'linkages': return <LinkagesSection />;
@@ -331,87 +383,5 @@ function renderSection(tab: string): React.ReactNode {
         default: return null;
     }
 }
-
-// ============ Toolbar ============
-
-interface ToolbarProps {
-    viewMode: ViewMode;
-    isPublished: boolean;
-    canUndo: boolean;
-    canRedo: boolean;
-    onViewModeChange: (v: ViewMode) => void;
-    onUndo: () => void;
-    onRedo: () => void;
-    onOpenMetadata: () => void;
-}
-
-const Toolbar: FC<ToolbarProps> = ({
-    viewMode, isPublished, canUndo, canRedo,
-    onViewModeChange, onUndo, onRedo, onOpenMetadata,
-}) => (
-    <div className="dc-toolbar">
-        <div className="dc-toolbar__group">
-            <button
-                className={`dc-btn ${viewMode === 'list' ? 'dc-btn--active' : ''}`}
-                onClick={() => onViewModeChange('list')}
-            >Список</button>
-            <button
-                className={`dc-btn ${viewMode === 'map' ? 'dc-btn--active' : ''}`}
-                onClick={() => onViewModeChange('map')}
-            >Карта</button>
-        </div>
-
-        <div className="dc-toolbar__spacer" />
-
-        <div className="dc-toolbar__group">
-            <button
-                type="button"
-                className="dc-btn dc-btn--icon"
-                onClick={onUndo}
-                disabled={!canUndo}
-                title="Отменить (Ctrl+Z / ⌘Z)"
-            >↶</button>
-            <button
-                type="button"
-                className="dc-btn dc-btn--icon"
-                onClick={onRedo}
-                disabled={!canRedo}
-                title="Повторить (Ctrl+Shift+Z / Ctrl+Y)"
-            >↷</button>
-        </div>
-
-        <div className="dc-toolbar__group">
-            <button className="dc-btn dc-btn--primary">Опубликовать</button>
-            <button className="dc-btn">Сохранить</button>
-            <button className="dc-btn">Отменить</button>
-            <button className="dc-btn" onClick={onOpenMetadata}>
-                Настройки метаданных
-            </button>
-        </div>
-    </div>
-);
-
-// ============ TabBar ============
-
-interface TabBarProps {
-    tab: TabKey;
-    onChange: (t: TabKey) => void;
-}
-
-const TabBar: FC<TabBarProps> = ({ tab, onChange }) => (
-    <div className="dc-tabs" role="tablist">
-        {TABS.map((t) => (
-            <button
-                key={t.key}
-                role="tab"
-                aria-selected={tab === t.key}
-                className={`dc-tab ${tab === t.key ? 'dc-tab--active' : ''}`}
-                onClick={() => onChange(t.key)}
-            >
-                {t.label}
-            </button>
-        ))}
-    </div>
-);
 
 export default DomainConstructor;

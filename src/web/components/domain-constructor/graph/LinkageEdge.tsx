@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import {
-    BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath,
+    BaseEdge, EdgeLabelRenderer, getBezierPath,
     type EdgeProps,
 } from 'reactflow';
 import type { LinkageEdgeData } from './types';
@@ -14,7 +14,6 @@ export const LinkageEdge = memo(function LinkageEdge(props: EdgeProps<LinkageEdg
     if (!data) return null;
 
     const isUndirected = !!data.undirected;
-    const isNN = data.type === 'n_n';
 
     const [path, labelX, labelY] = getBezierPath({
         sourceX, sourceY, targetX, targetY,
@@ -35,20 +34,26 @@ export const LinkageEdge = memo(function LinkageEdge(props: EdgeProps<LinkageEdg
                 markerStart={isUndirected ? markerEnd : undefined}
                 style={{ stroke: color, strokeWidth: width, strokeDasharray: strokeDash }}
             />
-            {data.nameFrom?.side1 && (
-                <EdgeLabelRenderer>
-                    <div
-                        className="dc-graph-edge-label"
-                        style={{
-                            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-                        }}
-                        title={data.name ?? data.id}
-                    >
-                        {data.nameFrom.side1}
-                        {isNN && <span className="dc-graph-edge-label__hint"> (N–N)</span>}
-                    </div>
-                </EdgeLabelRenderer>
-            )}
+            <EdgeLabelRenderer>
+                <div
+                    className="dc-graph-edge-label nodrag nopan"
+                    style={{
+                        transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+                        pointerEvents: 'all',
+                        cursor: 'pointer',
+                    }}
+                    title={`${data.name ?? data.id} · ${data.type}${data.undirected ? ' · ненаправленная' : ''}\nКлик — открыть связь`}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        window.dispatchEvent(new CustomEvent('graph:edge-click', { detail: id }));
+                    }}
+                >
+                    <span className="dc-graph-edge-label__type">
+                        {data.type === '1_1' ? '1–1' : data.type === '1_n' ? '1–N' : 'N–N'}
+                    </span>
+                    {data.nameFrom?.side1 ?? data.name ?? data.id}
+                </div>
+            </EdgeLabelRenderer>
         </>
     );
 });

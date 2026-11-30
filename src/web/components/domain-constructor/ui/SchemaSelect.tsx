@@ -56,6 +56,8 @@ export const SchemaSelect: FC<Props> = ({
 }) => {
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState('');
+    /** '' — все; '@own' — текущий домен; '@ext' — остальные; иначе конкретный домен. */
+    const [domainFilter, setDomainFilter] = useState('');
     const [active, setActive] = useState(0);
 
     const anchorRef = useRef<HTMLButtonElement | null>(null);
@@ -70,17 +72,32 @@ export const SchemaSelect: FC<Props> = ({
         [options, value],
     );
 
+    const domains = useMemo(() => {
+        const set = new Set<string>();
+        for (const o of options) set.add(o.domain);
+        const rest = [...set].filter((d) => d !== current).sort((a, b) => a.localeCompare(b));
+        return set.has(current) ? [current, ...rest] : rest;
+    }, [options, current]);
+
+    const domainCounts = useMemo(() => {
+        let own = 0; let ext = 0;
+        for (const o of options) { if (o.domain === current) own += 1; else ext += 1; }
+        return { all: options.length, own, ext };
+    }, [options, current]);
+
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
-        if (!q) return options;
-        return options.filter(
-            (o) =>
-                o.name.toLowerCase().includes(q)
+        return options.filter((o) => {
+            if (domainFilter === '@own' && o.domain !== current) return false;
+            if (domainFilter === '@ext' && o.domain === current) return false;
+            if (domainFilter && !domainFilter.startsWith('@') && o.domain !== domainFilter) return false;
+            if (!q) return true;
+            return o.name.toLowerCase().includes(q)
                 || o.id.toLowerCase().includes(q)
                 || o.domain.toLowerCase().includes(q)
-                || (o.hint ?? '').toLowerCase().includes(q),
-        );
-    }, [options, search]);
+                || (o.hint ?? '').toLowerCase().includes(q);
+        });
+    }, [options, search, domainFilter, current]);
 
     const groups = useMemo(() => {
         const own: SchemaSelectOption[] = [];
@@ -109,11 +126,12 @@ export const SchemaSelect: FC<Props> = ({
     useEffect(() => {
         if (!open) return;
         setSearch('');
+        setDomainFilter('');
         const idx = options.findIndex((o) => o.value === value);
         setActive(idx >= 0 ? idx : 0);
     }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    useEffect(() => { setActive(0); }, [search]);
+    useEffect(() => { setActive(0); }, [search, domainFilter]);
 
     useEffect(() => {
         if (!open) return;
@@ -268,6 +286,48 @@ export const SchemaSelect: FC<Props> = ({
                     {search && (
                         <button type="button" className="dcs-search__clear" onClick={() => setSearch('')} aria-label="Очистить поиск">×</button>
                     )}
+                </div>
+
+                <div className="dcs-filter dcs-filter--compact" role="group" aria-label="Фильтр по доменам">
+                    <button
+                        type="button"
+                        className={cx('dcs-filter__chip', domainFilter === '' && 'dcs-filter__chip--on')}
+                        aria-pressed={domainFilter === ''}
+                        title="Все домены"
+                        onClick={() => setDomainFilter('')}
+                    >
+                        Все<span className="dcs-filter__n">{domainCounts.all}</span>
+                    </button>
+                    <button
+                        type="button"
+                        className={cx('dcs-filter__chip', domainFilter === '@own' && 'dcs-filter__chip--on')}
+                        aria-pressed={domainFilter === '@own'}
+                        title="Только текущий домен"
+                        onClick={() => setDomainFilter('@own')}
+                    >
+                        Текущий<span className="dcs-filter__n">{domainCounts.own}</span>
+                    </button>
+                    <button
+                        type="button"
+                        className={cx('dcs-filter__chip', domainFilter === '@ext' && 'dcs-filter__chip--on')}
+                        aria-pressed={domainFilter === '@ext'}
+                        title="Только другие домены"
+                        onClick={() => setDomainFilter('@ext')}
+                    >
+                        Другие<span className="dcs-filter__n">{domainCounts.ext}</span>
+                    </button>
+                    <select
+                        className="dcs-filter__select"
+                        value={domainFilter.startsWith('@') ? '' : domainFilter}
+                        onChange={(e) => setDomainFilter(e.target.value)}
+                        title="Показать только конкретный домен"
+                        aria-label="Конкретный домен"
+                    >
+                        <option value="">Домен…</option>
+                        {domains.map((d) => (
+                            <option key={d} value={d}>{d === current ? `${d} · текущий` : d}</option>
+                        ))}
+                    </select>
                 </div>
 
                 <div ref={listRef} id={listId} className="dcs-list" role="listbox" aria-label={title}>

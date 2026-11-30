@@ -735,6 +735,7 @@ export const viewFqid = (schema: DomainSchema, id: string) =>
 // ============ Валидация ============
 export type ViewTab =
   | "main"
+  | "structure"
   | "columns"
   | "table"
   | "widgets"
@@ -2174,7 +2175,7 @@ export function exportViewAsJson(doc: YamlDocument, id: string): string {
 export function tabsForView(type: ViewType): ViewTab[] {
   switch (type) {
     case "entity":
-      return ["main", "widgets", "groups", "cards", "usages", "yaml"];
+      return ["main", "structure", "widgets", "groups", "cards", "usages", "yaml"];
     case "list":
       return ["main", "columns", "table", "usages", "yaml"];
     case "tree":
@@ -2186,6 +2187,7 @@ export function tabsForView(type: ViewType): ViewTab[] {
 
 export const TAB_LABELS: Record<ViewTab, string> = {
   main: "Основное",
+  structure: "Холст",
   columns: "Столбцы",
   table: "Таблица",
   widgets: "Виджеты",

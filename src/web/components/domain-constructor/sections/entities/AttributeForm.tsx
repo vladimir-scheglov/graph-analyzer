@@ -12,13 +12,14 @@ import {
     movePrefixRule, removePrefixRule, setSegment, updateAttributePath,
     updatePrefixRuleField,
 } from './entity-handlers';
-import { ALL_DATA_TYPES, ARRAY_ITEM_TYPES } from './entity-utils';
+import { ALL_DATA_TYPES, ARRAY_ITEM_TYPES, suggestId } from './entity-utils';
+import { addSequence } from '../sequences/sequences-handlers';
 import { ConstraintsEditor } from './ConstraintsEditor';
 import { customKindOf, validateAttribute } from './attribute-validation';
 import { useAttributeUsages } from './use-attribute-usages';
 import {
     cx, EmptyState, Field, FormSection, InlineText, IssueList, Kbd,
-    Segmented, Switch, TypeBadge, useRowDrag,
+    Switch, TypeBadge, useRowDrag,
 } from './ui';
 import { renameAttribute, validateDataId } from './entity-handlers';
 import { SYSTEM_ATTRIBUTES } from './entity-utils';
@@ -54,8 +55,17 @@ interface Props {
     onReverted?: () => void;
 }
 
-const TYPE_SPECIFIC = new Set(['Reference', 'Array', 'Text', 'Calculation', 'Identifier']);
+const TYPE_SPECIFIC = new Set(['Array', 'Text', 'Calculation', 'Identifier']);
 const LITERALS = ['{@prefix}', '{@YYYY}', '{@MM}', '{@DD}', '{@inc}'];
+
+const TAB_META: Record<InspectorTab, { glyph: string; title: string }> = {
+    main: { glyph: '✎', title: 'ID, название, тип данных, поведение' },
+    type: { glyph: '◇', title: 'Настройки типа данных' },
+    constraints: { glyph: '⚖', title: 'Ограничения значения' },
+    usages: { glyph: '⌕', title: 'Где используется атрибут' },
+    inherit: { glyph: '↳', title: 'Наследование и расхождения с родителем' },
+    yaml: { glyph: '≡', title: 'Фрагмент YAML' },
+};
 
 export const AttributeForm: FC<Props> = ({
     ownerType, ownerId, attribute, mode, inheritedFrom, hideReadonly,
@@ -97,7 +107,7 @@ export const AttributeForm: FC<Props> = ({
     );
     const issues = [...validation.errors, ...validation.warnings];
     const usages = useAttributeUsages(schema, ownerId, isEntity ? attribute.id : null);
-    const resolvedKind = customKindOf(schema, attribute.dataType);
+    const resolvedKind = customKindOf(schema, attribute.dataType, modelIndex);
 
     const setField = (path: readonly (string | number)[], value: unknown) => {
         if (disabled) return;
@@ -172,13 +182,40 @@ export const AttributeForm: FC<Props> = ({
         [attribute, parent, isInherited],
     );
 
+    const inspectorTabs: Array<{ key: InspectorTab; label: string; count?: number | null; issues?: number }> = [
+        { key: 'main', label: 'Основное', issues: issues.filter((i) => i.tab === 'main').length },
+        ...(hasTypeSection ? [{
+            key: 'type' as const,
+            label: attribute.dataType === 'Identifier' ? 'Идентификатор' : 'Тип',
+            issues: issues.filter((i) => i.tab === 'type').length,
+        }] : []),
+        { key: 'constraints', label: 'Ограничения', count: consCount, issues: issues.filter((i) => i.tab === 'constraints').length },
+        ...(isEntity ? [{ key: 'usages' as const, label: 'Использование', count: usages.length }] : []),
+        ...(parent ? [{
+            key: 'inherit' as const,
+            label: isInherited ? 'Источник' : 'Наследование',
+            count: isInherited ? null : driftFields.length,
+        }] : []),
+        { key: 'yaml', label: 'YAML' },
+    ];
+
     return (
         <div className={cx('ent-inspector__inner', !onClose && 'ent-inspector--embedded')}>
-            <header className="ent-inspector__head">
+            <header className={cx('ent-inspector__head', isInherited && 'ent-inspector__head--inherit')}>
                 <div className="ent-inspector__row">
                     <TypeBadge type={attribute.dataType} compact />
-                    <code className="ent-inspector__id">{attribute.id}</code>
-                    <span className="ent-inspector__name">{attribute.name || 'без названия'}</span>
+                    <code className="ent-inspector__id" title={attribute.name || undefined}>{attribute.id}</code>
+                    {isInherited && (
+                        <span className="ent-pill ent-inspector__src" title={inheritedFrom}>
+                            🔒 от {inheritedFrom?.split('/').pop()}
+                        </span>
+                    )}
+                    <span className="ent-toolbar__spacer" />
+                    {isInherited && isEntity && (
+                        <button className="ent-btn ent-btn--primary ent-btn--sm" onClick={onOverride}>
+                            ↙ Переопределить
+                        </button>
+                    )}
                     {onNavigate && (
                         <div className="ent-inspector__nav">
                             <button
@@ -203,38 +240,24 @@ export const AttributeForm: FC<Props> = ({
                     )}
                 </div>
 
-                {isInherited ? (
-                    <div className="ent-inspector__inherited">
-                        <span className="ent-pill">🔒 от {inheritedFrom?.split('/').pop()}</span>
-                        {isEntity && (
-                            <button className="ent-btn ent-btn--primary ent-btn--sm" onClick={onOverride}>
-                                ↙ Переопределить
+                {!isInherited && (
+                    <div className="ent-itabs" role="tablist" aria-label="Свойства атрибута">
+                        {inspectorTabs.map((t) => (
+                            <button
+                                key={t.key}
+                                type="button"
+                                role="tab"
+                                aria-selected={tab === t.key}
+                                title={TAB_META[t.key].title}
+                                className={cx('ent-itab', tab === t.key && 'ent-itab--on')}
+                                onClick={(e) => { e.stopPropagation(); setTab(t.key); }}
+                            >
+                                <span className="ent-itab__glyph" aria-hidden="true">{TAB_META[t.key].glyph}</span>
+                                <span className="ent-itab__label">{t.label}</span>
+                                {t.count != null && t.count > 0 && <span className="ent-itab__n">{t.count}</span>}
+                                {!!t.issues && <span className="ent-itab__dot" title={`${t.issues} проблем`}>{t.issues}</span>}
                             </button>
-                        )}
-                    </div>
-                ) : (
-                    <div className="ent-inspector__row">
-                        <Segmented
-                            className="ent-inspector__tabs"
-                            active={tab}
-                            onChange={(k) => setTab(k as InspectorTab)}
-                            tabs={[
-                                { key: 'main', label: 'Основное', issues: issues.filter((i) => i.tab === 'main').length },
-                                ...(hasTypeSection ? [{
-                                    key: 'type',
-                                    label: attribute.dataType === 'Identifier' ? 'Идентификатор' : 'Тип',
-                                    issues: issues.filter((i) => i.tab === 'type').length,
-                                }] : []),
-                                { key: 'constraints', label: 'Ограничения', count: consCount, issues: issues.filter((i) => i.tab === 'constraints').length },
-                                ...(isEntity ? [{ key: 'usages', label: 'Где используется', count: usages.length }] : []),
-                                ...(parent ? [{
-                                    key: 'inherit',
-                                    label: isInherited ? 'Источник' : 'Наследование',
-                                    count: isInherited ? null : driftFields.length,
-                                }] : []),
-                                { key: 'yaml', label: 'YAML' },
-                            ]}
-                        />
+                        ))}
                     </div>
                 )}
             </header>
@@ -248,10 +271,9 @@ export const AttributeForm: FC<Props> = ({
                 ref={bodyRef}
             >
                 {isInherited && (
-                    <div className="ent-banner ent-banner--inherit">
+                    <div className="ent-banner ent-banner--inherit ent-banner--compact">
                         <span>
-                            Атрибут унаследован{parent ? <> от <b>{parent.fromName}</b></> : ''} и недоступен для правок.
-                            Создайте собственную копию, чтобы менять значения локально.
+                            Унаследован{parent ? <> от <b>{parent.fromName}</b></> : ''} — только чтение.
                         </span>
                         {onOpenParent && (
                             <button className="ent-btn ent-btn--sm" onClick={onOpenParent}>Набор родителя →</button>
@@ -307,6 +329,23 @@ export const AttributeForm: FC<Props> = ({
                                 />
                             </Field>
 
+                            {attribute.dataType === 'Reference' && (
+                                <Field
+                                    label="Связанная сущность"
+                                    help={<>
+                                        Атрибут хранит ссылку на объект выбранной сущности.
+                                        Отображаемое имя объекта берётся из его поля <code>label</code>.
+                                    </>}
+                                >
+                                    <EntitySelect
+                                        value={attribute.entity ?? null}
+                                        disabled={disabled}
+                                        onChange={(fqid) => setField(['entity'], fqid ?? undefined)}
+                                        placeholder="— выберите сущность —"
+                                    />
+                                </Field>
+                            )}
+
                             <Field label="Описание">
                                 <InlineText
                                     multiline
@@ -345,20 +384,6 @@ export const AttributeForm: FC<Props> = ({
 
                 {!isInherited && tab === 'type' && (
                     <>
-                        {attribute.dataType === 'Reference' && (
-                            <FormSection title="Связанная сущность">
-                                <EntitySelect
-                                    value={attribute.entity ?? null}
-                                    onChange={(fqid) => setField(['entity'], fqid ?? undefined)}
-                                    placeholder="— выберите сущность —"
-                                />
-                                <div className="ent-hint" style={{ marginTop: 8 }}>
-                                    Атрибут хранит ссылку на объект выбранной сущности. Отображаемое имя объекта
-                                    берётся из его поля <code>label</code>.
-                                </div>
-                            </FormSection>
-                        )}
-
                         {attribute.dataType === 'Array' && (
                             <FormSection title="Элемент массива">
                                 <div className="ent-grid ent-grid--1">
@@ -386,7 +411,7 @@ export const AttributeForm: FC<Props> = ({
                                     constraints={attribute.item?.constraints ?? []}
                                     target="item"
                                     title="Ограничения элемента"
-                                    workflow={customKindOf(schema, attribute.item?.dataType ?? '') === 'Workflow'}
+                                    workflow={customKindOf(schema, attribute.item?.dataType ?? '', modelIndex) === 'Workflow'}
                                 />
                                 <div className="ent-hint" style={{ marginTop: 8 }}>
                                     Количество элементов ограничивается правилом «Длина» на вкладке «Ограничения».
@@ -649,6 +674,8 @@ const IdentifierSection: FC<{
     const commit = useEditorStore((s) => s.commit);
     const schema = useEditorStore((s) => s.schema);
     const modelIndex = useEditorStore((s) => s.modelIndex);
+    const select = useEditorStore((s) => s.select);
+    const setActiveTab = useEditorStore((s) => s.setActiveTab);
 
     const isSequenced = !!attribute.sequence;
     const template = attribute.template ?? '';
@@ -711,22 +738,52 @@ const IdentifierSection: FC<{
                     <button
                         type="button"
                         className={cx('ent-seg__btn', isSequenced && 'ent-seg__btn--on')}
+                        title="Единый счётчик из последовательности (sequence)"
                         onClick={() => {
-                            setField(['template'], undefined);
-                            setField(['segment'], undefined);
-                            setField(['defaultPrefix'], undefined);
-                            setField(['prefixRules'], undefined);
+                            if (isSequenced) return;
+                            const existing = schema.sequences[0]?.id;
+                            if (existing) {
+                                setField(['sequence'], existing);
+                                return;
+                            }
+                            // Последовательностей нет — создаём первую, иначе переключение невозможно.
+                            const newId = suggestId(`${ownerId}Sequence`, 'pascal', new Set(), 'Sequence');
+                            commit((d) => {
+                                addSequence(d, { id: newId, startFrom: 1 });
+                                updateAttributePath(d, ownerType, ownerId, attribute.id, ['sequence'], newId);
+                            });
+                            toast.success(`Создана последовательность «${newId}»`, 'Настройте её в секции «Последовательности».');
                         }}
                     >Несегментированный</button>
                     <button
                         type="button"
                         className={cx('ent-seg__btn', !isSequenced && 'ent-seg__btn--on')}
-                        onClick={() => setField(['sequence'], undefined)}
+                        title="Шаблон с сегментами ({@prefix}, {@YYYY}, {@MM}, {@DD})"
+                        onClick={() => {
+                            if (!isSequenced) return;
+                            setField(['sequence'], undefined);
+                        }}
                     >Сегментированный</button>
                 </div>
 
                 {isSequenced ? (
-                    <Field label="Последовательность" hint="Единый счётчик чисел для всех объектов сущности.">
+                    <Field
+                        label="Последовательность"
+                        hint="Единый счётчик чисел для всех объектов сущности."
+                        actions={attribute.sequence && (!attribute.sequence.includes('/')
+                            || attribute.sequence.split('/')[0].toLowerCase() === schema.metadata.id.toLowerCase()) ? (
+                            <button
+                                className="ent-btn ent-btn--ghost ent-btn--sm"
+                                title="Открыть последовательность в её секции"
+                                onClick={() => {
+                                    const ref = attribute.sequence!;
+                                    const local = ref.includes('/') ? ref.split('/').slice(1).join('/') : ref;
+                                    select(`sequence:${local}`);
+                                    setActiveTab('sequences');
+                                }}
+                            >Открыть →</button>
+                        ) : undefined}
+                    >
                         <SequenceSelect
                             value={attribute.sequence ?? null}
                             onChange={(id) => setField(['sequence'], id ?? undefined)}

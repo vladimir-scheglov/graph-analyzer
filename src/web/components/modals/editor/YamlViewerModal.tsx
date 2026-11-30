@@ -93,7 +93,8 @@ import { applySemanticValidators } from '../../../lib/monaco/semantic-validator'
 import { DomainConstructor } from "../../domain-constructor/DomainConstructor";
 import { registerYamlThemes, YAML_THEMES } from "../../../lib/monaco/themes";
 import { ChangeNavigator } from "./ChangeNavigator";
-import { dispatchConstructorFlush } from '../../domain-constructor/ui/pending-commit';
+import { dispatchConstructorFlush, flushPendingCommits } from '../../domain-constructor/ui/pending-commit';
+import { useEditorStore } from '../../domain-constructor/store/editor-store';
 
 type RightTab = 'issues' | 'refs' | 'backlinks' | 'server';
 type NavTab = "navigation" | "search" | "bookmarks";
@@ -485,24 +486,32 @@ export function YamlViewerModal() {
     const yamlHighlightUnused = useGraphStore((s) => s.yamlHighlightUnused);
     const [quickJumpOpen, setQuickJumpOpen] = useState(false);
     const [quickJumpInitialQuery, setQuickJumpInitialQuery] = useState<string | null>(null);
-    const [editorMode, setEditorMode] = useState<"code" | "constructor">("code");
+    const [editorMode, setEditorMode] = useState<"code" | "constructor" | "map">("code");
+    const ctorCanUndo = useEditorStore((s) => s.undoStack.length > 0);
+    const ctorCanRedo = useEditorStore((s) => s.redoStack.length > 0);
+
+    // Модалка всегда смонтирована: при каждом открытии начинаем с режима «Код»,
+    // а не с того, который был при закрытии.
+    useEffect(() => {
+        if (open) setEditorMode("code");
+    }, [open]);
     const [hasBeenConstructor, setHasBeenConstructor] = useState(false);
-    const showConstructor = hasBeenConstructor || editorMode === "constructor";
+    const showConstructor = hasBeenConstructor || editorMode !== "code";
     const indexRef = useRef(index);
     useEffect(() => {
         indexRef.current = index;
     }, [index]);
 
     const frozenConstructorYamlRef = useRef<string>(content);
-    const prevEditorModeRef = useRef<"code" | "constructor">(editorMode);
+    const prevEditorModeRef = useRef<"code" | "constructor" | "map">(editorMode);
     const lastConstructorEmittedRef = useRef<string | null>(null);
     const constructorKeyRef = useRef(0);
 
-    // Мутация ref в render разрешена (derive state): при входе в режим «Конструктор»
-    // снимаем актуальный content. В остальное время frozen-yaml не обновляется,
-    // поэтому конструктор не перепарсивает YAML на каждый keystroke в режиме «Код».
+    // Мутация ref в render разрешена (derive state): при входе в визуальный режим
+    // («Конструктор» или «Карта») из «Кода» снимаем актуальный content.
+    // Конструктор↔Карта — без remount: общий store уже актуален.
     if (prevEditorModeRef.current !== editorMode) {
-        if (editorMode === "constructor") {
+        if (editorMode !== "code" && prevEditorModeRef.current === "code") {
             // Если содержимое изменилось снаружи (reset, набор в «Код», undo)
             // — конструктор держит устаревшее состояние, нужен remount.
             if (
@@ -603,13 +612,20 @@ export function YamlViewerModal() {
     }, [filePath]);
 
     useEffect(() => {
-        if (editorMode === "constructor" && !hasBeenConstructor) {
+        if (editorMode !== "code" && !hasBeenConstructor) {
             setHasBeenConstructor(true);
         }
     }, [editorMode, hasBeenConstructor]);
 
+    // Переход из Карты в секцию конструктора (клик по узлу/ребру).
     useEffect(() => {
-        if (editorMode !== "constructor") return;
+        const h = () => setEditorMode("constructor");
+        window.addEventListener("constructor:show-sections", h);
+        return () => window.removeEventListener("constructor:show-sections", h);
+    }, []);
+
+    useEffect(() => {
+        if (editorMode === "code") return;
         if (!isLockedRef.current) return;
         // Разблокировка — тот же эффект, что handleToggleLock в ветке `isLocked === true`:
         setIsLocked(false);
@@ -1615,7 +1631,7 @@ export function YamlViewerModal() {
                 entity.push(...resolveDataTypeBacklinks(lines, target.id));
                 break;
             case "sequence":
-                entity.push(...resolveSequenceBacklinks(lines, target.id));
+                entity.push(...resolveSequenceBacklinks(lines, target.id, effectiveDomainId ?? undefined));
                 break;
             case "media":
                 entity.push(...resolveMediaBacklinks(lines, target.id));
@@ -1642,7 +1658,7 @@ export function YamlViewerModal() {
         }
 
         return { entity, attribute, target };
-    }, [deferredContent, cursorLine, rightTab]);
+    }, [deferredContent, cursorLine, rightTab, effectiveDomainId]);
 
     const externalRefs = useMemo(() => {
         if (!idleContent || !domainId) return { refs: [], groups: [] as ExternalRefGroup[] };
@@ -4195,7 +4211,7 @@ export function YamlViewerModal() {
     const handleSave = useCallback(async () => {
         if (isLocked || isSaving || !editorRef.current) return;
 
-        if (editorMode === "constructor") {
+        if (editorMode !== "code") {
             await dispatchConstructorFlush({ filePath, domainId: effectiveDomainId });
         }
 
@@ -6244,7 +6260,7 @@ export function YamlViewerModal() {
     }, [editorCreated]);
 
     const switchToCode = useCallback(async () => {
-        if (editorMode === "constructor") {
+        if (editorMode !== "code") {
             await dispatchConstructorFlush({
                 filePath,
                 domainId: effectiveDomainId,
@@ -6252,6 +6268,18 @@ export function YamlViewerModal() {
         }
         setEditorMode("code");
     }, [editorMode, filePath, effectiveDomainId]);
+
+    const switchToVisual = useCallback((mode: "constructor" | "map") => {
+        // content после правок в Monaco обновляется с debounce 5с. При быстром
+        // переключении берём актуальный текст прямо из редактора, иначе
+        // конструктор не увидит изменений (и его flush затрёт правки в «Код»).
+        const val = editorRef.current?.getValue();
+        if (typeof val === "string") {
+            clearTimeout(liveDebounce.current);
+            setContent(val);
+        }
+        setEditorMode(mode);
+    }, []);
 
     // Отступ текущей строки — критично в YAML
     const currentIndent = useMemo(() => {
@@ -6990,6 +7018,31 @@ export function YamlViewerModal() {
                             </>
                         )}
 
+                        {editorMode === "constructor" && (
+                            <div style={{ display: "inline-flex", gap: 4, marginRight: 6 }}>
+                                <button
+                                    type="button"
+                                    className="dc-btn dc-btn--icon"
+                                    disabled={!ctorCanUndo}
+                                    title="Отменить правку конструктора (Ctrl+Z / ⌘Z)"
+                                    onClick={() => {
+                                        flushPendingCommits();
+                                        useEditorStore.getState().undo();
+                                    }}
+                                >↶</button>
+                                <button
+                                    type="button"
+                                    className="dc-btn dc-btn--icon"
+                                    disabled={!ctorCanRedo}
+                                    title="Повторить правку конструктора (Ctrl+Shift+Z / Ctrl+Y)"
+                                    onClick={() => {
+                                        flushPendingCommits();
+                                        useEditorStore.getState().redo();
+                                    }}
+                                >↷</button>
+                            </div>
+                        )}
+
                         <div
                             style={{
                                 display: "inline-flex",
@@ -7001,7 +7054,7 @@ export function YamlViewerModal() {
                                 marginRight: 6,
                             }}
                         >
-                            {(["code", "constructor"] as const).map((m) => (
+                            {(["code", "constructor", "map"] as const).map((m) => (
                                 <button
                                     key={m}
                                     type="button"
@@ -7010,7 +7063,7 @@ export function YamlViewerModal() {
                                         if (m === "code") {
                                             switchToCode();
                                         } else {
-                                            setEditorMode("constructor");
+                                            switchToVisual(m);
                                         }
                                     }}
                                     disabled={isSaving}
@@ -7032,7 +7085,7 @@ export function YamlViewerModal() {
                                         whiteSpace: "nowrap",
                                     }}
                                 >
-                                    {m === "code" ? "Код" : "Конструктор"}
+                                    {m === "code" ? "Код" : m === "constructor" ? "Конструктор" : "Карта"}
                                 </button>
                             ))}
                         </div>
@@ -8540,7 +8593,7 @@ export function YamlViewerModal() {
                     {showConstructor && (
                         <div
                             style={{
-                                display: editorMode === "constructor" ? "flex" : "none",
+                                display: editorMode !== "code" ? "flex" : "none",
                                 flex: 1,
                                 flexDirection: "column",
                                 minHeight: 0,
@@ -8554,6 +8607,7 @@ export function YamlViewerModal() {
                                     modelIndex={index}
                                     onChange={handleConstructorChange}
                                     isPublished={!!publishedVersion}
+                                    mapMode={editorMode === "map"}
                                     className="yaml-viewer-constructor"
                                 />
                             ) : (
@@ -11993,12 +12047,19 @@ function resolveDataTypeBacklinks(lines: string[], dataTypeId: string): Backlink
 }
 
 // ---- sequence ----
-function resolveSequenceBacklinks(lines: string[], sequenceId: string): Backlink[] {
+function resolveSequenceBacklinks(lines: string[], sequenceId: string, domainId?: string): Backlink[] {
     const out: Backlink[] = [];
-    const hits = walkFields(lines, ['sequence'], sequenceId.toLowerCase());
-    for (const h of hits) {
-        const items = h.parentChain.filter(c => c.kind === 'item');
-        out.push({ kind: 'sequence', line: h.line, label: items[0]?.id || '', detail: `attribute ${items[1]?.id || ''}`, icon: 'linear_scale' });
+    // Ссылка может быть локальным ID или полным FQID своего домена.
+    const targets = [sequenceId.toLowerCase()];
+    if (domainId) targets.push(`${domainId}/${sequenceId}`.toLowerCase());
+    const seen = new Set<number>();
+    for (const t of targets) {
+        for (const h of walkFields(lines, ['sequence'], t)) {
+            if (seen.has(h.line)) continue;
+            seen.add(h.line);
+            const items = h.parentChain.filter(c => c.kind === 'item');
+            out.push({ kind: 'sequence', line: h.line, label: items[0]?.id || '', detail: `attribute ${items[1]?.id || ''}`, icon: 'linear_scale' });
+        }
     }
     return out;
 }

@@ -5,16 +5,18 @@ import type { EntityNodeData } from './types';
 export const EntityNode = memo(function EntityNode({ data, selected }: NodeProps<EntityNodeData>) {
     const isExternal = data.kind === 'external';
     const hasColor = !!data.color;
+    const domain = data.fqid.split('/')[0] ?? '';
 
     return (
         <div
             className={
                 'dc-graph-node' +
                 (selected ? ' dc-graph-node--selected' : '') +
-                (isExternal ? ' dc-graph-node--external' : '')
+                (isExternal ? ' dc-graph-node--external' : '') +
+                (data.dimmed ? ' dc-graph-node--dimmed' : '')
             }
             style={hasColor ? { borderColor: `var(--${data.color})` } : undefined}
-            title={`${data.name} (${data.fqid})`}
+            title={`${data.name} (${data.fqid})${data.inherits ? `\nНаследует: ${data.inherits}` : ''}`}
         >
             <Handle type="target" position={Position.Left} className="dc-graph-handle" />
             <Handle type="target" position={Position.Top} className="dc-graph-handle" />
@@ -26,6 +28,7 @@ export const EntityNode = memo(function EntityNode({ data, selected }: NodeProps
                     aria-hidden="true"
                 />
                 <span className="dc-graph-node__name">{data.name}</span>
+                {data.inherits && <span className="dc-graph-node__inherit" title={`Наследует: ${data.inherits}`}>↳</span>}
             </div>
 
             <div className="dc-graph-node__row dc-graph-node__row--meta">
@@ -34,8 +37,8 @@ export const EntityNode = memo(function EntityNode({ data, selected }: NodeProps
                     <span className="dc-graph-node__badge">{data.attributeCount} атр.</span>
                 )}
                 {isExternal && (
-                    <span className="dc-graph-node__badge dc-graph-node__badge--external">
-                        ext
+                    <span className="dc-graph-node__badge dc-graph-node__badge--external" title={domain}>
+                        {domain}
                     </span>
                 )}
             </div>

@@ -43,7 +43,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                 <div className="ent-toolbar__spacer" />
                 <button
                     className="ent-btn ent-btn--primary"
-                    onClick={() => mutate((doc) => addSortingRule(doc, entity.id) ?? void 0)}
+                    onClick={() => mutate((doc) => addSortingRule(doc, entity.id))}
                 >
                     + Правило сортировки
                 </button>
@@ -55,7 +55,7 @@ export const SortingTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                     title="Правил сортировки нет"
                     hint="Создайте правило: например, «По названию» (name ↑) или «Сначала новые» (createdAt ↓). Индексацию включайте только для больших объёмов данных."
                     action={
-                        <button className="ent-btn ent-btn--primary" onClick={() => mutate((doc) => addSortingRule(doc, entity.id) ?? void 0)}>
+                        <button className="ent-btn ent-btn--primary" onClick={() => mutate((doc) => addSortingRule(doc, entity.id))}>
                             + Создать правило
                         </button>
                     }
