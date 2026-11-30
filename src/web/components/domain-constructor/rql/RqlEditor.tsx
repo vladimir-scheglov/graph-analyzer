@@ -4,6 +4,7 @@ import { RQL_LANGUAGE_ID, rqlMonarch, buildRqlTheme, RQL_THEME_DARK, RQL_THEME_L
 import { registerRqlCompletion } from './completion';
 import { registerRqlDiagnostics } from './diagnostics';
 import type { RqlContext } from './context';
+import { useGraphStore } from '../../../state/useGraphStore';
 
 interface Props {
     value: string;
@@ -91,6 +92,9 @@ export const RqlEditor: FC<Props> = ({
             lineDecorationsWidth: 8,
             lineNumbersMinChars: 3,
             automaticLayout: true,
+            // Поповеры автокомплита/подсказок — в fixed-слое поверх модалок,
+            // иначе позиционируются со смещением внутри оверлеев.
+            fixedOverflowWidgets: true,
             placeholder,
         });
 
@@ -118,7 +122,9 @@ export const RqlEditor: FC<Props> = ({
         }
     }, [value]);
 
-    // Переключение темы
+    // Переключение темы. setTheme глобальный — при размонтировании
+    // возвращаем тему YAML-редактора, иначе основной редактор остаётся
+    // в теме RQL без раскраски YAML/RQL-семантики.
     useEffect(() => {
         if (!ready) return;
         const monaco = (window as any).monaco;
@@ -131,7 +137,11 @@ export const RqlEditor: FC<Props> = ({
         observer.observe(document.documentElement, {
             attributes: true, attributeFilter: ['data-theme'],
         });
-        return () => observer.disconnect();
+        return () => {
+            observer.disconnect();
+            const st = useGraphStore.getState();
+            monaco.editor.setTheme(st.yamlEditorThemeId || (st.theme === 'light' ? 'dg-light' : 'dg-dark'));
+        };
     }, [ready]);
 
     if (error) {

@@ -118,6 +118,20 @@ export function setupWidgetHost(
 
   const update = () => {
     try {
+      // В readonly-режиме виджеты не показываем: все они меняют документ.
+      let readOnly = false;
+      try {
+        readOnly = !!editor.getOption(monaco.editor.EditorOption.readOnly);
+      } catch { /* ignore */ }
+      if (readOnly) {
+        if (currentActions.length > 0) {
+          currentActions = [];
+          currentCtx = null;
+          currentLine = -1;
+          render();
+        }
+        return;
+      }
       if (dismissedKey) {
         if (dismissedKey === currentKey()) {
           if (currentActions.length > 0) {

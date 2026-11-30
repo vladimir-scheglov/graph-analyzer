@@ -11,6 +11,8 @@ export interface RqlIssue {
 interface CheckContext {
   entityId: string | null;
   modelIndex: ModelIndex | null;
+  /** Домен документа — чтобы не взять одноимённую сущность чужого домена. */
+  domainId?: string | null;
 }
 
 const RQL_FIELDS = new Set([
@@ -215,11 +217,20 @@ function checkRqlExpression(
   // ============ Level 2: контекстные проверки ============
   if (!ctx.modelIndex || !ctx.entityId) return issues;
 
-  let entity: EntityRecord | undefined;
-  for (const e of ctx.modelIndex.entities) {
-    if (e.entityId.toLowerCase() === ctx.entityId.toLowerCase()) {
-      entity = e;
-      break;
+  const wanted = ctx.entityId.toLowerCase();
+  // Сначала сущность текущего домена: в мультидоменном индексе
+  // одноимённые сущности разных доменов не должны подменять контекст.
+  let entity: EntityRecord | undefined = ctx.domainId
+    ? ctx.modelIndex.entities.find(
+        (e) => e.domainId === ctx.domainId && e.entityId.toLowerCase() === wanted,
+      )
+    : undefined;
+  if (!entity) {
+    for (const e of ctx.modelIndex.entities) {
+      if (e.entityId.toLowerCase() === wanted) {
+        entity = e;
+        break;
+      }
     }
   }
   if (!entity) return issues;
@@ -391,6 +402,7 @@ export function scanRqlInText(
   text: string,
   lineContexts: Map<number, { entityId: string | null }>,
   modelIndex: ModelIndex | null,
+  domainId?: string | null,
 ): Array<RqlIssue & { endLine: number }> {
   const lines = text.split("\n");
   const all: Array<RqlIssue & { endLine: number }> = [];
@@ -468,6 +480,7 @@ export function scanRqlInText(
     const issues = checkRqlExpression(expr, i + 1, {
       entityId: ctx.entityId,
       modelIndex,
+      domainId,
     });
     issues.forEach((iss) =>
       all.push({ ...iss, endLine: Math.min(endLine, iss.line) }),

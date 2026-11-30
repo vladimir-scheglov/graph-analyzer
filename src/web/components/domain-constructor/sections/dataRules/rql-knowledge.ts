@@ -1647,14 +1647,6 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     body: "@item.${1:parentID} = @doc.${2:standardID}",
     needs: "entity",
   },
-  {
-    id: "d-item-type",
-    group: "Справочники",
-    label: "Фильтр по типу справочника",
-    hint: "Один вид объектов",
-    body: "@item.${1:type} = '${2:57580_base}'",
-    needs: "entity",
-  },
 
   // ── Запросы ──
   {

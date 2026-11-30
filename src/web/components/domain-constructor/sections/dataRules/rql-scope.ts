@@ -531,9 +531,11 @@ export function buildRqlScope(src: string, ctx: ScopeContext): RqlScope {
       } else if (ctx.entities.some((e) => low(e) === low(source.name))) {
         kind = "entity";
         resolved = true;
+        attrs = SYS_ENTITY;
       } else if (ctx.linkages.some((e) => low(e) === low(source.name))) {
         kind = "linkage";
         resolved = true;
+        attrs = SYS_LINKAGE;
       } else reason = "source-not-found";
     }
 
@@ -563,6 +565,42 @@ export function buildRqlScope(src: string, ctx: ScopeContext): RqlScope {
         source.name,
       );
     }
+  }
+
+  // Прямые ссылки @alias.attr без from()/join(): алиас = сущность или связь
+  // текущего домена. Без этого completion не знал членов таких алиасов.
+  const curDom = catalog?.domains.get(low(current));
+  for (const m of src.matchAll(/@([A-Za-z_]\w*)\s*\./g)) {
+    const name = m[1];
+    const key = low(name);
+    if (bindings.has(key) || SYSTEM_ALIAS_ROOTS.has(name.toUpperCase())) continue;
+    const ent = curDom?.entities.get(key);
+    const lnk = curDom?.linkages.get(key);
+    const knownEntity = ctx.entities.some((e) => low(e) === key);
+    const knownLinkage = ctx.linkages.some((e) => low(e) === key);
+    if (!ent && !lnk && !knownEntity && !knownLinkage) continue;
+    const isLinkage = !!lnk || (!ent && knownLinkage);
+    const at = m.index ?? 0;
+    put(
+      {
+        alias: name,
+        implicit: true,
+        domain: current,
+        sourceId: name,
+        kind: isLinkage ? "linkage" : "entity",
+        resolved: true,
+        attrs: ent?.attrs ?? lnk?.attrs ?? (isLinkage ? SYS_LINKAGE : SYS_ENTITY),
+        side1: lnk?.side1,
+        side2: lnk?.side2,
+        start: at,
+        aliasStart: at,
+        sourceStart: at,
+        declStart: at,
+        declEnd: at,
+        callName: "",
+      },
+      name,
+    );
   }
 
   return { bindings, domains, calls };

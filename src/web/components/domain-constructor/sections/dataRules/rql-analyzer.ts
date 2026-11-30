@@ -1102,7 +1102,10 @@ export function caretContext(src: string, caret: number): CaretContext {
       start: caret - aliasMatch[1].length - 1,
     };
 
-  const strMatch = before.match(/'([^']*)$/);
+  // Только если курсор действительно внутри незакрытой строки:
+  // последняя кавычка может быть ЗАКРЫВАЮЩЕЙ (после 'domain' всё
+  // ошибочно считалось строкой — функции не предлагались).
+  const strMatch = inString ? before.match(/'([^']*)$/) : null;
   if (strMatch) {
     const prefix = strMatch[1];
     const start = caret - prefix.length;
@@ -1143,35 +1146,38 @@ export function formatRql(src: string, indent = 2): string {
     out += "\n" + pad(level);
     lineStart = true;
   };
+  // Клаузы распознаём по тексту, а не по kind: FROM(/WHERE( токенизируются
+  // как функции (за ними следует скобка), и проверка kind === "keyword"
+  // пропускала их — форматирование не вставляло переносы строк.
+  const CLAUSES = new Set([
+    "SELECT",
+    "FROM",
+    "JOIN",
+    "LEFT",
+    "RIGHT",
+    "FULL",
+    "INNER",
+    "WHERE",
+    "GROUP",
+    "HAVING",
+    "ORDER",
+    "WITH",
+    "LIMIT",
+  ]);
+  const wordish = (k: TokKind) => k === "keyword" || k === "fn" || k === "ident";
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     const up = t.text.toUpperCase();
     const prev = toks[i - 1];
-    if (
-      t.kind === "keyword" &&
-      [
-        "SELECT",
-        "FROM",
-        "JOIN",
-        "LEFT",
-        "RIGHT",
-        "FULL",
-        "INNER",
-        "WHERE",
-        "ORDER",
-        "WITH",
-        "LIMIT",
-      ].includes(up)
-    ) {
+    if (wordish(t.kind) && CLAUSES.has(up)) {
       if (out.trim()) nl();
       out += t.text;
       lineStart = false;
       continue;
     }
-    if (t.kind === "keyword" && (up === "AND" || up === "OR")) {
+    if (wordish(t.kind) && (up === "AND" || up === "OR")) {
       if (level === 0) nl();
-      else out += " ";
-      out += t.text + " ";
+      out += t.text;
       lineStart = false;
       continue;
     }
@@ -1186,7 +1192,7 @@ export function formatRql(src: string, indent = 2): string {
       continue;
     }
     if (t.text === ",") {
-      out += ", ";
+      out += ",";
       continue;
     }
     if (t.text === ".") {
@@ -1202,7 +1208,8 @@ export function formatRql(src: string, indent = 2): string {
       prev &&
       prev.text !== "(" &&
       prev.text !== "." &&
-      t.text !== ")"
+      t.text !== ")" &&
+      t.text !== ","
     )
       out += " ";
     out += t.text;

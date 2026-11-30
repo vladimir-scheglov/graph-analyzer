@@ -86,11 +86,13 @@ export const KNOWN_VALUE_FIELDS: ReadonlySet<string> = new Set([
   "linkage",
   "block",
   "tree",
+  "permission",
   "sequence",
   "counterColorPattern",
   "segment",
   "type",
-  "constraint",
+  "defaultViewMode",
+  "defaultGroupMode",
   // boolean-поля
   "readonly",
   "hidden",
@@ -954,6 +956,7 @@ const WIDGET_TYPE_DESCRIPTIONS: Record<string, string> = {
   calculation: "Расчёт по схеме",
   template_editor: "Редактор шаблонов",
   addressBook: "Адресная книга",
+  external: "Внешний виджет (сторонний компонент)",
 };
 
 const EFFECT_DESCRIPTIONS: Record<string, string> = {
@@ -1905,7 +1908,7 @@ function detectValueContext(model: any, position: any): ValueCtx {
   const lineText = model.getLineContent(position.lineNumber);
   const currentIndent = (lineText.match(/^(\s*)/) || ["", ""])[1].length;
 
-  const dc = determineViewContainer(model, position.lineNumber, currentIndent);
+  const dc = determineViewContainerCached(model, position.lineNumber, currentIndent);
 
   const stack: Array<{ indent: number; key: string }> = [];
   if (dc.containerLine >= 0) {
@@ -1993,6 +1996,33 @@ function determineViewContainer(
     return { container: key, containerLine: i, containerIndent: lIndent };
   }
   return { container: "", containerLine: -1, containerIndent: -1 };
+}
+
+// Кэш результата determineViewContainer на версию документа:
+// движение курсора без правок не должно заново сканировать текст.
+let viewContainerCache = new Map<string, { container: string; containerLine: number; containerIndent: number }>();
+let viewContainerCacheVersion: number | string = -1;
+
+// Кэш FQID-ссылок документа на версию текста.
+let linksCache: { version: number | string; uri: string; result: any } | null = null;
+
+function determineViewContainerCached(
+  model: any,
+  currentLineIdx: number,
+  currentIndent: number,
+): { container: string; containerLine: number; containerIndent: number } {
+  const v = model.getAlternativeVersionId?.() ?? model.getVersionId?.() ?? 0;
+  if (v !== viewContainerCacheVersion) {
+    viewContainerCache.clear();
+    viewContainerCacheVersion = v;
+  }
+  const key = `${currentLineIdx}:${currentIndent}`;
+  let hit = viewContainerCache.get(key);
+  if (!hit) {
+    hit = determineViewContainer(model, currentLineIdx, currentIndent);
+    viewContainerCache.set(key, hit);
+  }
+  return hit;
 }
 
 function computeItemTypeFast(
@@ -2811,6 +2841,12 @@ function buildSymbols(monaco: any, lineMap: LineMap): any[] {
     mixins: SymbolKind.Struct,
     dataRules: SymbolKind.Rule,
     medias: SymbolKind.File,
+    uiRules: SymbolKind.Event,
+    uiPresets: SymbolKind.Property,
+    trees: SymbolKind.Struct,
+    transitiveLinkages: SymbolKind.Interface,
+    counterColorPatterns: SymbolKind.Color,
+    exchangeSettings: SymbolKind.Package,
   };
 
   function toSymbol(node: NavNode, sectionKey: string, depth: number): any {
@@ -5319,6 +5355,43 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
       name: "props",
       type: "object",
       description: "Свойства стиля (color, font-weight, background, ...)",
+    },
+  ],
+  uiPresetProps: [
+    {
+      name: "color",
+      type: "string",
+      description: "Цвет шрифта (CSS: имя или #hex)",
+    },
+    {
+      name: "background-color",
+      type: "string",
+      description: "Цвет заливки (CSS)",
+    },
+    {
+      name: "font-weight",
+      type: "string",
+      description: "Начертание: bold | normal | 100–900",
+    },
+    {
+      name: "font-style",
+      type: "string",
+      description: "italic | normal",
+    },
+    {
+      name: "text-decoration",
+      type: "string",
+      description: "underline | line-through | none",
+    },
+    {
+      name: "opacity",
+      type: "number",
+      description: "Прозрачность 0–1",
+    },
+    {
+      name: "collapsed",
+      type: "boolean",
+      description: "Группа виджетов свёрнута по умолчанию",
     },
   ],
   actionBulk: [
@@ -9418,9 +9491,29 @@ function findCurrentDataTypeId(model: any, position: any): string | null {
 function getDataTypeStatuses(model: any, position: any): string[] {
   const dtId = findCurrentDataTypeId(model, position);
   if (!dtId) return [];
-  const parsed = parseDataTypesFromText(model.getValue());
-  return parsed.workflows.get(dtId) || [];
+  // Полный разбор текста — только при смене версии документа,
+  // а не на каждое нажатие клавиши в initial/from/to.
+  const version = model.getAlternativeVersionId?.() ?? 0;
+  const uri = String(model.uri ?? "");
+  if (
+    !dtParseCache ||
+    dtParseCache.version !== version ||
+    dtParseCache.uri !== uri
+  ) {
+    dtParseCache = {
+      version,
+      uri,
+      parsed: parseDataTypesFromText(model.getValue()),
+    };
+  }
+  return dtParseCache.parsed.workflows.get(dtId) || [];
 }
+
+let dtParseCache: {
+  version: number;
+  uri: string;
+  parsed: ReturnType<typeof parseDataTypesFromText>;
+} | null = null;
 
 /** Строит список атрибутов с учётом контекста сущности. */
 function computeAttributesForEntity(
@@ -10667,9 +10760,10 @@ function scanRqlToken(
 function getRqlAliasMembers(
   root: string,
   ctx: ProviderContext,
+  model?: any,
+  position?: any,
 ): Array<{ label: string; detail?: string; documentation?: string }> | null {
   if (root === "doc") {
-    // Все атрибуты всех сущностей текущего домена (плоско).
     const cur = (ctx.currentDomainId || "").toLowerCase();
     const seen = new Set<string>();
     const out: Array<{
@@ -10677,6 +10771,28 @@ function getRqlAliasMembers(
       detail?: string;
       documentation?: string;
     }> = [];
+
+    // @doc — объект сущности, в которой находится курсор (с наследованием).
+    // Плоский список всех сущностей — только если контекст не определён.
+    let pool: any[] | null = null;
+    const lc = position ? ctx.lineMap?.lineContexts?.get(position.lineNumber) : null;
+    const crumb = lc?.breadcrumbs?.find((b: any) => b.type === "entity");
+    if (crumb && ctx.modelIndex?.entitiesByFqid) {
+      const chain: any[] = [];
+      let e: any = ctx.modelIndex.entitiesByFqid[`${cur}/${crumb.id}`.toLowerCase()];
+      const seenE = new Set<string>();
+      while (e && !seenE.has(e.fqid)) {
+        seenE.add(e.fqid);
+        chain.push(e);
+        e = e.inherits ? ctx.modelIndex.entitiesByFqid[e.inherits] : undefined;
+      }
+      if (chain.length) pool = chain;
+    }
+    if (!pool) {
+      pool = (ctx.modelIndex?.entities ?? []).filter(
+        (e: any) => (e.domainId || "").toLowerCase() === cur,
+      );
+    }
 
     // Системные атрибуты — всегда доступны.
     for (const sys of [
@@ -10695,8 +10811,7 @@ function getRqlAliasMembers(
       out.push({ label: sys[0], detail: sys[1] });
     }
 
-    ctx.modelIndex?.entities?.forEach((e: any) => {
-      if ((e.domainId || "").toLowerCase() !== cur) return;
+    pool.forEach((e: any) => {
       e.attributes?.forEach((a: any) => {
         if (!a?.id || seen.has(a.id)) return;
         seen.add(a.id);
@@ -10779,6 +10894,43 @@ function getRqlAliasMembers(
   return null;
 }
 
+/** Сущности-источники внутри from()/join(): @Entity своего домена и FQID чужих. */
+function buildRqlSourceCompletions(
+  model: any,
+  position: any,
+  Kind: any,
+  ctx: ProviderContext,
+  startColumn: number,
+): { suggestions: any[] } | null {
+  const cur = (ctx.currentDomainId || "").toLowerCase();
+  const range = {
+    startLineNumber: position.lineNumber,
+    startColumn,
+    endLineNumber: position.lineNumber,
+    endColumn: position.column,
+  };
+  const suggestions: any[] = [];
+  const seen = new Set<string>();
+  for (const e of ctx.modelIndex?.entities ?? []) {
+    const dom = (e.domainId || "").toLowerCase();
+    const isOwn = dom === cur;
+    const label = isOwn ? `@${e.entityId}` : `@${e.fqid}`;
+    if (seen.has(label)) continue;
+    seen.add(label);
+    suggestions.push({
+      label,
+      insertText: label,
+      filterText: label,
+      sortText: (isOwn ? "0_" : "1_") + label,
+      kind: Kind.Reference,
+      detail: isOwn ? `сущность ${e.entityId}` : `сущность домена ${dom}`,
+      documentation: e.name || e.entityId,
+      range,
+    });
+  }
+  return suggestions.length ? { suggestions } : null;
+}
+
 /** Список предложений для @root[.prefix]. */
 function buildRqlAliasCompletions(
   model: any,
@@ -10787,14 +10939,24 @@ function buildRqlAliasCompletions(
   ctx: ProviderContext,
 ): { suggestions: any[] } | null {
   const { startColumn, tokenText } = scanRqlToken(model, position);
-  if (!tokenText.startsWith("@")) return null;
+
+  // Внутри from(...) / join(...) — подсказываем сущности-источники.
+  if (!tokenText.startsWith("@")) {
+    const lineBefore = model
+      .getLineContent(position.lineNumber)
+      .slice(0, position.column - 1);
+    if (/(?:from|join)\(\s*(?:'[^']*'\s*,\s*|"[^"]*"\s*,\s*)?[\w@/.\-]*$/i.test(lineBefore)) {
+      return buildRqlSourceCompletions(model, position, Kind, ctx, startColumn);
+    }
+    return null;
+  }
 
   const dot = tokenText.indexOf(".");
   const root = dot < 0 ? tokenText.slice(1) : tokenText.slice(1, dot);
   const prefix = "@" + root;
   const afterDot = dot >= 0 ? tokenText.slice(dot + 1) : "";
 
-  const members = getRqlAliasMembers(root, ctx);
+  const members = getRqlAliasMembers(root, ctx, model, position);
 
   const range = {
     startLineNumber: position.lineNumber,
@@ -11045,9 +11207,20 @@ export function registerMonacoProviders(monaco: any): void {
   // 2. Регистрируем DocumentLinkProvider
   monaco.languages.registerLinkProvider("yaml", {
     provideLinks: (model: any) => {
+      // Полный regex-скан документа — только при смене версии текста.
+      const linkVersion = model.getAlternativeVersionId?.() ?? 0;
+      const linkUri = String(model.uri ?? "");
+      if (linksCache && linksCache.version === linkVersion && linksCache.uri === linkUri) {
+        return linksCache.result;
+      }
+      const cacheResult = (result: any) => {
+        linksCache = { version: linkVersion, uri: linkUri, result };
+        return result;
+      };
+
       const links: any[] = [];
       const text = model.getValue();
-      if (text.indexOf("/") === -1) return { links: [] };
+      if (text.indexOf("/") === -1) return cacheResult({ links: [] });
 
       const lines = text.split("\n");
       const fqidRegex = /([a-z0-9][\w.-]*\.[a-z0-9][\w.-]*)\/([A-Za-z][\w]*)/g;
@@ -11090,7 +11263,7 @@ export function registerMonacoProviders(monaco: any): void {
           }
         }
       }
-      return { links };
+      return cacheResult({ links });
     },
   });
 
@@ -11444,8 +11617,8 @@ export function registerMonacoProviders(monaco: any): void {
             if (fix.kind === "camelcase") {
               const newId = fix.edits[0]?.text || "";
               title = newId
-                ? `🐫 Переименовать в «${newId}»`
-                : "🐫 Исправить именование";
+                ? `🐫 Переименовать в «${newId}» (ссылки обновите вручную)`
+                : "🐫 Исправить именование (ссылки обновите вручную)";
             } else if (fix.kind === "label") {
               title = '🏷️ Добавить label: "{id}"';
             } else if (fix.kind === "description") {
@@ -11773,12 +11946,14 @@ export function registerMonacoProviders(monaco: any): void {
           }
 
           const vctxRaw = getCachedValueContext(model, position);
-          const pathItemType = computeItemTypeFromPath(model, position);
+          // Один восходящий проход вместо двух (pathItemType + pathStr).
+          const containerPath = findContainerPath(model, position);
+          const pathItemType = resolvePathToContext(containerPath);
 
           // Приоритет: path-based, КРОМЕ мест, где detectValueContext уточняет
           // через widget.type (единственный «динамический» путь на сегодня).
           // Такие пути — whitelist.
-          const pathStr = findContainerPath(model, position).join(".");
+          const pathStr = containerPath.join(".");
           const DYNAMIC_PATHS = new Set<string>([
             "views.widgets.control", // control.type зависит от widget.type
           ]);
@@ -12102,6 +12277,39 @@ export function registerMonacoProviders(monaco: any): void {
                     specific: "Редактирование только перечисленных виджетов",
                   },
                 },
+                viewSourceType: {
+                  list: ["operational"],
+                  desc: { operational: "Источник — операционные данные сущности" },
+                },
+                viewTableActionType: {
+                  list: ["row_click", "row_double_click", "row_context_menu"],
+                  desc: {
+                    row_click: "Действие по клику на строку",
+                    row_double_click: "Действие по двойному клику",
+                    row_context_menu: "Действие в контекстном меню строки",
+                  },
+                },
+                viewButtonType: {
+                  list: ["submit", "close"],
+                  desc: {
+                    submit: "Подтверждение формы",
+                    close: "Закрытие без сохранения",
+                  },
+                },
+                viewFilterAttributesType: {
+                  list: ["specific", "all"],
+                  desc: {
+                    specific: "Фильтры только по перечисленным атрибутам",
+                    all: "Фильтры по всем атрибутам",
+                  },
+                },
+                viewFilterLinkagesType: {
+                  list: ["specific", "all"],
+                  desc: {
+                    specific: "Фильтры только по перечисленным связям",
+                    all: "Фильтры по всем связям",
+                  },
+                },
               };
               const entry = map[vctx.itemType];
               return entry
@@ -12121,15 +12329,9 @@ export function registerMonacoProviders(monaco: any): void {
               if (vctx.itemType === "dataRuleRule")
                 list = ["hidden", "readonly", "required", "default", "allowed"];
               else if (vctx.itemType === "uiRuleRule")
-                list = [
-                  "hidden",
-                  "show",
-                  "hiddenEmpty",
-                  "readonly",
-                  "editable",
-                  "inherit",
-                  "variant",
-                ];
+                // Платформа (zod) поддерживает только 4 эффекта;
+                // hiddenEmpty/inherit/variant — лишь в требованиях.
+                list = ["hidden", "show", "readonly", "editable"];
               return list
                 ? r(
                     model,
@@ -12145,9 +12347,10 @@ export function registerMonacoProviders(monaco: any): void {
             case "target": {
               let list: string[] | null = null;
               if (vctx.itemType === "dataRule")
-                list = ["entity", "entityAttribute", "linkage"];
+                // target: linkage платформа отклоняет («not supported yet»).
+                list = ["entity", "entityAttribute"];
               else if (vctx.itemType === "uiRule")
-                list = ["list_view", "entity_view", "entity_attribute"];
+                list = ["list_view", "entity_view"];
               else if (vctx.itemType === "accessRule")
                 list = [
                   "entity",
@@ -12560,6 +12763,17 @@ export function registerMonacoProviders(monaco: any): void {
                 }
               );
             }
+            case "permission": {
+              const perms = (ctx.modelIndex?.permissions ?? []).filter(
+                (p: any) =>
+                  !ctx.currentDomainId ||
+                  (p.domainId || "").toLowerCase() === ctx.currentDomainId,
+              );
+              const refs = collectRefsForField(perms, ctx.currentDomainId, {
+                shortKind: Kind.Reference,
+              });
+              return r(model, position, ["permission"], refs, Kind);
+            }
 
             // ---------- view / modal / panel / form / addLinksView ----------
             case "modal": {
@@ -12597,6 +12811,38 @@ export function registerMonacoProviders(monaco: any): void {
                 shortKind: Kind.Reference,
               });
               return r(model, position, ["form"], refs, Kind);
+            }
+            case "tab": {
+              const groups = cachedGroups().filter((g) => g.type === "tab");
+              const refs = collectRefsForField(groups, ctx.currentDomainId, {
+                shortKind: Kind.Reference,
+              });
+              return r(model, position, ["tab"], refs, Kind);
+            }
+            case "block": {
+              const groups = cachedGroups().filter(
+                (g) => g.type === "block" || g.type === "resizable_block_pair",
+              );
+              const refs = collectRefsForField(groups, ctx.currentDomainId, {
+                shortKind: Kind.Reference,
+              });
+              return r(model, position, ["block"], refs, Kind);
+            }
+            case "list": {
+              const views = cachedViews().filter(
+                (v) => v.type === "list" || v.type === "tabs_list",
+              );
+              const refs = collectRefsForField(views, ctx.currentDomainId, {
+                shortKind: Kind.Reference,
+              });
+              return r(model, position, ["list"], refs, Kind);
+            }
+            case "fromView": {
+              const views = cachedViews().filter((v) => v.type === "entity");
+              const refs = collectRefsForField(views, ctx.currentDomainId, {
+                shortKind: Kind.Reference,
+              });
+              return r(model, position, ["fromView"], refs, Kind);
             }
             case "view": {
               let items = cachedViews();
@@ -13034,7 +13280,7 @@ export function applyRqlMarkers(
   try {
     const text = model.getValue();
     const lineContexts = ctx.lineMap?.lineContexts || new Map();
-    const issues = scanRqlInText(text, lineContexts, ctx.modelIndex);
+    const issues = scanRqlInText(text, lineContexts, ctx.modelIndex, ctx.currentDomainId);
     const markers = issues.map((p) => ({
       severity:
         p.severity === "error"
@@ -14131,20 +14377,13 @@ const TYPE_ENUM_BY_CTX: Record<string, string[]> = {
 
 const EFFECT_ENUM_BY_CTX: Record<string, string[]> = {
   dataRuleRule: ["hidden", "readonly", "required", "default", "allowed"],
-  uiRuleRule: [
-    "hidden",
-    "show",
-    "hiddenEmpty",
-    "readonly",
-    "editable",
-    "inherit",
-    "variant",
-  ],
+  // Платформа (zod): только 4 эффекта uiRules.
+  uiRuleRule: ["hidden", "show", "readonly", "editable"],
 };
 
 const TARGET_ENUM_BY_CTX: Record<string, string[]> = {
   dataRule: ["entity", "entityAttribute"],
-  uiRule: ["list_view", "entity_view", "entity_attribute"],
+  uiRule: ["list_view", "entity_view"],
 };
 
 const OPERATION_ENUM_BY_ACTION_TYPE: Record<string, string[]> = {
@@ -14210,7 +14449,7 @@ export function applyEnumFieldMarkers(
       let containerLine = -1;
 
       if (curSection === "views") {
-        const dc = determineViewContainer(model, i + 1, indent);
+        const dc = determineViewContainerCached(model, i + 1, indent);
         container = dc.container;
         containerLine = dc.containerLine;
         containerIndent = dc.containerIndent;
@@ -16423,7 +16662,7 @@ export function buildQuickFix(marker: any, model: any): QuickFix | null {
     const indent = " ".repeat(fieldIndent);
     const insertCol = lineContent.length + 1;
     return {
-      kind: "label",
+      kind: "description",
       edits: [
         {
           startLineNumber: marker.startLineNumber,

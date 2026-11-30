@@ -10,7 +10,28 @@ import { computeFieldLineage } from "../model/field-lineage";
  * Строит markdown для hover на `inherits:` / `attribute:` / `entity:`
  * с полным impact-анализом. Возвращает null, если нечего показать.
  */
+// Hover строится фильтрацией всего индекса — кэшируем на версию модели.
+let entityHoverCache = new Map<string, string>();
+let entityHoverCacheKey = "";
+
 export function buildEntityHoverMarkdown(
+  entity: EntityRecord,
+  index: ModelIndex,
+): string {
+  const modelKey = String(index.generatedAt ?? "");
+  if (modelKey !== entityHoverCacheKey) {
+    entityHoverCache.clear();
+    entityHoverCacheKey = modelKey;
+  }
+  const cacheKey = entity.fqid;
+  const cached = entityHoverCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const result = buildEntityHoverMarkdownUncached(entity, index);
+  entityHoverCache.set(cacheKey, result);
+  return result;
+}
+
+function buildEntityHoverMarkdownUncached(
   entity: EntityRecord,
   index: ModelIndex,
 ): string {

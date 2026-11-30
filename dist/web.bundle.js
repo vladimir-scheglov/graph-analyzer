@@ -43812,11 +43812,16 @@ function checkRqlExpression(expr, startLine, ctx2) {
   }
   if (!ctx2.modelIndex || !ctx2.entityId)
     return issues;
-  let entity;
-  for (const e of ctx2.modelIndex.entities) {
-    if (e.entityId.toLowerCase() === ctx2.entityId.toLowerCase()) {
-      entity = e;
-      break;
+  const wanted = ctx2.entityId.toLowerCase();
+  let entity = ctx2.domainId ? ctx2.modelIndex.entities.find(
+    (e) => e.domainId === ctx2.domainId && e.entityId.toLowerCase() === wanted
+  ) : void 0;
+  if (!entity) {
+    for (const e of ctx2.modelIndex.entities) {
+      if (e.entityId.toLowerCase() === wanted) {
+        entity = e;
+        break;
+      }
     }
   }
   if (!entity)
@@ -43956,7 +43961,7 @@ function checkRqlExpression(expr, startLine, ctx2) {
   }
   return issues;
 }
-function scanRqlInText(text2, lineContexts, modelIndex) {
+function scanRqlInText(text2, lineContexts, modelIndex, domainId) {
   const lines = text2.split("\n");
   const all = [];
   for (let i = 0; i < lines.length; i++) {
@@ -44025,7 +44030,8 @@ function scanRqlInText(text2, lineContexts, modelIndex) {
     const ctx2 = lineContexts.get(i + 1) || { entityId: null };
     const issues = checkRqlExpression(expr, i + 1, {
       entityId: ctx2.entityId,
-      modelIndex
+      modelIndex,
+      domainId
     });
     issues.forEach(
       (iss) => all.push({ ...iss, endLine: Math.min(endLine, iss.line) })
@@ -53607,6 +53613,20 @@ var init_field_lineage = __esm({
 
 // src/web/lib/monaco/hover-impact.ts
 function buildEntityHoverMarkdown(entity, index) {
+  const modelKey = String(index.generatedAt ?? "");
+  if (modelKey !== entityHoverCacheKey) {
+    entityHoverCache.clear();
+    entityHoverCacheKey = modelKey;
+  }
+  const cacheKey = entity.fqid;
+  const cached2 = entityHoverCache.get(cacheKey);
+  if (cached2 !== void 0)
+    return cached2;
+  const result = buildEntityHoverMarkdownUncached(entity, index);
+  entityHoverCache.set(cacheKey, result);
+  return result;
+}
+function buildEntityHoverMarkdownUncached(entity, index) {
   const lines = [];
   lines.push(
     `**${entity.entityId}**${entity.name && entity.name !== entity.entityId ? ` \u2014 ${entity.name}` : ""}`
@@ -53814,10 +53834,13 @@ function buildLinkageHoverMarkdown(linkage, index) {
   lines.push("_Ctrl+Click \u2192 \u043F\u0435\u0440\u0435\u0439\u0442\u0438 \u043A \u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0435\u043D\u0438\u044E_");
   return lines.join("\n");
 }
+var entityHoverCache, entityHoverCacheKey;
 var init_hover_impact = __esm({
   "src/web/lib/monaco/hover-impact.ts"() {
     "use strict";
     init_field_lineage();
+    entityHoverCache = /* @__PURE__ */ new Map();
+    entityHoverCacheKey = "";
   }
 });
 
@@ -54539,26 +54562,21 @@ var init_rql_tokens = __esm({
       "query"
     ]);
     LEGEND_TOKENS = [
-      "rqlKeyword",
-      "rqlFunction",
-      "rqlAlias",
-      "rqlString",
-      "rqlNumber",
-      "rqlOperator"
+      "keyword",
+      "function",
+      "variable",
+      "string",
+      "number",
+      "operator"
     ];
     T = {
       keyword: 0,
-      // → rqlKeyword
       function: 1,
-      // → rqlFunction
       alias: 2,
-      // → rqlAlias
+      // → variable
       string: 3,
-      // → rqlString
       number: 4,
-      // → rqlNumber
       operator: 5
-      // → rqlOperator
     };
     registered2 = false;
     cachedVersion = -1;
@@ -56127,7 +56145,7 @@ function buildTreeEntityCandidates(treeCtx, Kind) {
 function detectValueContext(model, position) {
   const lineText = model.getLineContent(position.lineNumber);
   const currentIndent = (lineText.match(/^(\s*)/) || ["", ""])[1].length;
-  const dc = determineViewContainer(model, position.lineNumber, currentIndent);
+  const dc = determineViewContainerCached(model, position.lineNumber, currentIndent);
   const stack = [];
   if (dc.containerLine >= 0) {
     let boundary = dc.containerIndent;
@@ -56211,6 +56229,20 @@ function determineViewContainer(model, currentLineIdx, currentIndent) {
     return { container: key, containerLine: i, containerIndent: lIndent };
   }
   return { container: "", containerLine: -1, containerIndent: -1 };
+}
+function determineViewContainerCached(model, currentLineIdx, currentIndent) {
+  const v = model.getAlternativeVersionId?.() ?? model.getVersionId?.() ?? 0;
+  if (v !== viewContainerCacheVersion) {
+    viewContainerCache.clear();
+    viewContainerCacheVersion = v;
+  }
+  const key = `${currentLineIdx}:${currentIndent}`;
+  let hit = viewContainerCache.get(key);
+  if (!hit) {
+    hit = determineViewContainer(model, currentLineIdx, currentIndent);
+    viewContainerCache.set(key, hit);
+  }
+  return hit;
 }
 function computeItemTypeFast(model, section, container, containerLine, containerIndent, stack) {
   if (section === "entities") {
@@ -56791,7 +56823,13 @@ function buildSymbols(monaco, lineMap) {
     menus: SymbolKind.Module,
     mixins: SymbolKind.Struct,
     dataRules: SymbolKind.Rule,
-    medias: SymbolKind.File
+    medias: SymbolKind.File,
+    uiRules: SymbolKind.Event,
+    uiPresets: SymbolKind.Property,
+    trees: SymbolKind.Struct,
+    transitiveLinkages: SymbolKind.Interface,
+    counterColorPatterns: SymbolKind.Color,
+    exchangeSettings: SymbolKind.Package
   };
   function toSymbol(node, sectionKey, depth) {
     const kind = depth === 0 ? SECTION_KIND[sectionKey] || SymbolKind.Object : depth === 1 ? SymbolKind.Object : SymbolKind.Field;
@@ -56970,10 +57008,6 @@ function findContainerPath(model, position) {
     }
   }
   return result;
-}
-function computeItemTypeFromPath(model, position) {
-  const path = findContainerPath(model, position);
-  return resolvePathToContext(path);
 }
 function detectArrayItemContext(model, position) {
   const lineText = model.getLineContent(position.lineNumber);
@@ -57815,8 +57849,16 @@ function getDataTypeStatuses(model, position) {
   const dtId = findCurrentDataTypeId(model, position);
   if (!dtId)
     return [];
-  const parsed = parseDataTypesFromText(model.getValue());
-  return parsed.workflows.get(dtId) || [];
+  const version = model.getAlternativeVersionId?.() ?? 0;
+  const uri = String(model.uri ?? "");
+  if (!dtParseCache || dtParseCache.version !== version || dtParseCache.uri !== uri) {
+    dtParseCache = {
+      version,
+      uri,
+      parsed: parseDataTypesFromText(model.getValue())
+    };
+  }
+  return dtParseCache.parsed.workflows.get(dtId) || [];
 }
 function computeAttributesForContext(context) {
   if (context.kind === "precomputed") {
@@ -58683,11 +58725,31 @@ function scanRqlToken(model, position) {
     tokenText: lineText.slice(i, col)
   };
 }
-function getRqlAliasMembers(root, ctx2) {
+function getRqlAliasMembers(root, ctx2, model, position) {
   if (root === "doc") {
     const cur2 = (ctx2.currentDomainId || "").toLowerCase();
     const seen = /* @__PURE__ */ new Set();
     const out = [];
+    let pool = null;
+    const lc = position ? ctx2.lineMap?.lineContexts?.get(position.lineNumber) : null;
+    const crumb = lc?.breadcrumbs?.find((b) => b.type === "entity");
+    if (crumb && ctx2.modelIndex?.entitiesByFqid) {
+      const chain = [];
+      let e = ctx2.modelIndex.entitiesByFqid[`${cur2}/${crumb.id}`.toLowerCase()];
+      const seenE = /* @__PURE__ */ new Set();
+      while (e && !seenE.has(e.fqid)) {
+        seenE.add(e.fqid);
+        chain.push(e);
+        e = e.inherits ? ctx2.modelIndex.entitiesByFqid[e.inherits] : void 0;
+      }
+      if (chain.length)
+        pool = chain;
+    }
+    if (!pool) {
+      pool = (ctx2.modelIndex?.entities ?? []).filter(
+        (e) => (e.domainId || "").toLowerCase() === cur2
+      );
+    }
     for (const sys of [
       ["id", "\u0421\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0439: \u0438\u0434\u0435\u043D\u0442\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440 \u043E\u0431\u044A\u0435\u043A\u0442\u0430"],
       ["label", "\u0421\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0439: \u043B\u0435\u0439\u0431\u043B \u043E\u0431\u044A\u0435\u043A\u0442\u0430"],
@@ -58703,9 +58765,7 @@ function getRqlAliasMembers(root, ctx2) {
       seen.add(sys[0]);
       out.push({ label: sys[0], detail: sys[1] });
     }
-    ctx2.modelIndex?.entities?.forEach((e) => {
-      if ((e.domainId || "").toLowerCase() !== cur2)
-        return;
+    pool.forEach((e) => {
       e.attributes?.forEach((a) => {
         if (!a?.id || seen.has(a.id))
           return;
@@ -58780,15 +58840,50 @@ function getRqlAliasMembers(root, ctx2) {
   }
   return null;
 }
+function buildRqlSourceCompletions(model, position, Kind, ctx2, startColumn) {
+  const cur = (ctx2.currentDomainId || "").toLowerCase();
+  const range = {
+    startLineNumber: position.lineNumber,
+    startColumn,
+    endLineNumber: position.lineNumber,
+    endColumn: position.column
+  };
+  const suggestions = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const e of ctx2.modelIndex?.entities ?? []) {
+    const dom = (e.domainId || "").toLowerCase();
+    const isOwn = dom === cur;
+    const label2 = isOwn ? `@${e.entityId}` : `@${e.fqid}`;
+    if (seen.has(label2))
+      continue;
+    seen.add(label2);
+    suggestions.push({
+      label: label2,
+      insertText: label2,
+      filterText: label2,
+      sortText: (isOwn ? "0_" : "1_") + label2,
+      kind: Kind.Reference,
+      detail: isOwn ? `\u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C ${e.entityId}` : `\u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C \u0434\u043E\u043C\u0435\u043D\u0430 ${dom}`,
+      documentation: e.name || e.entityId,
+      range
+    });
+  }
+  return suggestions.length ? { suggestions } : null;
+}
 function buildRqlAliasCompletions(model, position, Kind, ctx2) {
   const { startColumn, tokenText } = scanRqlToken(model, position);
-  if (!tokenText.startsWith("@"))
+  if (!tokenText.startsWith("@")) {
+    const lineBefore = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+    if (/(?:from|join)\(\s*(?:'[^']*'\s*,\s*|"[^"]*"\s*,\s*)?[\w@/.\-]*$/i.test(lineBefore)) {
+      return buildRqlSourceCompletions(model, position, Kind, ctx2, startColumn);
+    }
     return null;
+  }
   const dot = tokenText.indexOf(".");
   const root = dot < 0 ? tokenText.slice(1) : tokenText.slice(1, dot);
   const prefix = "@" + root;
   const afterDot = dot >= 0 ? tokenText.slice(dot + 1) : "";
-  const members = getRqlAliasMembers(root, ctx2);
+  const members = getRqlAliasMembers(root, ctx2, model, position);
   const range = {
     startLineNumber: position.lineNumber,
     startColumn,
@@ -58989,10 +59084,19 @@ function registerMonacoProviders(monaco) {
   }
   monaco.languages.registerLinkProvider("yaml", {
     provideLinks: (model) => {
+      const linkVersion = model.getAlternativeVersionId?.() ?? 0;
+      const linkUri = String(model.uri ?? "");
+      if (linksCache && linksCache.version === linkVersion && linksCache.uri === linkUri) {
+        return linksCache.result;
+      }
+      const cacheResult = (result) => {
+        linksCache = { version: linkVersion, uri: linkUri, result };
+        return result;
+      };
       const links = [];
       const text2 = model.getValue();
       if (text2.indexOf("/") === -1)
-        return { links: [] };
+        return cacheResult({ links: [] });
       const lines = text2.split("\n");
       const fqidRegex = /([a-z0-9][\w.-]*\.[a-z0-9][\w.-]*)\/([A-Za-z][\w]*)/g;
       const nodes = useGraphStore.getState().nodes;
@@ -59030,7 +59134,7 @@ function registerMonacoProviders(monaco) {
           }
         }
       }
-      return { links };
+      return cacheResult({ links });
     }
   });
   if (!monaco.editor.__dgApplyEditRegistered) {
@@ -59319,7 +59423,7 @@ function registerMonacoProviders(monaco) {
             let title = "\u{1F6E0}\uFE0F \u0418\u0441\u043F\u0440\u0430\u0432\u0438\u0442\u044C";
             if (fix.kind === "camelcase") {
               const newId = fix.edits[0]?.text || "";
-              title = newId ? `\u{1F42B} \u041F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u0442\u044C \u0432 \xAB${newId}\xBB` : "\u{1F42B} \u0418\u0441\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435";
+              title = newId ? `\u{1F42B} \u041F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u0442\u044C \u0432 \xAB${newId}\xBB (\u0441\u0441\u044B\u043B\u043A\u0438 \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E)` : "\u{1F42B} \u0418\u0441\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435 (\u0441\u0441\u044B\u043B\u043A\u0438 \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E)";
             } else if (fix.kind === "label") {
               title = '\u{1F3F7}\uFE0F \u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C label: "{id}"';
             } else if (fix.kind === "description") {
@@ -59607,8 +59711,9 @@ function registerMonacoProviders(monaco) {
             return null;
           }
           const vctxRaw = getCachedValueContext(model, position);
-          const pathItemType = computeItemTypeFromPath(model, position);
-          const pathStr = findContainerPath(model, position).join(".");
+          const containerPath = findContainerPath(model, position);
+          const pathItemType = resolvePathToContext(containerPath);
+          const pathStr = containerPath.join(".");
           const DYNAMIC_PATHS = /* @__PURE__ */ new Set([
             "views.widgets.control"
             // control.type зависит от widget.type
@@ -59899,6 +60004,39 @@ function registerMonacoProviders(monaco) {
                     all: "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u0432\u043E \u0432\u0441\u0435\u0445 \u0432\u0438\u0434\u0436\u0435\u0442\u0430\u0445 \u0441\u0432\u044F\u0437\u0435\u0439",
                     specific: "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0435\u0440\u0435\u0447\u0438\u0441\u043B\u0435\u043D\u043D\u044B\u0445 \u0432\u0438\u0434\u0436\u0435\u0442\u043E\u0432"
                   }
+                },
+                viewSourceType: {
+                  list: ["operational"],
+                  desc: { operational: "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A \u2014 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u043E\u043D\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438" }
+                },
+                viewTableActionType: {
+                  list: ["row_click", "row_double_click", "row_context_menu"],
+                  desc: {
+                    row_click: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043F\u043E \u043A\u043B\u0438\u043A\u0443 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0443",
+                    row_double_click: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043F\u043E \u0434\u0432\u043E\u0439\u043D\u043E\u043C\u0443 \u043A\u043B\u0438\u043A\u0443",
+                    row_context_menu: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u0432 \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442\u043D\u043E\u043C \u043C\u0435\u043D\u044E \u0441\u0442\u0440\u043E\u043A\u0438"
+                  }
+                },
+                viewButtonType: {
+                  list: ["submit", "close"],
+                  desc: {
+                    submit: "\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435 \u0444\u043E\u0440\u043C\u044B",
+                    close: "\u0417\u0430\u043A\u0440\u044B\u0442\u0438\u0435 \u0431\u0435\u0437 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F"
+                  }
+                },
+                viewFilterAttributesType: {
+                  list: ["specific", "all"],
+                  desc: {
+                    specific: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E \u043F\u0435\u0440\u0435\u0447\u0438\u0441\u043B\u0435\u043D\u043D\u044B\u043C \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u0430\u043C",
+                    all: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u043F\u043E \u0432\u0441\u0435\u043C \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u0430\u043C"
+                  }
+                },
+                viewFilterLinkagesType: {
+                  list: ["specific", "all"],
+                  desc: {
+                    specific: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E \u043F\u0435\u0440\u0435\u0447\u0438\u0441\u043B\u0435\u043D\u043D\u044B\u043C \u0441\u0432\u044F\u0437\u044F\u043C",
+                    all: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u043F\u043E \u0432\u0441\u0435\u043C \u0441\u0432\u044F\u0437\u044F\u043C"
+                  }
                 }
               };
               const entry = map3[vctx.itemType];
@@ -59915,15 +60053,7 @@ function registerMonacoProviders(monaco) {
               if (vctx.itemType === "dataRuleRule")
                 list2 = ["hidden", "readonly", "required", "default", "allowed"];
               else if (vctx.itemType === "uiRuleRule")
-                list2 = [
-                  "hidden",
-                  "show",
-                  "hiddenEmpty",
-                  "readonly",
-                  "editable",
-                  "inherit",
-                  "variant"
-                ];
+                list2 = ["hidden", "show", "readonly", "editable"];
               return list2 ? r(
                 model,
                 position,
@@ -59935,9 +60065,9 @@ function registerMonacoProviders(monaco) {
             case "target": {
               let list2 = null;
               if (vctx.itemType === "dataRule")
-                list2 = ["entity", "entityAttribute", "linkage"];
+                list2 = ["entity", "entityAttribute"];
               else if (vctx.itemType === "uiRule")
-                list2 = ["list_view", "entity_view", "entity_attribute"];
+                list2 = ["list_view", "entity_view"];
               else if (vctx.itemType === "accessRule")
                 list2 = [
                   "entity",
@@ -60313,6 +60443,15 @@ function registerMonacoProviders(monaco) {
                 suggestions: []
               };
             }
+            case "permission": {
+              const perms = (ctx.modelIndex?.permissions ?? []).filter(
+                (p) => !ctx.currentDomainId || (p.domainId || "").toLowerCase() === ctx.currentDomainId
+              );
+              const refs = collectRefsForField(perms, ctx.currentDomainId, {
+                shortKind: Kind.Reference
+              });
+              return r(model, position, ["permission"], refs, Kind);
+            }
             case "modal": {
               const views2 = cachedViews();
               const refs = collectRefsForField(views2, ctx.currentDomainId, {
@@ -60346,6 +60485,38 @@ function registerMonacoProviders(monaco) {
                 shortKind: Kind.Reference
               });
               return r(model, position, ["form"], refs, Kind);
+            }
+            case "tab": {
+              const groups = cachedGroups().filter((g) => g.type === "tab");
+              const refs = collectRefsForField(groups, ctx.currentDomainId, {
+                shortKind: Kind.Reference
+              });
+              return r(model, position, ["tab"], refs, Kind);
+            }
+            case "block": {
+              const groups = cachedGroups().filter(
+                (g) => g.type === "block" || g.type === "resizable_block_pair"
+              );
+              const refs = collectRefsForField(groups, ctx.currentDomainId, {
+                shortKind: Kind.Reference
+              });
+              return r(model, position, ["block"], refs, Kind);
+            }
+            case "list": {
+              const views2 = cachedViews().filter(
+                (v) => v.type === "list" || v.type === "tabs_list"
+              );
+              const refs = collectRefsForField(views2, ctx.currentDomainId, {
+                shortKind: Kind.Reference
+              });
+              return r(model, position, ["list"], refs, Kind);
+            }
+            case "fromView": {
+              const views2 = cachedViews().filter((v) => v.type === "entity");
+              const refs = collectRefsForField(views2, ctx.currentDomainId, {
+                shortKind: Kind.Reference
+              });
+              return r(model, position, ["fromView"], refs, Kind);
             }
             case "view": {
               let items = cachedViews();
@@ -60715,7 +60886,7 @@ function applyRqlMarkers(monaco, model, lines) {
   try {
     const text2 = model.getValue();
     const lineContexts = ctx.lineMap?.lineContexts || /* @__PURE__ */ new Map();
-    const issues = scanRqlInText(text2, lineContexts, ctx.modelIndex);
+    const issues = scanRqlInText(text2, lineContexts, ctx.modelIndex, ctx.currentDomainId);
     const markers = issues.map((p) => ({
       severity: p.severity === "error" ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
       message: `RQL: ${p.message}`,
@@ -61326,7 +61497,7 @@ function applyEnumFieldMarkers(monaco, model, lines) {
       let containerIdx = -1;
       let containerLine = -1;
       if (curSection === "views") {
-        const dc = determineViewContainer(model, i + 1, indent);
+        const dc = determineViewContainerCached(model, i + 1, indent);
         container = dc.container;
         containerLine = dc.containerLine;
         containerIndent = dc.containerIndent;
@@ -63121,7 +63292,7 @@ ${indent}label: "{id}"`
     const indent = " ".repeat(fieldIndent);
     const insertCol = lineContent.length + 1;
     return {
-      kind: "label",
+      kind: "description",
       edits: [
         {
           startLineNumber: marker.startLineNumber,
@@ -63769,7 +63940,7 @@ function isForeignDomainNotLoaded(ref, index) {
   );
   return loaded ? null : domain;
 }
-var KNOWN_VALUE_FIELDS, INLINE_COVERED_RULE_IDS, SYSTEM_ATTRIBUTES_FOR_COMPLETION, COMMON_ICON_NAMES, providersRegistered, ctx, REF_FIELDS, ATTRIBUTE_LIKE_FIELDS, BASE_DATA_TYPE_DESCRIPTIONS, GRAPH_VIEW_COLORS, GRAPH_VIEW_COLOR_LABELS, RECONCILIATION_MERGE_STRATEGIES, RECONCILIATION_MERGE_LABELS, WIDGET_TYPE_DESCRIPTIONS, EFFECT_DESCRIPTIONS, TARGET_DESCRIPTIONS, CONTROL_TYPE_DESCRIPTIONS, BASE_DATA_TYPES_COMPLETION, BOOLEAN_FIELD_NAMES, collectRefsCache, lastCtxCache, mkSimple, FIELD_DEFINITIONS, SNIPPETS, PATH_TO_CONTEXT2, _colCache, withKindCache, RQL_FIELDS3, BASE_DATA_TYPES_SET, TYPE_ENUM_BY_CTX, EFFECT_ENUM_BY_CTX, TARGET_ENUM_BY_CTX, OPERATION_ENUM_BY_ACTION_TYPE, QUICKFIX_SOURCES;
+var KNOWN_VALUE_FIELDS, INLINE_COVERED_RULE_IDS, SYSTEM_ATTRIBUTES_FOR_COMPLETION, COMMON_ICON_NAMES, providersRegistered, ctx, REF_FIELDS, ATTRIBUTE_LIKE_FIELDS, BASE_DATA_TYPE_DESCRIPTIONS, GRAPH_VIEW_COLORS, GRAPH_VIEW_COLOR_LABELS, RECONCILIATION_MERGE_STRATEGIES, RECONCILIATION_MERGE_LABELS, WIDGET_TYPE_DESCRIPTIONS, EFFECT_DESCRIPTIONS, TARGET_DESCRIPTIONS, CONTROL_TYPE_DESCRIPTIONS, BASE_DATA_TYPES_COMPLETION, BOOLEAN_FIELD_NAMES, collectRefsCache, lastCtxCache, viewContainerCache, viewContainerCacheVersion, linksCache, mkSimple, FIELD_DEFINITIONS, SNIPPETS, PATH_TO_CONTEXT2, _colCache, dtParseCache, withKindCache, RQL_FIELDS3, BASE_DATA_TYPES_SET, TYPE_ENUM_BY_CTX, EFFECT_ENUM_BY_CTX, TARGET_ENUM_BY_CTX, OPERATION_ENUM_BY_ACTION_TYPE, QUICKFIX_SOURCES;
 var init_monaco_providers = __esm({
   "src/web/lib/monaco/monaco-providers.ts"() {
     "use strict";
@@ -63832,11 +64003,13 @@ var init_monaco_providers = __esm({
       "linkage",
       "block",
       "tree",
+      "permission",
       "sequence",
       "counterColorPattern",
       "segment",
       "type",
-      "constraint",
+      "defaultViewMode",
+      "defaultGroupMode",
       // boolean-поля
       "readonly",
       "hidden",
@@ -64362,7 +64535,8 @@ var init_monaco_providers = __esm({
       diagram: "\u0414\u0438\u0430\u0433\u0440\u0430\u043C\u043C\u0430 (\u0432\u0438\u0437\u0443\u0430\u043B\u0438\u0437\u0430\u0446\u0438\u044F \u0430\u0433\u0440\u0435\u0433\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0445 \u0434\u0430\u043D\u043D\u044B\u0445)",
       calculation: "\u0420\u0430\u0441\u0447\u0451\u0442 \u043F\u043E \u0441\u0445\u0435\u043C\u0435",
       template_editor: "\u0420\u0435\u0434\u0430\u043A\u0442\u043E\u0440 \u0448\u0430\u0431\u043B\u043E\u043D\u043E\u0432",
-      addressBook: "\u0410\u0434\u0440\u0435\u0441\u043D\u0430\u044F \u043A\u043D\u0438\u0433\u0430"
+      addressBook: "\u0410\u0434\u0440\u0435\u0441\u043D\u0430\u044F \u043A\u043D\u0438\u0433\u0430",
+      external: "\u0412\u043D\u0435\u0448\u043D\u0438\u0439 \u0432\u0438\u0434\u0436\u0435\u0442 (\u0441\u0442\u043E\u0440\u043E\u043D\u043D\u0438\u0439 \u043A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442)"
     };
     EFFECT_DESCRIPTIONS = {
       hidden: "\u0421\u043A\u0440\u044B\u0442\u044C \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u044B \u043F\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0438\u044F",
@@ -64477,6 +64651,9 @@ var init_monaco_providers = __esm({
     ]);
     collectRefsCache = /* @__PURE__ */ new WeakMap();
     lastCtxCache = null;
+    viewContainerCache = /* @__PURE__ */ new Map();
+    viewContainerCacheVersion = -1;
+    linksCache = null;
     mkSimple = (vals, kind, descriptions) => vals.map((t) => ({
       label: t,
       insertText: " " + t,
@@ -66835,6 +67012,43 @@ var init_monaco_providers = __esm({
           name: "props",
           type: "object",
           description: "\u0421\u0432\u043E\u0439\u0441\u0442\u0432\u0430 \u0441\u0442\u0438\u043B\u044F (color, font-weight, background, ...)"
+        }
+      ],
+      uiPresetProps: [
+        {
+          name: "color",
+          type: "string",
+          description: "\u0426\u0432\u0435\u0442 \u0448\u0440\u0438\u0444\u0442\u0430 (CSS: \u0438\u043C\u044F \u0438\u043B\u0438 #hex)"
+        },
+        {
+          name: "background-color",
+          type: "string",
+          description: "\u0426\u0432\u0435\u0442 \u0437\u0430\u043B\u0438\u0432\u043A\u0438 (CSS)"
+        },
+        {
+          name: "font-weight",
+          type: "string",
+          description: "\u041D\u0430\u0447\u0435\u0440\u0442\u0430\u043D\u0438\u0435: bold | normal | 100\u2013900"
+        },
+        {
+          name: "font-style",
+          type: "string",
+          description: "italic | normal"
+        },
+        {
+          name: "text-decoration",
+          type: "string",
+          description: "underline | line-through | none"
+        },
+        {
+          name: "opacity",
+          type: "number",
+          description: "\u041F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u043E\u0441\u0442\u044C 0\u20131"
+        },
+        {
+          name: "collapsed",
+          type: "boolean",
+          description: "\u0413\u0440\u0443\u043F\u043F\u0430 \u0432\u0438\u0434\u0436\u0435\u0442\u043E\u0432 \u0441\u0432\u0451\u0440\u043D\u0443\u0442\u0430 \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E"
         }
       ],
       actionBulk: [
@@ -69852,6 +70066,7 @@ var init_monaco_providers = __esm({
       "mixins.views.replace.actionPanel": "mixinActionRef"
     };
     _colCache = { indexRef: null, domainRef: null };
+    dtParseCache = null;
     withKindCache = /* @__PURE__ */ new WeakMap();
     RQL_FIELDS3 = /* @__PURE__ */ new Set([
       "expression",
@@ -70082,19 +70297,12 @@ var init_monaco_providers = __esm({
     };
     EFFECT_ENUM_BY_CTX = {
       dataRuleRule: ["hidden", "readonly", "required", "default", "allowed"],
-      uiRuleRule: [
-        "hidden",
-        "show",
-        "hiddenEmpty",
-        "readonly",
-        "editable",
-        "inherit",
-        "variant"
-      ]
+      // Платформа (zod): только 4 эффекта uiRules.
+      uiRuleRule: ["hidden", "show", "readonly", "editable"]
     };
     TARGET_ENUM_BY_CTX = {
       dataRule: ["entity", "entityAttribute"],
-      uiRule: ["list_view", "entity_view", "entity_attribute"]
+      uiRule: ["list_view", "entity_view"]
     };
     OPERATION_ENUM_BY_ACTION_TYPE = {
       open_modal: ["create", "edit"],
@@ -105602,6 +105810,20 @@ function setupWidgetHost(editor, monaco, defs, opts) {
   };
   const update = () => {
     try {
+      let readOnly = false;
+      try {
+        readOnly = !!editor.getOption(monaco.editor.EditorOption.readOnly);
+      } catch {
+      }
+      if (readOnly) {
+        if (currentActions.length > 0) {
+          currentActions = [];
+          currentCtx = null;
+          currentLine = -1;
+          render();
+        }
+        return;
+      }
       if (dismissedKey) {
         if (dismissedKey === currentKey()) {
           if (currentActions.length > 0) {
@@ -106215,6 +106437,133 @@ var init_template_builder = __esm({
   }
 });
 
+// src/web/lib/monaco/widgets/defs/rql-sandbox.ts
+function findOwnerField(model, line) {
+  const lineText = model.getLineContent(line);
+  const self = lineText.match(/^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:\s*(.*?)\s*$/);
+  if (self && RQL_FIELDS4.has(self[2])) {
+    return { line, name: self[2], indent: self[1], value: self[3] };
+  }
+  const curIndent = indentOf3(lineText);
+  for (let i = line - 1; i >= 1; i--) {
+    const t = model.getLineContent(i);
+    if (!t.trim() || t.trim().startsWith("#"))
+      continue;
+    if (indentOf3(t) >= curIndent)
+      continue;
+    const m = t.match(/^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:\s*(.*?)\s*$/);
+    if (m && RQL_FIELDS4.has(m[2])) {
+      const afterTag = m[3].replace(/^!rql\s*/, "");
+      if (/^[|>][+\-]?\s*(#.*)?$/.test(afterTag) || afterTag === "") {
+        return { line: i, name: m[2], indent: m[1], value: m[3] };
+      }
+    }
+    return null;
+  }
+  return null;
+}
+function findEffect(model, ownerLine, ownerIndent) {
+  for (let i = ownerLine - 1; i >= Math.max(1, ownerLine - 120); i--) {
+    const t = model.getLineContent(i);
+    if (!t.trim() || t.trim().startsWith("#"))
+      continue;
+    const ind = (t.match(/^(\s*)/) || ["", ""])[1].length;
+    if (/^\s*-\s+id\s*:/.test(t) && ind < ownerIndent)
+      break;
+    if (ind === 0)
+      break;
+    const m = t.match(/^\s*effect\s*:\s*["']?([A-Za-z_]+)/);
+    if (m)
+      return m[1];
+  }
+  return null;
+}
+function extract(ctx2) {
+  const { model, currentLine } = ctx2;
+  const owner = findOwnerField(model, currentLine);
+  if (!owner)
+    return null;
+  const entityId = ctx2.entity?.entityId ?? null;
+  const effect = findEffect(model, owner.line, owner.indent.length);
+  const v = owner.value;
+  const tagged = /^!rql\b/.test(v);
+  const afterTag = tagged ? v.replace(/^!rql\s*/, "") : v;
+  const isBlock2 = /^[|>][+\-]?\s*(#.*)?$/.test(afterTag) || tagged && afterTag === "";
+  if (isBlock2) {
+    const fieldInd2 = owner.indent.length;
+    let end2 = owner.line;
+    const content = [];
+    let minInd = Infinity;
+    for (let i = owner.line + 1; i <= model.getLineCount(); i++) {
+      const t = model.getLineContent(i);
+      if (!t.trim()) {
+        content.push("");
+        end2 = i;
+        continue;
+      }
+      const ind = (t.match(/^(\s*)/) || ["", ""])[1].length;
+      if (ind <= fieldInd2)
+        break;
+      minInd = Math.min(minInd, ind);
+      content.push(t);
+      end2 = i;
+    }
+    if (!content.length)
+      return null;
+    const dedent2 = minInd === Infinity ? fieldInd2 + 2 : minInd;
+    const value2 = content.map((l) => l.trim() ? l.slice(dedent2) : "").join("\n").replace(/\s+$/, "");
+    return { value: value2, kind: "block", line: owner.line, endLine: end2, fieldIndent: owner.indent, fieldName: owner.name, tagged, entityId, effect };
+  }
+  let value = afterTag;
+  let end = owner.line;
+  const fieldInd = owner.indent.length;
+  for (let i = owner.line + 1; i <= model.getLineCount(); i++) {
+    const t = model.getLineContent(i);
+    if (!t.trim())
+      break;
+    const ind = (t.match(/^(\s*)/) || ["", ""])[1].length;
+    if (ind <= fieldInd)
+      break;
+    if (/^\s*(?:-\s+)?[a-zA-Z_][\w]*\s*:/.test(t))
+      break;
+    value += " " + t.trim();
+    end = i;
+  }
+  if (!value.trim())
+    return null;
+  return { value: value.trim(), kind: "inline", line: owner.line, endLine: end, fieldIndent: owner.indent, fieldName: owner.name, tagged, entityId, effect };
+}
+var RQL_SANDBOX_EVENT, RQL_FIELDS4, indentOf3, rqlSandboxWidget;
+var init_rql_sandbox = __esm({
+  "src/web/lib/monaco/widgets/defs/rql-sandbox.ts"() {
+    "use strict";
+    RQL_SANDBOX_EVENT = "dg-rql-sandbox";
+    RQL_FIELDS4 = /* @__PURE__ */ new Set(["expression", "constraint", "condition", "rql", "query"]);
+    indentOf3 = (t) => (t.match(/^(\s*)/) || ["", ""])[1].length;
+    rqlSandboxWidget = {
+      id: "rql-sandbox",
+      title: "RQL-\u043F\u0435\u0441\u043E\u0447\u043D\u0438\u0446\u0430",
+      priority: 92,
+      getActions(ctx2) {
+        const detail = extract(ctx2);
+        if (!detail)
+          return [];
+        return [
+          {
+            id: "rql-sandbox-open",
+            label: "RQL-\u043F\u0435\u0441\u043E\u0447\u043D\u0438\u0446\u0430",
+            icon: "science",
+            hint: "\u041E\u0442\u0440\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0432\u044B\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u0432 \u043F\u0435\u0441\u043E\u0447\u043D\u0438\u0446\u0435 \u0441 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u043E\u0439 \u0438 \u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0430\u043C\u0438",
+            run: () => {
+              window.dispatchEvent(new CustomEvent(RQL_SANDBOX_EVENT, { detail }));
+            }
+          }
+        ];
+      }
+    };
+  }
+});
+
 // src/web/lib/monaco/widgets/registry.ts
 var ALL_WIDGETS;
 var init_registry = __esm({
@@ -106225,10 +106574,13 @@ var init_registry = __esm({
     init_entityview_skeleton();
     init_bulk_wizard();
     init_template_builder();
+    init_rql_sandbox();
     ALL_WIDGETS = [
       //missingRequiredWidget, // 100
       fixMissingFqidWidget,
       // 95
+      rqlSandboxWidget,
+      // 92
       //controlPickerWidget, // 90
       //identifierPreviewWidget, // 88
       templateBuilderWidget,
@@ -106367,6 +106719,7 @@ function collectItems(lines, sec, startIdx, endIdx) {
           startIdx: i,
           endIdx: to,
           dashIndent,
+          fieldIndent: null,
           fields: /* @__PURE__ */ new Map()
         };
         continue;
@@ -106375,7 +106728,11 @@ function collectItems(lines, sec, startIdx, endIdx) {
     if (!current)
       continue;
     const ind = (line.match(/^(\s*)/) || ["", ""])[1].length;
-    if (ind === current.dashIndent + 2) {
+    if (current.fieldIndent === null && ind > current.dashIndent) {
+      if (/^\s*[a-zA-Z_][\w]*\s*:/.test(line))
+        current.fieldIndent = ind;
+    }
+    if (ind === (current.fieldIndent ?? current.dashIndent + 2)) {
       const fm = line.match(/^\s*([a-zA-Z_][\w]*)\s*:\s*(.*?)\s*(?:#.*)?$/);
       if (fm) {
         const field = fm[1];
@@ -106389,7 +106746,7 @@ function collectItems(lines, sec, startIdx, endIdx) {
   return items;
 }
 function findContainerIdx(lines, item, key) {
-  const fieldIndent = item.dashIndent + 2;
+  const fieldIndent = item.fieldIndent ?? item.dashIndent + 2;
   for (let i = item.startIdx; i < item.endIdx; i++) {
     const ind = (lines[i].match(/^(\s*)/) || ["", ""])[1].length;
     if (ind !== fieldIndent)
@@ -106403,7 +106760,6 @@ function collectNestedItems(lines, parent, container) {
   const containerIdx = findContainerIdx(lines, parent, container);
   if (containerIdx < 0)
     return [];
-  const fieldIndent = parent.dashIndent + 2;
   return collectItems(
     lines,
     { startIdx: containerIdx, endIdx: parent.endIdx },
@@ -113892,7 +114248,7 @@ function collectBody(lines, start, min) {
       j++;
       continue;
     }
-    if (indentOf3(l) <= min)
+    if (indentOf4(l) <= min)
       break;
     acc.push(l);
     lastNonBlank = acc.length - 1;
@@ -113909,7 +114265,7 @@ function dedent(body) {
   const solid = body.filter((l) => l.trim());
   if (!solid.length)
     return body.map(() => "");
-  const base6 = Math.min(...solid.map(indentOf3));
+  const base6 = Math.min(...solid.map(indentOf4));
   return body.map((l) => l.trim() ? l.slice(base6) : "");
 }
 function emitBlock(out, indent, head, expr, pad) {
@@ -114075,7 +114431,7 @@ function postprocess(text2) {
   }
   return out.join("\n");
 }
-var RQL_MARKER, MARKER_SP, KEY_TAG, SEQ_TAG, KEY_ANY, SEQ_ANY, BLOCK_IND, BROKEN_BLOCK, indentOf3;
+var RQL_MARKER, MARKER_SP, KEY_TAG, SEQ_TAG, KEY_ANY, SEQ_ANY, BLOCK_IND, BROKEN_BLOCK, indentOf4;
 var init_normalize = __esm({
   "src/web/components/domain-constructor/yaml/normalize.ts"() {
     "use strict";
@@ -114088,7 +114444,7 @@ var init_normalize = __esm({
     SEQ_ANY = /^(\s*)(-\s+)(.*)$/;
     BLOCK_IND = /^([|>](?:\d[+-]?|[+-]\d?|[+-]?))(\s*#.*)?$/;
     BROKEN_BLOCK = /^([|>](?:\d[+-]?|[+-]\d?|[+-]?))[ \t]+(\S.*)$/;
-    indentOf3 = (l) => l.match(/^\s*/)?.[0].length ?? 0;
+    indentOf4 = (l) => l.match(/^\s*/)?.[0].length ?? 0;
   }
 });
 
@@ -176277,14 +176633,6 @@ var init_rql_knowledge = __esm({
         body: "@item.${1:parentID} = @doc.${2:standardID}",
         needs: "entity"
       },
-      {
-        id: "d-item-type",
-        group: "\u0421\u043F\u0440\u0430\u0432\u043E\u0447\u043D\u0438\u043A\u0438",
-        label: "\u0424\u0438\u043B\u044C\u0442\u0440 \u043F\u043E \u0442\u0438\u043F\u0443 \u0441\u043F\u0440\u0430\u0432\u043E\u0447\u043D\u0438\u043A\u0430",
-        hint: "\u041E\u0434\u0438\u043D \u0432\u0438\u0434 \u043E\u0431\u044A\u0435\u043A\u0442\u043E\u0432",
-        body: "@item.${1:type} = '${2:57580_base}'",
-        needs: "entity"
-      },
       // ── Запросы ──
       {
         id: "q-cascade-set",
@@ -176843,9 +177191,11 @@ function buildRqlScope(src, ctx2) {
       } else if (ctx2.entities.some((e) => low13(e) === low13(source.name))) {
         kind = "entity";
         resolved = true;
+        attrs = SYS_ENTITY;
       } else if (ctx2.linkages.some((e) => low13(e) === low13(source.name))) {
         kind = "linkage";
         resolved = true;
+        attrs = SYS_LINKAGE;
       } else
         reason = "source-not-found";
     }
@@ -176875,6 +177225,41 @@ function buildRqlScope(src, ctx2) {
         source.name
       );
     }
+  }
+  const curDom = catalog?.domains.get(low13(current));
+  for (const m of src.matchAll(/@([A-Za-z_]\w*)\s*\./g)) {
+    const name = m[1];
+    const key = low13(name);
+    if (bindings.has(key) || SYSTEM_ALIAS_ROOTS.has(name.toUpperCase()))
+      continue;
+    const ent = curDom?.entities.get(key);
+    const lnk = curDom?.linkages.get(key);
+    const knownEntity = ctx2.entities.some((e) => low13(e) === key);
+    const knownLinkage = ctx2.linkages.some((e) => low13(e) === key);
+    if (!ent && !lnk && !knownEntity && !knownLinkage)
+      continue;
+    const isLinkage = !!lnk || !ent && knownLinkage;
+    const at = m.index ?? 0;
+    put2(
+      {
+        alias: name,
+        implicit: true,
+        domain: current,
+        sourceId: name,
+        kind: isLinkage ? "linkage" : "entity",
+        resolved: true,
+        attrs: ent?.attrs ?? lnk?.attrs ?? (isLinkage ? SYS_LINKAGE : SYS_ENTITY),
+        side1: lnk?.side1,
+        side2: lnk?.side2,
+        start: at,
+        aliasStart: at,
+        sourceStart: at,
+        declStart: at,
+        declEnd: at,
+        callName: ""
+      },
+      name
+    );
   }
   return { bindings, domains, calls };
 }
@@ -177769,7 +178154,7 @@ function caretContext(src, caret) {
       prefix: aliasMatch[1],
       start: caret - aliasMatch[1].length - 1
     };
-  const strMatch = before.match(/'([^']*)$/);
+  const strMatch = inString ? before.match(/'([^']*)$/) : null;
   if (strMatch) {
     const prefix = strMatch[1];
     const start = caret - prefix.length;
@@ -177808,35 +178193,37 @@ function formatRql(src, indent = 2) {
     out += "\n" + pad(level);
     lineStart = true;
   };
+  const CLAUSES = /* @__PURE__ */ new Set([
+    "SELECT",
+    "FROM",
+    "JOIN",
+    "LEFT",
+    "RIGHT",
+    "FULL",
+    "INNER",
+    "WHERE",
+    "GROUP",
+    "HAVING",
+    "ORDER",
+    "WITH",
+    "LIMIT"
+  ]);
+  const wordish = (k) => k === "keyword" || k === "fn" || k === "ident";
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     const up = t.text.toUpperCase();
     const prev = toks[i - 1];
-    if (t.kind === "keyword" && [
-      "SELECT",
-      "FROM",
-      "JOIN",
-      "LEFT",
-      "RIGHT",
-      "FULL",
-      "INNER",
-      "WHERE",
-      "ORDER",
-      "WITH",
-      "LIMIT"
-    ].includes(up)) {
+    if (wordish(t.kind) && CLAUSES.has(up)) {
       if (out.trim())
         nl();
       out += t.text;
       lineStart = false;
       continue;
     }
-    if (t.kind === "keyword" && (up === "AND" || up === "OR")) {
+    if (wordish(t.kind) && (up === "AND" || up === "OR")) {
       if (level === 0)
         nl();
-      else
-        out += " ";
-      out += t.text + " ";
+      out += t.text;
       lineStart = false;
       continue;
     }
@@ -177851,7 +178238,7 @@ function formatRql(src, indent = 2) {
       continue;
     }
     if (t.text === ",") {
-      out += ", ";
+      out += ",";
       continue;
     }
     if (t.text === ".") {
@@ -177862,7 +178249,7 @@ function formatRql(src, indent = 2) {
       out += t.text;
       continue;
     }
-    if (!lineStart && prev && prev.text !== "(" && prev.text !== "." && t.text !== ")")
+    if (!lineStart && prev && prev.text !== "(" && prev.text !== "." && t.text !== ")" && t.text !== ",")
       out += " ";
     out += t.text;
     lineStart = false;
@@ -178326,7 +178713,15 @@ function ensureLanguage(m) {
       { token: "op", foreground: "93c5fd" },
       { token: "punct", foreground: "8593ad" },
       { token: "ident", foreground: "dbe3f0" },
-      { token: "comment", foreground: "5b6880", fontStyle: "italic" }
+      { token: "comment", foreground: "5b6880", fontStyle: "italic" },
+      // Стандартные типы — чтобы основной YAML-редактор и RQL-семантика
+      // не теряли раскраску, пока студия переключила глобальную тему.
+      { token: "function", foreground: "22d3ee" },
+      { token: "variable", foreground: "fbbf24" },
+      { token: "operator", foreground: "93c5fd" },
+      { token: "type", foreground: "2ac3de" },
+      { token: "tag", foreground: "f7768e" },
+      { token: "delimiter", foreground: "8593ad" }
     ],
     colors: {
       "editor.background": "#070b16",
@@ -178360,7 +178755,14 @@ function ensureLanguage(m) {
       { token: "string", foreground: "be123c" },
       { token: "op", foreground: "1d4ed8" },
       { token: "ident", foreground: "16203a" },
-      { token: "comment", foreground: "94a3b8", fontStyle: "italic" }
+      { token: "comment", foreground: "94a3b8", fontStyle: "italic" },
+      { token: "function", foreground: "0891b2" },
+      { token: "variable", foreground: "b45309" },
+      { token: "operator", foreground: "1d4ed8" },
+      { token: "number", foreground: "7c3aed" },
+      { token: "type", foreground: "0891b2" },
+      { token: "tag", foreground: "be123c" },
+      { token: "delimiter", foreground: "16203a" }
     ],
     colors: {
       "editor.background": "#f6f8fc",
@@ -178504,6 +178906,7 @@ var init_RqlStudio = __esm({
     init_rql_knowledge();
     init_rql_analyzer();
     init_rql_scope();
+    init_useGraphStore();
     LANG = "rqlStudio";
     CTX_BY_URI = /* @__PURE__ */ new Map();
     registered3 = false;
@@ -178531,7 +178934,7 @@ var init_RqlStudio = __esm({
         return DEF2;
       }
     };
-    RqlStudio = ({ value, onChange, ctx: ctx2, title = "RQL-\u0432\u044B\u0440\u0430\u0436\u0435\u043D\u0438\u0435", expect = "condition", onClose, onExpand, expanded, compact }) => {
+    RqlStudio = ({ value, onChange, ctx: ctx2, title = "RQL-\u0432\u044B\u0440\u0430\u0436\u0435\u043D\u0438\u0435", expect = "condition", onClose, onExpand, expanded, compact, autoFocus }) => {
       const effCtx = useMemo147(() => ({ ...ctx2, expect }), [ctx2, expect]);
       const [prefs, setPrefs] = useState140(readPrefs7);
       const [monaco, setMonaco] = useState140(() => window.monaco ?? null);
@@ -178655,7 +179058,7 @@ var init_RqlStudio = __esm({
           quickSuggestionsDelay: 0,
           wordBasedSuggestions: "off",
           suggestOnTriggerCharacters: true,
-          acceptSuggestionOnEnter: "on",
+          acceptSuggestionOnEnter: "off",
           acceptSuggestionOnCommitCharacter: false,
           snippetSuggestions: "none",
           parameterHints: { enabled: true, cycle: true },
@@ -178673,6 +179076,8 @@ var init_RqlStudio = __esm({
         const model = ed.getModel();
         if (model)
           CTX_BY_URI.set(model.uri.toString(), ctxRef.current);
+        if (autoFocus)
+          ed.focus();
         const contentSub = ed.onDidChangeModelContent((e) => {
           if (applying.current || mirroring.current)
             return;
@@ -178753,6 +179158,10 @@ var init_RqlStudio = __esm({
         monaco.editor.setTheme(prefs.theme === "dark" ? "rqlStudioDark" : "rqlStudioLight");
         ed.updateOptions({ fontSize: prefs.font, lineHeight: Math.round(prefs.font * 1.65), wordWrap: prefs.wrap ? "on" : "off" });
         requestAnimationFrame(() => ed.layout());
+        return () => {
+          const st = useGraphStore.getState();
+          monaco.editor.setTheme(st.yamlEditorThemeId || (st.theme === "light" ? "dg-light" : "dg-dark"));
+        };
       }, [prefs, monaco]);
       const analysis = useMemo147(() => analyze(value, effCtx), [value, effCtx]);
       const errors = analysis.diags.filter((d) => d.severity === "error");
@@ -178888,9 +179297,12 @@ var init_RqlStudio = __esm({
             return;
           }
           if (plain5 && !e.shiftKey && e.key === "Enter") {
-            if (acceptVisibleSuggestion()) {
+            const ed2 = edRef.current;
+            const widgetVisible = !!document.querySelector(".suggest-widget.visible");
+            if (ed2 && widgetVisible) {
               e.preventDefault();
               e.stopPropagation();
+              ed2.trigger("studio", "acceptSelectedSuggestion", null);
             }
             return;
           }
@@ -182428,7 +182840,15 @@ function buildRqlTheme(dark) {
       { token: "identifier", foreground: dark ? "e2e8f0" : "1e293b" },
       { token: "string", foreground: dark ? "86efac" : "047857" },
       { token: "number", foreground: dark ? "fbbf24" : "b45309" },
-      { token: "operator", foreground: dark ? "cbd5e1" : "475569" }
+      { token: "operator", foreground: dark ? "cbd5e1" : "475569" },
+      // Стандартные типы — чтобы основной YAML-редактор не терял раскраску,
+      // пока эта тема применена глобально.
+      { token: "function", foreground: dark ? "7aa2f7" : "1d4ed8" },
+      { token: "variable", foreground: dark ? "c4b5fd" : "7c3aed" },
+      { token: "type", foreground: dark ? "2ac3de" : "0891b2" },
+      { token: "tag", foreground: dark ? "f7768e" : "be123c" },
+      { token: "delimiter", foreground: dark ? "a9b1d6" : "475569" },
+      { token: "comment", foreground: dark ? "565f89" : "94a3b8", fontStyle: "italic" }
     ],
     colors: {
       "editor.background": dark ? "#0d1424" : "#ffffff",
@@ -183302,6 +183722,7 @@ var init_RqlEditor = __esm({
     init_monarch();
     init_completion();
     init_diagnostics();
+    init_useGraphStore();
     languageRegistered = false;
     themesRegistered = false;
     completionRegistered = false;
@@ -183372,6 +183793,9 @@ var init_RqlEditor = __esm({
           lineDecorationsWidth: 8,
           lineNumbersMinChars: 3,
           automaticLayout: true,
+          // Поповеры автокомплита/подсказок — в fixed-слое поверх модалок,
+          // иначе позиционируются со смещением внутри оверлеев.
+          fixedOverflowWidgets: true,
           placeholder
         });
         editorRef.current = editor;
@@ -183407,7 +183831,11 @@ var init_RqlEditor = __esm({
           attributes: true,
           attributeFilter: ["data-theme"]
         });
-        return () => observer.disconnect();
+        return () => {
+          observer.disconnect();
+          const st = useGraphStore.getState();
+          monaco.editor.setTheme(st.yamlEditorThemeId || (st.theme === "light" ? "dg-light" : "dg-dark"));
+        };
       }, [ready]);
       if (error) {
         return /* @__PURE__ */ jsxs312("div", { className: "rql-editor rql-editor--error", children: [
@@ -195728,9 +196156,124 @@ function YamlViewerModal() {
   const ctorCanUndo = useEditorStore((s) => s.undoStack.length > 0);
   const ctorCanRedo = useEditorStore((s) => s.redoStack.length > 0);
   useEffect146(() => {
-    if (open)
+    if (open) {
       setEditorMode("code");
+      setRqlSandbox(null);
+    }
   }, [open]);
+  const [rqlSandbox, setRqlSandbox] = useState169(null);
+  const [rqlDraft, setRqlDraft] = useState169("");
+  const rqlSandboxRef = useRef97(null);
+  rqlSandboxRef.current = rqlSandbox;
+  useEffect146(() => {
+    if (!rqlSandbox)
+      return;
+    const t = setTimeout(() => {
+      const ta = document.querySelector(
+        ".ent-modal-backdrop .rs-host textarea"
+      );
+      ta?.focus();
+    }, 120);
+    return () => clearTimeout(t);
+  }, [rqlSandbox]);
+  useEffect146(() => {
+    const h = (e) => {
+      const detail = e.detail;
+      if (!detail)
+        return;
+      setRqlSandbox(detail);
+      setRqlDraft(detail.value);
+    };
+    window.addEventListener(RQL_SANDBOX_EVENT, h);
+    return () => window.removeEventListener(RQL_SANDBOX_EVENT, h);
+  }, []);
+  const rqlSandboxCtx = useMemo179(() => {
+    const domain = domainId || "";
+    const entId = rqlSandbox?.entityId ?? null;
+    const attrs = [];
+    if (index && entId) {
+      let e = index.entitiesByFqid?.[`${domain}/${entId}`.toLowerCase()];
+      const seen = /* @__PURE__ */ new Set();
+      while (e && !seen.has(e.fqid)) {
+        seen.add(e.fqid);
+        for (const a of e.attributes ?? [])
+          attrs.push({ id: a.id, dataType: a.dataType });
+        e = e.inherits ? index.entitiesByFqid?.[e.inherits] : void 0;
+      }
+    }
+    return {
+      entityAttrs: attrs,
+      rowAttrs: [],
+      linkAttrs: [],
+      entities: (index?.entities ?? []).filter((e) => e.domainId === domain).map((e) => e.entityId),
+      linkages: (index?.entityLinkages ?? []).map((l) => l.id ?? l.linkageId).filter(Boolean),
+      domains: (index?.domains ?? []).map((d) => d.id),
+      dataTypes: (index?.dataTypes ?? []).map((d) => ({
+        id: d.id,
+        kind: d.kind,
+        values: [...d.values ?? [], ...d.statuses ?? []].map((v) => String(v?.id ?? v)).filter(Boolean)
+      })),
+      placement: "entity",
+      currentDomain: domain,
+      ruleEntity: entId ?? void 0,
+      // Каталог доменов из плоского индекса — чтобы резолвились
+      // алиасы from()/join() и прямые @Entity/@linkage ссылки.
+      catalog: index ? buildDomainCatalog(null, index) : void 0
+    };
+  }, [index, domainId, rqlSandbox?.entityId]);
+  const applyRqlSandbox = useCallback51(() => {
+    const ed = editorRef.current;
+    const m = window.monaco;
+    if (!ed || !m || !rqlSandbox)
+      return;
+    const model = ed.getModel();
+    if (!model)
+      return;
+    const draft = rqlDraft.trim();
+    const { kind, line, endLine, fieldIndent, fieldName, tagged } = rqlSandbox;
+    const tag = tagged ? "!rql " : "";
+    let range;
+    let text2;
+    if (kind === "inline") {
+      const multiline = draft.includes("\n");
+      if (multiline) {
+        const body = draft.split("\n").map((l) => `${fieldIndent}  ${l}`).join("\n");
+        text2 = `${fieldIndent}${fieldName}: ${tag}|-
+${body}`;
+      } else {
+        text2 = `${fieldIndent}${fieldName}: ${tag}${draft}`;
+      }
+      const endCol = model.getLineMaxColumn(endLine);
+      range = new m.Range(line, 1, endLine, endCol);
+    } else {
+      const body = draft.split("\n").map((l) => l.trim() ? `${fieldIndent}  ${l}` : "").join("\n");
+      text2 = body;
+      const endCol = model.getLineMaxColumn(endLine);
+      range = new m.Range(line + 1, 1, endLine, endCol);
+    }
+    ed.executeEdits("rql-sandbox", [{ range, text: text2, forceMoveMarkers: true }]);
+    ed.pushUndoStop();
+    setRqlSandbox(null);
+    ed.focus();
+  }, [rqlSandbox, rqlDraft]);
+  useEffect146(() => {
+    if (!rqlSandbox)
+      return;
+    const h = (e) => {
+      if (e.key !== "Escape")
+        return;
+      if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)
+        return;
+      if (document.querySelector(".suggest-widget.visible, .parameter-hints-widget.visible"))
+        return;
+      if (rqlDraft.trim() !== (rqlSandbox.value ?? "").trim())
+        return;
+      e.stopPropagation();
+      setRqlSandbox(null);
+    };
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, [rqlSandbox, rqlDraft]);
   const [hasBeenConstructor, setHasBeenConstructor] = useState169(false);
   const showConstructor = hasBeenConstructor || editorMode !== "code";
   const indexRef = useRef97(index);
@@ -196294,7 +196837,7 @@ function YamlViewerModal() {
             void yamlBackups.delete(filePath);
           }
         }
-      }, 5e3);
+      }, 2e3);
     };
     const sub = editorRef.current.onDidChangeModelContent(handler);
     return () => {
@@ -196309,7 +196852,10 @@ function YamlViewerModal() {
   const [showHelp, setShowHelp] = useState169(false);
   const [isLocked, setIsLocked] = useState169(true);
   const [onlyProblematic, setOnlyProblematic] = useState169(false);
-  const isDirty = normalizeEol(content) !== normalizeEol(savedContent);
+  const isDirty = useMemo179(
+    () => normalizeEol(content) !== normalizeEol(savedContent),
+    [content, savedContent]
+  );
   const [isSaving, setIsSaving] = useState169(false);
   const [saveError, setSaveError] = useState169(null);
   const [saveStage, setSaveStage] = useState169("idle");
@@ -196665,11 +197211,12 @@ function YamlViewerModal() {
     filteredIssuesRef.current = filtered;
     return filtered;
   }, [effectiveIssues, severityFilter]);
+  const deferredLines = useMemo179(() => deferredContent.split("\n"), [deferredContent]);
   const backlinks = useMemo179(() => {
     if (rightTab !== "backlinks" || !deferredContent) {
       return { entity: [], attribute: [], target: null };
     }
-    const lines = deferredContent.split("\n");
+    const lines = deferredLines;
     const target = detectCursorTarget(lines, cursorLine);
     if (!target || !target.id) {
       return { entity: [], attribute: [], target };
@@ -196724,7 +197271,7 @@ function YamlViewerModal() {
         break;
     }
     return { entity, attribute, target };
-  }, [deferredContent, cursorLine, rightTab, effectiveDomainId]);
+  }, [deferredLines, cursorLine, rightTab, effectiveDomainId]);
   const externalRefs = useMemo179(() => {
     if (!idleContent || !domainId)
       return { refs: [], groups: [] };
@@ -197428,61 +197975,70 @@ ${body}`;
         const rows = el.querySelectorAll(".monaco-list-row");
         return rows.length > 0;
       };
-      editor.addCommand(m.KeyCode.Enter, () => {
-        if (isLockedRef.current)
-          return;
-        if (isSuggestWidgetOpen()) {
-          editor.trigger("dg-enter", "acceptSelectedSuggestion", null);
-          return;
-        }
-        const position = editor.getPosition();
-        const model = editor.getModel();
-        if (position && model) {
-          const lineText = model.getLineContent(position.lineNumber);
-          if (position.column === lineText.length + 1) {
-            const match = lineText.match(/^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:\s*(?:#.*)?$/);
-            if (match) {
-              const indent = match[1];
-              const key = match[2];
-              const ctx2 = lineMapRef.current?.lineContexts.get(position.lineNumber);
-              const section = ctx2?.section;
-              let template = null;
-              if (key === "entities" && section === "exchangeSettings") {
-                template = [];
-              } else if (key === "attributes" && ctx2) {
-                const isSearching = ctx2.breadcrumbs.some((b) => b.id === "searching");
-                const isRule = ctx2.breadcrumbs.some((b) => b.id === "rule");
-                if (isSearching || isRule || section === "dataRules" || section === "uiRules") {
-                  template = ["- attribute: "];
+      const yamlEnterFocus = editor.createContextKey("dgYamlEnterFocus", false);
+      editor.onDidFocusEditorText(() => yamlEnterFocus.set(true));
+      editor.onDidBlurEditorText(() => yamlEnterFocus.set(false));
+      editor.addAction({
+        id: "dg-yaml-enter-template",
+        label: "YAML: \u0448\u0430\u0431\u043B\u043E\u043D \u043F\u043E Enter",
+        keybindings: [m.KeyCode.Enter],
+        precondition: "dgYamlEnterFocus",
+        run: () => {
+          if (isLockedRef.current)
+            return;
+          if (isSuggestWidgetOpen()) {
+            editor.trigger("dg-enter", "acceptSelectedSuggestion", null);
+            return;
+          }
+          const position = editor.getPosition();
+          const model = editor.getModel();
+          if (position && model) {
+            const lineText = model.getLineContent(position.lineNumber);
+            if (position.column === lineText.length + 1) {
+              const match = lineText.match(/^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:\s*(?:#.*)?$/);
+              if (match) {
+                const indent = match[1];
+                const key = match[2];
+                const ctx2 = lineMapRef.current?.lineContexts.get(position.lineNumber);
+                const section = ctx2?.section;
+                let template = null;
+                if (key === "entities" && section === "exchangeSettings") {
+                  template = [];
+                } else if (key === "attributes" && ctx2) {
+                  const isSearching = ctx2.breadcrumbs.some((b) => b.id === "searching");
+                  const isRule = ctx2.breadcrumbs.some((b) => b.id === "rule");
+                  if (isSearching || isRule || section === "dataRules" || section === "uiRules") {
+                    template = ["- attribute: "];
+                  } else {
+                    template = ARRAY_TEMPLATES[key] || ["- "];
+                  }
+                } else if (OBJECT_KEYS.has(key)) {
+                  template = [];
+                } else if (ARRAY_TEMPLATES[key]) {
+                  template = ARRAY_TEMPLATES[key];
                 } else {
-                  template = ARRAY_TEMPLATES[key] || ["- "];
+                  template = [];
                 }
-              } else if (OBJECT_KEYS.has(key)) {
-                template = [];
-              } else if (ARRAY_TEMPLATES[key]) {
-                template = ARRAY_TEMPLATES[key];
-              } else {
-                template = [];
-              }
-              if (template) {
-                const newIndent = indent + "  ";
-                const textToInsert = template.length === 0 ? `
+                if (template) {
+                  const newIndent = indent + "  ";
+                  const textToInsert = template.length === 0 ? `
 ${newIndent}` : "\n" + template.map((line) => newIndent + line).join("\n");
-                editor.executeEdits("enter-array", [{
-                  range: new m.Range(position.lineNumber, position.column, position.lineNumber, position.column),
-                  text: textToInsert
-                }]);
-                const targetColumn = template.length === 0 ? newIndent.length + 1 : newIndent.length + template[0].length + 1;
-                editor.setPosition({
-                  lineNumber: position.lineNumber + 1,
-                  column: targetColumn
-                });
-                return;
+                  editor.executeEdits("enter-array", [{
+                    range: new m.Range(position.lineNumber, position.column, position.lineNumber, position.column),
+                    text: textToInsert
+                  }]);
+                  const targetColumn = template.length === 0 ? newIndent.length + 1 : newIndent.length + template[0].length + 1;
+                  editor.setPosition({
+                    lineNumber: position.lineNumber + 1,
+                    column: targetColumn
+                  });
+                  return;
+                }
               }
             }
           }
+          editor.trigger("keyboard", "type", { text: "\n" });
         }
-        editor.trigger("keyboard", "type", { text: "\n" });
       });
       const forceLayout2 = () => {
         if (!editorRef.current)
@@ -197865,6 +198421,10 @@ ${newIndent}` : "\n" + template.map((line) => newIndent + line).join("\n");
         setQuickJumpInitialQuery(text2 || null);
         setQuickJumpOpen(true);
       });
+      ed.addCommand(m.KeyMod.CtrlCmd | m.KeyMod.Shift | m.KeyCode.KeyO, () => {
+        setQuickJumpInitialQuery(null);
+        setQuickJumpOpen(true);
+      });
     } catch {
     }
   }, [open, editorCreated]);
@@ -198153,11 +198713,11 @@ ${newIndent}` : "\n" + template.map((line) => newIndent + line).join("\n");
       const model = editorRef.current.getModel();
       if (!model)
         return;
-      const currentText = model.getValue();
-      const runKey = `${currentText.length}:${currentText.slice(0, 32)}:${currentText.slice(-32)}`;
+      const runKey = String(model.getAlternativeVersionId());
       if (runKey === lastRunKey)
         return;
       lastRunKey = runKey;
+      const currentText = model.getValue();
       const lines = currentText.split("\n");
       try {
         applyFqidMarkers(m, model, lines, index, domainId);
@@ -202415,6 +202975,13 @@ ${publishInfo.hint}` : "";
                                   },
                                   "monaco"
                                 ),
+                                editorCreated && checksEnabled && diffAgainst === null && /* @__PURE__ */ jsx550(
+                                  ProblemMinimap,
+                                  {
+                                    version: inlineMarkersVersion,
+                                    getEditor: () => editorRef.current
+                                  }
+                                ),
                                 diffAgainst !== null && /* @__PURE__ */ jsx550(
                                   "div",
                                   {
@@ -202906,6 +203473,50 @@ ${publishInfo.hint}` : "";
           }
         ),
         showHelp && /* @__PURE__ */ jsx550(YamlViewerHelp, { onClose: () => setShowHelp(false) }),
+        rqlSandbox && /* @__PURE__ */ jsx550(
+          "div",
+          {
+            className: "ent-modal-backdrop",
+            style: { backdropFilter: "none", animation: "none" },
+            onMouseDown: (e) => {
+              e.stopPropagation();
+              setRqlSandbox(null);
+            },
+            children: /* @__PURE__ */ jsxs347(
+              "div",
+              {
+                className: "ent-modal ent-modal--xl ent",
+                style: { maxWidth: 1200, width: "94vw", height: "86vh", animation: "none" },
+                onMouseDown: (e) => e.stopPropagation(),
+                onClick: (e) => e.stopPropagation(),
+                children: [
+                  /* @__PURE__ */ jsx550(
+                    RqlStudio,
+                    {
+                      value: rqlDraft,
+                      onChange: setRqlDraft,
+                      ctx: rqlSandboxCtx,
+                      autoFocus: true,
+                      expect: rqlSandbox.fieldName === "condition" ? "condition" : rqlSandbox.effect === "allowed" ? "set" : rqlSandbox.effect === "default" ? "value" : "condition",
+                      title: `RQL-\u043F\u0435\u0441\u043E\u0447\u043D\u0438\u0446\u0430 \xB7 ${rqlSandbox.fieldName}${rqlSandbox.entityId ? ` \xB7 ${rqlSandbox.entityId}` : ""}`,
+                      onClose: () => setRqlSandbox(null)
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs347("div", { className: "ent-modal__actions", children: [
+                    /* @__PURE__ */ jsxs347("span", { className: "ent-hint", children: [
+                      "\u0421\u0442\u0440\u043E\u043A\u0430 ",
+                      rqlSandbox.line,
+                      " \xB7 \u043E\u0442\u043C\u0435\u043D\u0430 \u043F\u0440\u0430\u0432\u043A\u0438 \u2014 Ctrl+Z"
+                    ] }),
+                    /* @__PURE__ */ jsx550("div", { style: { flex: 1 } }),
+                    /* @__PURE__ */ jsx550("button", { className: "ent-btn", onClick: () => setRqlSandbox(null), children: "\u041E\u0442\u043C\u0435\u043D\u0430" }),
+                    /* @__PURE__ */ jsx550("button", { className: "ent-btn ent-btn--primary", onClick: applyRqlSandbox, children: "\u2713 \u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C \u0432 YAML" })
+                  ] })
+                ]
+              }
+            )
+          }
+        ),
         historyOpen && editorMode === "code" && /* @__PURE__ */ jsx550(
           SchemaHistoryModal,
           {
@@ -206059,7 +206670,7 @@ function resolveIssueLine2(issue, lineMap, lines, index, domainId) {
   }
   return null;
 }
-var EMPTY_BOOKMARKS, INLINE_SOURCES, ARRAY_TEMPLATES, OBJECT_KEYS, normalizeEol, FOLD_COLLECTION_LABELS, EXT_KIND_META, IssuesPanel, BACKLINK_KIND_LABELS, BACKLINK_KIND_COLORS, BacklinksPanel;
+var EMPTY_BOOKMARKS, INLINE_SOURCES, ARRAY_TEMPLATES, OBJECT_KEYS, normalizeEol, ProblemMinimap, FOLD_COLLECTION_LABELS, EXT_KIND_META, IssuesPanel, BACKLINK_KIND_LABELS, BACKLINK_KIND_COLORS, BacklinksPanel;
 var init_YamlViewerModal = __esm({
   "src/web/components/modals/editor/YamlViewerModal.tsx"() {
     "use strict";
@@ -206115,6 +206726,9 @@ var init_YamlViewerModal = __esm({
     init_ChangeNavigator();
     init_pending_commit();
     init_editor_store();
+    init_RqlStudio();
+    init_rql_scope();
+    init_rql_sandbox();
     EMPTY_BOOKMARKS = [];
     INLINE_SOURCES = [
       "attribute-validator",
@@ -206202,6 +206816,51 @@ var init_YamlViewerModal = __esm({
       "tableView"
     ]);
     normalizeEol = (s) => s.replace(/\r\n/g, "\n");
+    ProblemMinimap = ({ version, getEditor }) => {
+      const [ticks, setTicks] = useState169([]);
+      const [lineCount, setLineCount] = useState169(1);
+      useEffect146(() => {
+        const ed = getEditor();
+        const m = window.monaco;
+        const model = ed?.getModel?.();
+        if (!ed || !m || !model)
+          return;
+        const markers = m.editor.getModelMarkers({ resource: model.uri });
+        const seen = /* @__PURE__ */ new Map();
+        for (const mk of markers) {
+          const line = mk.startLineNumber;
+          const prev = seen.get(line);
+          if (!prev || mk.severity > prev.sev) {
+            seen.set(line, { line, sev: mk.severity, msg: mk.message });
+          }
+        }
+        setTicks([...seen.values()]);
+        setLineCount(Math.max(1, model.getLineCount()));
+      }, [version, getEditor]);
+      if (ticks.length === 0)
+        return null;
+      const color = (sev) => sev >= 8 ? "var(--ent-danger, #ef4444)" : sev >= 4 ? "var(--ent-orange, #f59e0b)" : "var(--ent-cyan, #22d3ee)";
+      return /* @__PURE__ */ jsx550("div", { className: "yaml-pminimap", title: `\u041F\u0440\u043E\u0431\u043B\u0435\u043C: ${ticks.length} \u2014 \u043A\u043B\u0438\u043A \u0434\u043B\u044F \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430`, children: ticks.map((t) => /* @__PURE__ */ jsx550(
+        "span",
+        {
+          className: "yaml-pminimap__tick",
+          style: {
+            top: `${(t.line - 1) / lineCount * 100}%`,
+            background: color(t.sev)
+          },
+          title: `\u0421\u0442\u0440\u043E\u043A\u0430 ${t.line}: ${t.msg}`,
+          onClick: () => {
+            const ed = getEditor();
+            if (!ed)
+              return;
+            ed.revealLineInCenter(t.line);
+            ed.setPosition({ lineNumber: t.line, column: 1 });
+            ed.focus();
+          }
+        },
+        t.line
+      )) });
+    };
     FOLD_COLLECTION_LABELS = {
       // top-level секции
       entities: ["\u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C", "\u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438", "\u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439"],

@@ -1,4 +1,4 @@
-import React, { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC } from 'react';
 import { useGraphStore } from '../../../state/useGraphStore';
 import { useModelIndex } from '../../../hooks/useModelIndex';
 import { useYamlContent, invalidateYamlCache } from '../../../hooks/useYamlContent';
@@ -95,6 +95,10 @@ import { registerYamlThemes, YAML_THEMES } from "../../../lib/monaco/themes";
 import { ChangeNavigator } from "./ChangeNavigator";
 import { dispatchConstructorFlush, flushPendingCommits } from '../../domain-constructor/ui/pending-commit';
 import { useEditorStore } from '../../domain-constructor/store/editor-store';
+import { RqlStudio } from '../../domain-constructor/sections/dataRules/RqlStudio';
+import type { RqlContextInfo } from '../../domain-constructor/sections/dataRules/rql-analyzer';
+import { buildDomainCatalog } from '../../domain-constructor/sections/dataRules/rql-scope';
+import { RQL_SANDBOX_EVENT, type RqlSandboxDetail } from '../../../lib/monaco/widgets/defs/rql-sandbox';
 
 type RightTab = 'issues' | 'refs' | 'backlinks' | 'server';
 type NavTab = "navigation" | "search" | "bookmarks";
@@ -277,6 +281,65 @@ function replaceTopLevelVersion(text: string, newVersion: string): string {
 }
 
 const normalizeEol = (s: string) => s.replace(/\r\n/g, "\n");
+
+/**
+ * Мини-карта проблем: тонкая полоса справа от редактора с цветными рисками
+ * по строкам всех маркеров. Клик — переход к строке. Заменяет minimap,
+ * который бесполезен для YAML и только ест место.
+ */
+const ProblemMinimap: FC<{ version: number; getEditor: () => any }> = ({ version, getEditor }) => {
+    const [ticks, setTicks] = useState<Array<{ line: number; sev: number; msg: string }>>([]);
+    const [lineCount, setLineCount] = useState(1);
+
+    useEffect(() => {
+        const ed = getEditor();
+        const m = (window as any).monaco;
+        const model = ed?.getModel?.();
+        if (!ed || !m || !model) return;
+        const markers = m.editor.getModelMarkers({ resource: model.uri }) as any[];
+        const seen = new Map<number, { line: number; sev: number; msg: string }>();
+        for (const mk of markers) {
+            const line = mk.startLineNumber;
+            const prev = seen.get(line);
+            // на одной строке показываем самую серьёзную проблему
+            if (!prev || mk.severity > prev.sev) {
+                seen.set(line, { line, sev: mk.severity, msg: mk.message });
+            }
+        }
+        setTicks([...seen.values()]);
+        setLineCount(Math.max(1, model.getLineCount()));
+    }, [version, getEditor]);
+
+    if (ticks.length === 0) return null;
+
+    const color = (sev: number) =>
+        sev >= 8 ? "var(--ent-danger, #ef4444)"
+            : sev >= 4 ? "var(--ent-orange, #f59e0b)"
+                : "var(--ent-cyan, #22d3ee)";
+
+    return (
+        <div className="yaml-pminimap" title={`Проблем: ${ticks.length} — клик для перехода`}>
+            {ticks.map((t) => (
+                <span
+                    key={t.line}
+                    className="yaml-pminimap__tick"
+                    style={{
+                        top: `${((t.line - 1) / lineCount) * 100}%`,
+                        background: color(t.sev),
+                    }}
+                    title={`Строка ${t.line}: ${t.msg}`}
+                    onClick={() => {
+                        const ed = getEditor();
+                        if (!ed) return;
+                        ed.revealLineInCenter(t.line);
+                        ed.setPosition({ lineNumber: t.line, column: 1 });
+                        ed.focus();
+                    }}
+                />
+            ))}
+        </div>
+    );
+};
 
 const FOLD_COLLECTION_LABELS: Record<string, [string, string, string]> = {
     // top-level секции
@@ -493,8 +556,123 @@ export function YamlViewerModal() {
     // Модалка всегда смонтирована: при каждом открытии начинаем с режима «Код»,
     // а не с того, который был при закрытии.
     useEffect(() => {
-        if (open) setEditorMode("code");
+        if (open) {
+            setEditorMode("code");
+            setRqlSandbox(null);
+        }
     }, [open]);
+
+    // ============ RQL-песочница (виджет на RQL-строках) ============
+    const [rqlSandbox, setRqlSandbox] = useState<RqlSandboxDetail | null>(null);
+    const [rqlDraft, setRqlDraft] = useState("");
+    const rqlSandboxRef = useRef<RqlSandboxDetail | null>(null);
+    rqlSandboxRef.current = rqlSandbox;
+
+    // Фокус — в редактор студии, иначе клавиши уходят в редактор схемы.
+    useEffect(() => {
+        if (!rqlSandbox) return;
+        const t = setTimeout(() => {
+            const ta = document.querySelector(
+                ".ent-modal-backdrop .rs-host textarea",
+            ) as HTMLTextAreaElement | null;
+            ta?.focus();
+        }, 120);
+        return () => clearTimeout(t);
+    }, [rqlSandbox]);
+    useEffect(() => {
+        const h = (e: Event) => {
+            const detail = (e as CustomEvent<RqlSandboxDetail>).detail;
+            if (!detail) return;
+            setRqlSandbox(detail);
+            setRqlDraft(detail.value);
+        };
+        window.addEventListener(RQL_SANDBOX_EVENT, h);
+        return () => window.removeEventListener(RQL_SANDBOX_EVENT, h);
+    }, []);
+
+    const rqlSandboxCtx = useMemo<RqlContextInfo>(() => {
+        const domain = domainId || "";
+        const entId = rqlSandbox?.entityId ?? null;
+        const attrs: Array<{ id: string; dataType: string }> = [];
+        if (index && entId) {
+            let e: any = index.entitiesByFqid?.[`${domain}/${entId}`.toLowerCase()];
+            const seen = new Set<string>();
+            while (e && !seen.has(e.fqid)) {
+                seen.add(e.fqid);
+                for (const a of e.attributes ?? []) attrs.push({ id: a.id, dataType: a.dataType });
+                e = e.inherits ? index.entitiesByFqid?.[e.inherits] : undefined;
+            }
+        }
+        return {
+            entityAttrs: attrs,
+            rowAttrs: [],
+            linkAttrs: [],
+            entities: (index?.entities ?? []).filter((e: any) => e.domainId === domain).map((e: any) => e.entityId),
+            linkages: (index?.entityLinkages ?? []).map((l: any) => l.id ?? l.linkageId).filter(Boolean),
+            domains: (index?.domains ?? []).map((d: any) => d.id),
+            dataTypes: (index?.dataTypes ?? []).map((d: any) => ({
+                id: d.id, kind: d.kind,
+                values: [...(d.values ?? []), ...(d.statuses ?? [])].map((v: any) => String(v?.id ?? v)).filter(Boolean),
+            })),
+            placement: "entity",
+            currentDomain: domain,
+            ruleEntity: entId ?? undefined,
+            // Каталог доменов из плоского индекса — чтобы резолвились
+            // алиасы from()/join() и прямые @Entity/@linkage ссылки.
+            catalog: index ? buildDomainCatalog(null, index) : undefined,
+        };
+    }, [index, domainId, rqlSandbox?.entityId]);
+
+    const applyRqlSandbox = useCallback(() => {
+        const ed = editorRef.current;
+        const m = (window as any).monaco;
+        if (!ed || !m || !rqlSandbox) return;
+        const model = ed.getModel();
+        if (!model) return;
+        const draft = rqlDraft.trim();
+        const { kind, line, endLine, fieldIndent, fieldName, tagged } = rqlSandbox;
+        const tag = tagged ? "!rql " : "";
+        let range: any;
+        let text: string;
+        if (kind === "inline") {
+            const multiline = draft.includes("\n");
+            if (multiline) {
+                const body = draft.split("\n").map((l) => `${fieldIndent}  ${l}`).join("\n");
+                text = `${fieldIndent}${fieldName}: ${tag}|-\n${body}`;
+            } else {
+                text = `${fieldIndent}${fieldName}: ${tag}${draft}`;
+            }
+            const endCol = model.getLineMaxColumn(endLine);
+            range = new m.Range(line, 1, endLine, endCol);
+        } else {
+            const body = draft.split("\n").map((l) => (l.trim() ? `${fieldIndent}  ${l}` : "")).join("\n");
+            text = body;
+            const endCol = model.getLineMaxColumn(endLine);
+            range = new m.Range(line + 1, 1, endLine, endCol);
+        }
+        ed.executeEdits("rql-sandbox", [{ range, text, forceMoveMarkers: true }]);
+        ed.pushUndoStop();
+        setRqlSandbox(null);
+        ed.focus();
+    }, [rqlSandbox, rqlDraft]);
+
+    // Escape закрывает песочницу, а не редактор (перехват в capture-фазе).
+    // Не закрываем: при открытых подсказках Monaco (Esc закрывает их),
+    // при модификаторах (Shift+Esc — принудительный автокомплит студии)
+    // и при наличии несохранённых изменений.
+    useEffect(() => {
+        if (!rqlSandbox) return;
+        const h = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (document.querySelector(".suggest-widget.visible, .parameter-hints-widget.visible")) return;
+            if (rqlDraft.trim() !== (rqlSandbox.value ?? "").trim()) return;
+            e.stopPropagation();
+            setRqlSandbox(null);
+        };
+        window.addEventListener("keydown", h, true);
+        return () => window.removeEventListener("keydown", h, true);
+    }, [rqlSandbox, rqlDraft]);
     const [hasBeenConstructor, setHasBeenConstructor] = useState(false);
     const showConstructor = hasBeenConstructor || editorMode !== "code";
     const indexRef = useRef(index);
@@ -1135,7 +1313,7 @@ export function YamlViewerModal() {
                         void yamlBackups.delete(filePath);
                     }
                 }
-            }, 5000);
+            }, 2000);
         };
 
         const sub = editorRef.current.onDidChangeModelContent(handler);
@@ -1150,7 +1328,12 @@ export function YamlViewerModal() {
     const [showHelp, setShowHelp] = useState(false);
     const [isLocked, setIsLocked] = useState(true);
     const [onlyProblematic, setOnlyProblematic] = useState(false);
-    const isDirty = normalizeEol(content) !== normalizeEol(savedContent);
+    // normalizeEol — O(n) regex по всему тексту; без мемоизации выполнялся
+    // на каждый рендер (включая движение курсора) — дорого на 10k строк.
+    const isDirty = useMemo(
+        () => normalizeEol(content) !== normalizeEol(savedContent),
+        [content, savedContent],
+    );
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [saveStage, setSaveStage] = useState<
@@ -1594,12 +1777,15 @@ export function YamlViewerModal() {
         return filtered;
     }, [effectiveIssues, severityFilter]);
 
+    // split один раз на изменение текста, а не на каждое движение курсора.
+    const deferredLines = useMemo(() => deferredContent.split("\n"), [deferredContent]);
+
     const backlinks = useMemo(() => {
         if (rightTab !== "backlinks" || !deferredContent) {
             return { entity: [] as Backlink[], attribute: [] as Backlink[], target: null as CursorTarget | null };
         }
 
-        const lines = deferredContent.split("\n");
+        const lines = deferredLines;
         const target = detectCursorTarget(lines, cursorLine);
         if (!target || !target.id) {
             return { entity: [], attribute: [], target };
@@ -1658,7 +1844,7 @@ export function YamlViewerModal() {
         }
 
         return { entity, attribute, target };
-    }, [deferredContent, cursorLine, rightTab, effectiveDomainId]);
+    }, [deferredLines, cursorLine, rightTab, effectiveDomainId]);
 
     const externalRefs = useMemo(() => {
         if (!idleContent || !domainId) return { refs: [], groups: [] as ExternalRefGroup[] };
@@ -2499,7 +2685,19 @@ export function YamlViewerModal() {
                 return rows.length > 0;
             };
 
-            editor.addCommand(m.KeyCode.Enter, () => {
+            // Enter принадлежит редактору с фокусом. addCommand без precondition
+            // перехватывал Enter и в других редакторах (RQL-песочница), swallow'я
+            // событие: ни новой строки, ни выбора подсказки. addAction с контекстным
+            // ключом фокуса срабатывает только когда фокус в этом редакторе.
+            const yamlEnterFocus = editor.createContextKey('dgYamlEnterFocus', false);
+            editor.onDidFocusEditorText(() => yamlEnterFocus.set(true));
+            editor.onDidBlurEditorText(() => yamlEnterFocus.set(false));
+            editor.addAction({
+                id: 'dg-yaml-enter-template',
+                label: 'YAML: шаблон по Enter',
+                keybindings: [m.KeyCode.Enter],
+                precondition: 'dgYamlEnterFocus',
+                run: () => {
                 if (isLockedRef.current) return;
 
                 if (isSuggestWidgetOpen()) {
@@ -2578,6 +2776,7 @@ export function YamlViewerModal() {
 
                 // Стандартное поведение (включая авто-отступ) для остальных случаев
                 editor.trigger('keyboard', 'type', { text: '\n' });
+                },
             });
 
             // Многократный layout — Monaco должен узнать свою реальную высоту
@@ -2969,6 +3168,12 @@ export function YamlViewerModal() {
                 setQuickJumpInitialQuery(text || null);
                 setQuickJumpOpen(true);
             });
+            // Ctrl/Cmd+Shift+O — символы документа через QuickJump
+            // (нативный quickOutline может открываться под слоями модалки).
+            ed.addCommand(m.KeyMod.CtrlCmd | m.KeyMod.Shift | m.KeyCode.KeyO, () => {
+                setQuickJumpInitialQuery(null);
+                setQuickJumpOpen(true);
+            });
         } catch { }
     }, [open, editorCreated]);
 
@@ -3297,12 +3502,14 @@ export function YamlViewerModal() {
             const model = editorRef.current.getModel();
             if (!model) return;
 
-            // Пропускаем повторный прогон, если содержимое не менялось
-            const currentText = model.getValue();
-            const runKey = `${currentText.length}:${currentText.slice(0, 32)}:${currentText.slice(-32)}`;
+            // Пропускаем повторный прогон, если содержимое не менялось.
+            // alternativeVersionId растёт на КАЖДУЮ правку — в отличие от
+            // длины+краёв текста, не пропускает правки в середине файла.
+            const runKey = String(model.getAlternativeVersionId());
             if (runKey === lastRunKey) return;
             lastRunKey = runKey;
 
+            const currentText = model.getValue();
             const lines = currentText.split("\n");
 
             try { applyFqidMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
@@ -6270,7 +6477,7 @@ export function YamlViewerModal() {
     }, [editorMode, filePath, effectiveDomainId]);
 
     const switchToVisual = useCallback((mode: "constructor" | "map") => {
-        // content после правок в Monaco обновляется с debounce 5с. При быстром
+        // content после правок в Monaco обновляется с debounce 2с. При быстром
         // переключении берём актуальный текст прямо из редактора, иначе
         // конструктор не увидит изменений (и его flush затрёт правки в «Код»).
         const val = editorRef.current?.getValue();
@@ -8093,6 +8300,13 @@ export function YamlViewerModal() {
                                         style={{ width: '100%', height: '100%' }}
                                     />
 
+                                    {editorCreated && checksEnabled && diffAgainst === null && (
+                                        <ProblemMinimap
+                                            version={inlineMarkersVersion}
+                                            getEditor={() => editorRef.current}
+                                        />
+                                    )}
+
                                     {/* Diff-контейнер — рендерится только в diff-режиме */}
                                     {diffAgainst !== null && (
                                         <div
@@ -8696,6 +8910,57 @@ export function YamlViewerModal() {
 
             {/* Help modal */}
             {showHelp && <YamlViewerHelp onClose={() => setShowHelp(false)} />}
+
+            {rqlSandbox && (
+                <div
+                    className="ent-modal-backdrop"
+                    // backdrop-filter и transform-анимация создают containing block
+                    // для fixed-виджетов Monaco — поповеры уезжают от курсора.
+                    style={{ backdropFilter: "none", animation: "none" }}
+                    onMouseDown={(e) => {
+                        // Подложка редактора закрывается по mousedown —
+                        // перехватываем раньше, иначе клик в песочнице
+                        // (включая её Monaco) закрывает сам редактор.
+                        e.stopPropagation();
+                        setRqlSandbox(null);
+                    }}
+                >
+                    <div
+                        className="ent-modal ent-modal--xl ent"
+                        style={{ maxWidth: 1200, width: "94vw", height: "86vh", animation: "none" }}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <RqlStudio
+                            value={rqlDraft}
+                            onChange={setRqlDraft}
+                            ctx={rqlSandboxCtx}
+                            autoFocus
+                            expect={
+                                rqlSandbox.fieldName === "condition"
+                                    ? "condition"
+                                    : rqlSandbox.effect === "allowed"
+                                        ? "set"
+                                        : rqlSandbox.effect === "default"
+                                            ? "value"
+                                            : "condition"
+                            }
+                            title={`RQL-песочница · ${rqlSandbox.fieldName}${rqlSandbox.entityId ? ` · ${rqlSandbox.entityId}` : ""}`}
+                            onClose={() => setRqlSandbox(null)}
+                        />
+                        <div className="ent-modal__actions">
+                            <span className="ent-hint">
+                                Строка {rqlSandbox.line} · отмена правки — Ctrl+Z
+                            </span>
+                            <div style={{ flex: 1 }} />
+                            <button className="ent-btn" onClick={() => setRqlSandbox(null)}>Отмена</button>
+                            <button className="ent-btn ent-btn--primary" onClick={applyRqlSandbox}>
+                                ✓ Применить в YAML
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {historyOpen && editorMode === "code" && (
                 <SchemaHistoryModal

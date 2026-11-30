@@ -1647,6 +1647,32 @@
   position: relative;      /* нужен для diff-контейнера внутри */
   overflow: hidden;        /* Monaco не должен вылезать за границы */
 }
+/* ============ Мини-карта проблем ============ */
+.yaml-pminimap {
+  position: absolute;
+  top: 0;
+  right: 12px;             /* левее вертикального скроллбара Monaco */
+  width: 8px;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+}
+.yaml-pminimap__tick {
+  position: absolute;
+  right: 0;
+  width: 7px;
+  height: 3px;
+  min-height: 2px;
+  border-radius: 1px;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: .85;
+  transition: transform .1s, opacity .1s;
+}
+.yaml-pminimap__tick:hover {
+  opacity: 1;
+  transform: scaleX(1.6);
+}
 /* ============ Таблица сниппетов в справке ============ */
 .snippets-table {
     display: flex;

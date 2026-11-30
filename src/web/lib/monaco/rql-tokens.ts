@@ -57,23 +57,25 @@ const RQL_FIELDS = new Set([
   "query",
 ]);
 
-// Используем стандартные имена, чтобы не зависеть от кастомных правил темы
+// Стандартные имена типов: темы YAML красят их своими правилами
+// (keyword/function/variable/string/number/operator). Кастомные имена
+// вроде rqlKeyword не соответствуют ни одному правилу темы — код однотонный.
 const LEGEND_TOKENS = [
-  "rqlKeyword",
-  "rqlFunction",
-  "rqlAlias",
-  "rqlString",
-  "rqlNumber",
-  "rqlOperator",
+  "keyword",
+  "function",
+  "variable",
+  "string",
+  "number",
+  "operator",
 ] as const;
 
 const T = {
-  keyword: 0, // → rqlKeyword
-  function: 1, // → rqlFunction
-  alias: 2, // → rqlAlias
-  string: 3, // → rqlString
-  number: 4, // → rqlNumber
-  operator: 5, // → rqlOperator
+  keyword: 0,
+  function: 1,
+  alias: 2, // → variable
+  string: 3,
+  number: 4,
+  operator: 5,
 } as const;
 
 type RqlTokenType = keyof typeof T;

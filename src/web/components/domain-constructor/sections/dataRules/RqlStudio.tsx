@@ -13,6 +13,7 @@ import {
     type RqlContextInfo,
 } from "./rql-analyzer";
 import { buildRqlScope, localPart, type RqlBinding } from "./rql-scope";
+import { useGraphStore } from "../../../../state/useGraphStore";
 
 const LANG = "rqlStudio";
 const CTX_BY_URI = new Map<string, RqlContextInfo>();
@@ -110,7 +111,7 @@ const aliasInitials = (id: string) => {
     return parts.length > 1 ? parts.map((p) => p[0]).join("").toLowerCase() : id.slice(0, 3).toLowerCase();
 };
 
-function completionAt(text: string, offset: number, ctx: RqlContextInfo): SugSet {
+export function completionAt(text: string, offset: number, ctx: RqlContextInfo): SugSet {
     const c = caretContext(text, offset);
     const scope = buildRqlScope(text, ctx);
     const q = low(c.prefix);
@@ -249,6 +250,14 @@ function ensureLanguage(m: any) {
             { token: "string", foreground: "fda4af" }, { token: "number", foreground: "f0abfc" },
             { token: "op", foreground: "93c5fd" }, { token: "punct", foreground: "8593ad" },
             { token: "ident", foreground: "dbe3f0" }, { token: "comment", foreground: "5b6880", fontStyle: "italic" },
+            // Стандартные типы — чтобы основной YAML-редактор и RQL-семантика
+            // не теряли раскраску, пока студия переключила глобальную тему.
+            { token: "function", foreground: "22d3ee" },
+            { token: "variable", foreground: "fbbf24" },
+            { token: "operator", foreground: "93c5fd" },
+            { token: "type", foreground: "2ac3de" },
+            { token: "tag", foreground: "f7768e" },
+            { token: "delimiter", foreground: "8593ad" },
         ],
         colors: {
             "editor.background": "#070b16", "editor.foreground": "#dbe3f0",
@@ -271,6 +280,13 @@ function ensureLanguage(m: any) {
             { token: "fn", foreground: "0891b2" }, { token: "alias", foreground: "b45309", fontStyle: "bold" },
             { token: "string", foreground: "be123c" }, { token: "op", foreground: "1d4ed8" },
             { token: "ident", foreground: "16203a" }, { token: "comment", foreground: "94a3b8", fontStyle: "italic" },
+            { token: "function", foreground: "0891b2" },
+            { token: "variable", foreground: "b45309" },
+            { token: "operator", foreground: "1d4ed8" },
+            { token: "number", foreground: "7c3aed" },
+            { token: "type", foreground: "0891b2" },
+            { token: "tag", foreground: "be123c" },
+            { token: "delimiter", foreground: "16203a" },
         ],
         colors: {
             "editor.background": "#f6f8fc", "editor.foreground": "#16203a",
@@ -397,9 +413,11 @@ export interface RqlStudioProps {
     onExpand?: () => void;
     expanded?: boolean;
     compact?: boolean;
+    /** Сразу забрать фокус в редактор студии (для модалки песочницы). */
+    autoFocus?: boolean;
 }
 
-export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "RQL-выражение", expect = "condition", onClose, onExpand, expanded, compact }) => {
+export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "RQL-выражение", expect = "condition", onClose, onExpand, expanded, compact, autoFocus }) => {
     const effCtx = useMemo<RqlContextInfo>(() => ({ ...ctx, expect }), [ctx, expect]);
     const [prefs, setPrefs] = useState<Prefs>(readPrefs);
     const [monaco, setMonaco] = useState<any>(() => (window as any).monaco ?? null);
@@ -490,7 +508,7 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
             scrollBeyondLastLine: false, automaticLayout: true, tabSize: 2, insertSpaces: true,
             quickSuggestions: { other: true, comments: false, strings: true }, quickSuggestionsDelay: 0,
             wordBasedSuggestions: "off", suggestOnTriggerCharacters: true,
-            acceptSuggestionOnEnter: "on", acceptSuggestionOnCommitCharacter: false, snippetSuggestions: "none",
+            acceptSuggestionOnEnter: "off", acceptSuggestionOnCommitCharacter: false, snippetSuggestions: "none",
             parameterHints: { enabled: true, cycle: true }, hover: { enabled: true, delay: 200, sticky: true },
             guides: { indentation: true, bracketPairs: false }, padding: { top: 12, bottom: 12 },
             scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false, alwaysConsumeMouseWheel: false },
@@ -500,6 +518,7 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
         edRef.current = ed;
         const model = ed.getModel();
         if (model) CTX_BY_URI.set(model.uri.toString(), ctxRef.current);
+        if (autoFocus) ed.focus();
 
         const contentSub = ed.onDidChangeModelContent((e: any) => {
             if (applying.current || mirroring.current) return;
@@ -569,6 +588,12 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
         monaco.editor.setTheme(prefs.theme === "dark" ? "rqlStudioDark" : "rqlStudioLight");
         ed.updateOptions({ fontSize: prefs.font, lineHeight: Math.round(prefs.font * 1.65), wordWrap: prefs.wrap ? "on" : "off" });
         requestAnimationFrame(() => ed.layout());
+        // setTheme глобальный: при закрытии студии возвращаем тему YAML-редактора,
+        // иначе основной редактор остаётся в теме студии.
+        return () => {
+            const st = useGraphStore.getState();
+            monaco.editor.setTheme(st.yamlEditorThemeId || (st.theme === "light" ? "dg-light" : "dg-dark"));
+        };
     }, [prefs, monaco]);
 
     const analysis = useMemo(() => analyze(value, effCtx), [value, effCtx]);
@@ -671,8 +696,17 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                 if (!e.shiftKey && acceptVisibleSuggestion()) { e.preventDefault(); e.stopPropagation(); }
                 return;
             }
+            // Enter: при открытом автокомплите — принять подсказку,
+            // иначе — новая строка (поведение Monaco по умолчанию).
             if (plain && !e.shiftKey && e.key === "Enter") {
-                if (acceptVisibleSuggestion()) { e.preventDefault(); e.stopPropagation(); }
+                const ed = edRef.current;
+                // Глобальный поиск: fixedOverflowWidgets рендерит виджет вне host.
+                const widgetVisible = !!document.querySelector(".suggest-widget.visible");
+                if (ed && widgetVisible) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    ed.trigger("studio", "acceptSelectedSuggestion", null);
+                }
                 return;
             }
             if (e.key === "Escape" && !e.shiftKey && stopsRef.current) { clearStops(); return; }

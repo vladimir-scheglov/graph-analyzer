@@ -115,6 +115,14 @@ export function buildRqlTheme(
       { token: "string", foreground: dark ? "86efac" : "047857" },
       { token: "number", foreground: dark ? "fbbf24" : "b45309" },
       { token: "operator", foreground: dark ? "cbd5e1" : "475569" },
+      // Стандартные типы — чтобы основной YAML-редактор не терял раскраску,
+      // пока эта тема применена глобально.
+      { token: "function", foreground: dark ? "7aa2f7" : "1d4ed8" },
+      { token: "variable", foreground: dark ? "c4b5fd" : "7c3aed" },
+      { token: "type", foreground: dark ? "2ac3de" : "0891b2" },
+      { token: "tag", foreground: dark ? "f7768e" : "be123c" },
+      { token: "delimiter", foreground: dark ? "a9b1d6" : "475569" },
+      { token: "comment", foreground: dark ? "565f89" : "94a3b8", fontStyle: "italic" },
     ],
     colors: {
       "editor.background": dark ? "#0d1424" : "#ffffff",

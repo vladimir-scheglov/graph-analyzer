@@ -18,6 +18,8 @@ interface Item {
   startIdx: number; // 0-based, `- id:` line
   endIdx: number; // 0-based, exclusive
   dashIndent: number;
+  /** Фактический отступ полей (не всегда dash+2: 4 пробела, табы и т.п.). */
+  fieldIndent: number | null;
   fields: Map<string, { value: string; lineIdx: number }>;
 }
 
@@ -99,6 +101,7 @@ function collectItems(
           startIdx: i,
           endIdx: to,
           dashIndent,
+          fieldIndent: null,
           fields: new Map(),
         };
         continue;
@@ -106,7 +109,12 @@ function collectItems(
     }
     if (!current) continue;
     const ind = (line.match(/^(\s*)/) || ["", ""])[1].length;
-    if (ind === current.dashIndent + 2) {
+    // Отступ полей определяем по первой реальной строке поля,
+    // а не предполагаем dash+2 — нестандартные отступы тоже валидный YAML.
+    if (current.fieldIndent === null && ind > current.dashIndent) {
+      if (/^\s*[a-zA-Z_][\w]*\s*:/.test(line)) current.fieldIndent = ind;
+    }
+    if (ind === (current.fieldIndent ?? current.dashIndent + 2)) {
       const fm = line.match(/^\s*([a-zA-Z_][\w]*)\s*:\s*(.*?)\s*(?:#.*)?$/);
       if (fm) {
         const field = fm[1];
@@ -121,7 +129,7 @@ function collectItems(
 }
 
 function findContainerIdx(lines: string[], item: Item, key: string): number {
-  const fieldIndent = item.dashIndent + 2;
+  const fieldIndent = item.fieldIndent ?? item.dashIndent + 2;
   for (let i = item.startIdx; i < item.endIdx; i++) {
     const ind = (lines[i].match(/^(\s*)/) || ["", ""])[1].length;
     if (ind !== fieldIndent) continue;
@@ -137,7 +145,6 @@ function collectNestedItems(
 ): Item[] {
   const containerIdx = findContainerIdx(lines, parent, container);
   if (containerIdx < 0) return [];
-  const fieldIndent = parent.dashIndent + 2;
   return collectItems(
     lines,
     { startIdx: containerIdx, endIdx: parent.endIdx },

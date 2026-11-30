@@ -13,10 +13,12 @@ import { widgetGeneratorWidget } from "./defs/widget-generator";
 import { copyAttributeWidget } from "./defs/copy-attribute";
 import { templateBuilderWidget } from "./defs/template-builder";
 import { entityFieldPickerWidget } from "./defs/entity-field-picker";
+import { rqlSandboxWidget } from "./defs/rql-sandbox";
 
 export const ALL_WIDGETS: WidgetDef[] = [
   //missingRequiredWidget, // 100
   fixMissingFqidWidget, // 95
+  rqlSandboxWidget, // 92
   //controlPickerWidget, // 90
   //identifierPreviewWidget, // 88
   templateBuilderWidget, // 87
