@@ -90,8 +90,35 @@ export function ModelDiffModal() {
         diff.entities.changed.forEach((e) => set.add(e.domainId));
         diff.mixins.added.forEach((m) => set.add(m.domainId));
         diff.mixins.removed.forEach((m) => set.add(m.domainId));
+        diff.domains.added.forEach((x) => set.add(x.domainId));
+        diff.domains.removed.forEach((x) => set.add(x.domainId));
+        diff.domains.changed.forEach((x) => set.add(x.domainId));
         return Array.from(set).sort();
     }, [diff]);
+
+    // Сколько категорий изменений непусты — счётчик для «По типам».
+    const kindCount = useMemo(() => {
+        if (!filtered) return 0;
+        const lists = [
+            filtered.entities.added,
+            filtered.entities.removed,
+            filtered.entities.changed,
+            filtered.mixins.added,
+            filtered.mixins.removed,
+            filtered.dataTypes.added,
+            filtered.dataTypes.removed,
+            filtered.domains.added,
+            filtered.domains.removed,
+            filtered.domains.changed,
+        ];
+        let n = lists.filter((l) => l.length > 0).length;
+        if (filtered.genericSections) {
+            for (const d of Object.values(filtered.genericSections)) {
+                if (d.added.length + d.removed.length + d.changed.length > 0) n++;
+            }
+        }
+        return n;
+    }, [filtered]);
 
     const totalChanges = useMemo(() => {
         if (!diff) return 0;
@@ -210,7 +237,7 @@ export function ModelDiffModal() {
                                             className={'model-diff-view-btn' + (viewMode === 'kind' ? ' active' : '')}
                                             onClick={() => setViewMode('kind')}
                                         >
-                                            По типам
+                                            По типам ({kindCount})
                                         </button>
                                     </div>
                                     {allDomains.length > 0 && (
@@ -253,6 +280,49 @@ export function ModelDiffModal() {
 
                                     {totalChanges > 0 && filtered && (
                                         <div className="model-diff-sections">
+                                            {filtered.domains.added.length > 0 && (
+                                                <DiffSection
+                                                    id="domains-added"
+                                                    title="Домены добавлены"
+                                                    count={filtered.domains.added.length}
+                                                    color="added"
+                                                    open={openSections.has('domains-added')}
+                                                    onToggle={() => toggle('domains-added')}
+                                                >
+                                                    {filtered.domains.added.map((d) => (
+                                                        <div key={d.domainId} className="model-diff-item model-diff-item--added">
+                                                            <span className="model-diff-item__sign">+</span>
+                                                            <code>{d.domainId}</code>
+                                                            {d.name && d.name !== d.domainId && (
+                                                                <span className="model-diff-item__meta">{d.name}</span>
+                                                            )}
+                                                            {d.version && (
+                                                                <span className="model-diff-item__meta">v{d.version}</span>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </DiffSection>
+                                            )}
+                                            {filtered.domains.removed.length > 0 && (
+                                                <DiffSection
+                                                    id="domains-removed"
+                                                    title="Домены удалены"
+                                                    count={filtered.domains.removed.length}
+                                                    color="removed"
+                                                    open={openSections.has('domains-removed')}
+                                                    onToggle={() => toggle('domains-removed')}
+                                                >
+                                                    {filtered.domains.removed.map((d) => (
+                                                        <div key={d.domainId} className="model-diff-item model-diff-item--removed">
+                                                            <span className="model-diff-item__sign">−</span>
+                                                            <code>{d.domainId}</code>
+                                                            {d.name && d.name !== d.domainId && (
+                                                                <span className="model-diff-item__meta">{d.name}</span>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </DiffSection>
+                                            )}
                                             {filtered.domains.changed.length > 0 && (
                                                 <DiffSection
                                                     id="domains"
@@ -636,6 +706,24 @@ function DomainChangeCard({ summary }: { summary: DomainChangesSummary }) {
 
             {open && (
                 <div className="model-diff-domain__body">
+                    {summary.domainAdded && (
+                        <div className="model-diff-item model-diff-item--added">
+                            <span className="model-diff-item__sign">+</span>
+                            <strong>Домен добавлен</strong>
+                            {summary.name && summary.name !== summary.domainId && (
+                                <span className="model-diff-item__meta">{summary.name}</span>
+                            )}
+                        </div>
+                    )}
+                    {summary.domainRemoved && (
+                        <div className="model-diff-item model-diff-item--removed">
+                            <span className="model-diff-item__sign">−</span>
+                            <strong>Домен удалён</strong>
+                            {summary.name && summary.name !== summary.domainId && (
+                                <span className="model-diff-item__meta">{summary.name}</span>
+                            )}
+                        </div>
+                    )}
                     {/* Metadata changes */}
                     {summary.metadataChanges.length > 0 && (
                         <div className="model-diff-domain__group">

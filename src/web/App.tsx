@@ -30,6 +30,7 @@ import {
     useDependencyFreshness
 } from './hooks';
 
+import { semanticDiffTotal, semanticDiffFingerprint } from './components/modals/WhatsNewModal';
 import { findCycles } from './lib/algorithms/cycles';
 import { computeHealth } from './lib/health';
 import { evaluateRules } from './lib/rules';
@@ -352,6 +353,34 @@ export default function App() {
         if (ackedAt && ackedAt >= diff.currentFetchedAt) return;
 
         useGraphStore.getState().setWhatsNewOpen(true);
+    }, []);
+
+    // Семантические изменения модели (например, удаление сущности внутри
+    // домена) не попадают в cacheDiff — проверяем их отдельно.
+    useEffect(() => {
+        let cancelled = false;
+        fetch("/api/model/diff")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (cancelled || !data?.diff) return;
+                if (semanticDiffTotal(data.diff) === 0) return;
+                const serverKey = REMOTE_INFO?.server || null;
+                const fp = semanticDiffFingerprint(data.diff);
+                let acked: string | null = null;
+                try {
+                    acked = localStorage.getItem(
+                        `dg-whatsnew-ack-model:${serverKey || "__local__"}`,
+                    );
+                } catch {
+                    acked = null;
+                }
+                if (acked === fp) return;
+                useGraphStore.getState().setWhatsNewOpen(true);
+            })
+            .catch(() => { /* ignore */ });
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     // ============ Рендер ============

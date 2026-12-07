@@ -36,7 +36,33 @@ async function build() {
     logLevel: 'info'
   });
 
-  console.log('✓ Bundles built: dist/web.bundle.js, dist/web.bundle.css');
+  // Воркер маркеров: самодостаточный IIFE (без externals — importmap
+  // страницы в воркере недоступен). DOM-зависимые модули подменяются стабами.
+  const workerStubs = {
+    name: 'worker-stubs',
+    setup(b) {
+      b.onResolve({ filter: /(useGraphStore|open-file|dialogs)$/ }, () => ({
+        path: path.join(ROOT, 'src/web/lib/monaco/worker-stubs.ts'),
+      }));
+    },
+  };
+  await esbuild.build({
+    entryPoints: [path.join(ROOT, 'src/web/lib/monaco/marker-worker.ts')],
+    bundle: true,
+    outfile: path.join(ROOT, 'dist/marker-worker.js'),
+    format: 'iife',
+    platform: 'browser',
+    target: ['es2020'],
+    minify: isProd,
+    sourcemap: !isProd,
+    logLevel: 'info',
+    plugins: [workerStubs],
+    define: {
+      'process.env.NODE_ENV': JSON.stringify(isProd ? 'production' : 'development')
+    }
+  });
+
+  console.log('✓ Bundles built: dist/web.bundle.js, dist/web.bundle.css, dist/marker-worker.js');
 }
 
 build().catch((err) => {

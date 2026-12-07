@@ -8955,8 +8955,10 @@ export function detectContextAtPosition(
   if (parentKey === "rule" && section === "entities")
     return "identificationRuleItem";
 
-  // source внутри prefixRules[].source — отличаем от других source
-  if (parentKey === "source") {
+  // source внутри prefixRules[].source — отличаем от других source.
+  // Guard по секции обязателен: иначе views.list.source уходил в null
+  // и не доходил до ветки viewSource ниже.
+  if (parentKey === "source" && section === "entities") {
     // Проверим, что выше есть prefixRules
     for (let i = parentLine - 1; i >= 1; i--) {
       const l = model.getLineContent(i);
@@ -12280,6 +12282,10 @@ export function registerMonacoProviders(monaco: any): void {
                 viewSourceType: {
                   list: ["operational"],
                   desc: { operational: "Источник — операционные данные сущности" },
+                },
+                viewTableColumnAggregate: {
+                  list: ["count"],
+                  desc: { count: "Количество связанных объектов (по join)" },
                 },
                 viewTableActionType: {
                   list: ["row_click", "row_double_click", "row_context_menu"],
@@ -15773,38 +15779,8 @@ export function applyViewRefMarkers(
     }
 
     // Проверка iconName на известность
-    {
-      const known = new Set(COMMON_ICON_NAMES.map(([n]) => n.toLowerCase()));
-      let inMedias = false;
-      let mediasIndent = -1;
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        if (!line.trim()) continue;
-        const ind = (line.match(/^(\s*)/) || ["", ""])[1].length;
-        if (ind === 0) {
-          const sm = line.match(/^([a-zA-Z_][\w]*)\s*:/);
-          inMedias = sm?.[1] === "medias";
-          mediasIndent = -1;
-          continue;
-        }
-        if (!inMedias) continue;
-        const m = line.match(/^\s*iconName\s*:\s*["']?([^\s"'#]+)["']?/);
-        if (!m) continue;
-        const v = m[1];
-        if (!known.has(v.toLowerCase())) {
-          const startCol = line.indexOf(v) + 1;
-          markers.push({
-            severity: monaco.MarkerSeverity.Info,
-            message: `iconName «${v}» не из стандартного набора Material Symbols (возможно, опечатка)`,
-            startLineNumber: i + 1,
-            startColumn: startCol,
-            endLineNumber: i + 1,
-            endColumn: startCol + v.length,
-            source: "view-ref-validator",
-          });
-        }
-      }
-    }
+    // iconName не валидируем по списку Material Symbols: доступны любые
+    // иконки из rui-icons, список COMMON_ICON_NAMES неполон.
 
     monaco.editor.setModelMarkers(model, "view-ref-validator", markers);
   } catch (err) {

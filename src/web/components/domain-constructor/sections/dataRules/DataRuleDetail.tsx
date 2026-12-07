@@ -126,9 +126,9 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
     }), [schema]);
 
     const rqlCtx = useMemo<RqlContextInfo>(() => ({
-        entityAttrs: attrs.map((a) => ({ id: a.id, dataType: a.dataType })),
-        rowAttrs: cols.map((a) => ({ id: a.id, dataType: a.dataType })),
-        linkAttrs: (link?.attributes ?? []).map((a) => ({ id: a.id, dataType: a.dataType })),
+        entityAttrs: attrs.map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
+        rowAttrs: cols.map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
+        linkAttrs: (link?.attributes ?? []).map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
         entities: arr((schema as any)?.entities).map((e: any) => str(e.id)),
         linkages: arr((schema as any)?.linkages).map((l: any) => str(l.id)),
         domains: arr((modelIndex as any)?.domains).map((d: any) => str(d.id)),

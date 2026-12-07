@@ -43,10 +43,19 @@ const KW = new Set(KEYWORDS.map((k) => k.toUpperCase()));
 const FN = new Set(FUNCTIONS.map((f) => f.name.toUpperCase()));
 const ALIAS_ROOTS = new Set(ALIASES.map((a) => a.name.slice(1).toUpperCase()));
 
+export interface RqlAttrInfo {
+  id: string;
+  dataType: string;
+  /** Для Reference — сущность, на которую ссылается атрибут. */
+  referenceEntity?: string;
+  itemDataType?: string;
+  itemReferenceEntity?: string;
+}
+
 export interface RqlContextInfo {
-  entityAttrs: Array<{ id: string; dataType: string }>;
-  rowAttrs: Array<{ id: string; dataType: string }>;
-  linkAttrs: Array<{ id: string; dataType: string }>;
+  entityAttrs: RqlAttrInfo[];
+  rowAttrs: RqlAttrInfo[];
+  linkAttrs: RqlAttrInfo[];
   entities: string[];
   linkages: string[];
   domains: string[];
@@ -56,7 +65,7 @@ export interface RqlContextInfo {
   catalog?: RqlDomainCatalog;
   ruleEntity?: string;
   candidateEntity?: string;
-  candidateAttrs?: Array<{ id: string; dataType: string }>;
+  candidateAttrs?: RqlAttrInfo[];
   /** Что обязано вернуть выражение в этом поле. */
   expect?: "condition" | "set" | "value";
   /** Тип атрибута для default — проверка совместимости скаляра. */
@@ -419,9 +428,9 @@ export interface Diag {
 }
 
 export interface RqlContextInfo {
-  entityAttrs: Array<{ id: string; dataType: string }>;
-  rowAttrs: Array<{ id: string; dataType: string }>;
-  linkAttrs: Array<{ id: string; dataType: string }>;
+  entityAttrs: RqlAttrInfo[];
+  rowAttrs: RqlAttrInfo[];
+  linkAttrs: RqlAttrInfo[];
   entities: string[];
   linkages: string[];
   domains: string[];
@@ -433,7 +442,7 @@ export interface RqlContextInfo {
   ruleEntity?: string;
   /** Для allowed на Reference: сущность выбираемых объектов (@item). */
   candidateEntity?: string;
-  candidateAttrs?: Array<{ id: string; dataType: string }>;
+  candidateAttrs?: RqlAttrInfo[];
 }
 
 const NUMERIC = new Set(["Integer", "Float", "Counter", "Identifier"]);

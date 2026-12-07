@@ -15,10 +15,21 @@ export function getModelSnapshotPath(cacheDir: string): string {
   const parts = cleanDir.split(path.sep);
 
   const domainsIdx = parts.indexOf("domains");
-  if (domainsIdx > 0 && parts[domainsIdx - 1] === ".cache") {
+  if (domainsIdx > 0) {
+    const parent = parts[domainsIdx - 1];
     const hash = parts[parts.length - 1];
-    const cacheRoot = parts.slice(0, domainsIdx - 1).join(path.sep);
-    return path.join(cacheRoot, ".cache", "models", hash + ".json");
+    // Legacy-раскладка: <project>/.cache/domains/<hash>
+    if (parent === ".cache") {
+      const cacheRoot = parts.slice(0, domainsIdx - 1).join(path.sep);
+      return path.join(cacheRoot, ".cache", "models", hash + ".json");
+    }
+    // Глобальная раскладка: ~/.domna/cache/domains/<hash>.
+    // Снапшот ОБЯЗАН лежать вне cacheDir: prepareRemoteCache при refresh
+    // делает rmSync(cacheDir) и иначе сносит снапшот → diff теряется.
+    if (parent === "cache" && domainsIdx >= 2 && parts[domainsIdx - 2] === ".domna") {
+      const cacheRoot = parts.slice(0, domainsIdx).join(path.sep);
+      return path.join(cacheRoot, "models", hash + ".json");
+    }
   }
 
   return path.join(cleanDir, ".model-snapshot.json");
@@ -104,6 +115,24 @@ export function updateModelSnapshot(
   currentSnapshot: ModelSnapshot,
 ): ModelSnapshotResult {
   const snapPath = getModelSnapshotPath(cacheDir);
+
+  // Миграция: снапшот мог лежать внутри cacheDir (старая раскладка) —
+  // переносим наружу, чтобы refresh его не сносил.
+  try {
+    if (!fs.existsSync(snapPath)) {
+      const legacy = path.join(
+        cacheDir.replace(/[\\/]+$/, ""),
+        ".model-snapshot.json",
+      );
+      if (legacy !== snapPath && fs.existsSync(legacy)) {
+        fs.mkdirSync(path.dirname(snapPath), { recursive: true });
+        fs.renameSync(legacy, snapPath);
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
   const stored = readJson<StoredModelState>(snapPath);
 
   // Первый запуск

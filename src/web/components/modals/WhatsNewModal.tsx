@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CacheDiff, CacheDiffEntry } from "../../../shared/types";
+import type { SemanticDiff } from "../../../shared/model-types";
 import { useGraphStore } from "../../state/useGraphStore";
+import { useModelDiff } from "../../hooks/useModelDiff";
 import { MIcon } from "../common/MIcon";
 import { formatDate } from "../../lib/format";
 
 const ACK_KEY = (server: string | null) =>
     `dg-whatsnew-ack:${server || "__local__"}`;
+const MODEL_ACK_KEY = (server: string | null) =>
+    `dg-whatsnew-ack-model:${server || "__local__"}`;
 
 function readAck(server: string | null): string | null {
     try {
@@ -24,6 +28,39 @@ function writeAck(server: string | null, ts: string) {
     }
 }
 
+export function semanticDiffTotal(d: SemanticDiff | null): number {
+    if (!d) return 0;
+    const s = d.stats;
+    return (
+        s.entitiesAdded + s.entitiesRemoved + s.entitiesChanged +
+        s.attributesAdded + s.attributesRemoved + s.attributesChanged +
+        s.inheritanceChanged + s.mixinsAdded + s.mixinsRemoved +
+        s.dataTypesAdded + s.dataTypesRemoved +
+        s.domainsAdded + s.domainsRemoved + s.domainsChanged +
+        (s.genericAdded ?? 0) + (s.genericRemoved ?? 0) + (s.genericChanged ?? 0)
+    );
+}
+
+export function semanticDiffFingerprint(d: SemanticDiff | null): string {
+    return d ? JSON.stringify(d.stats) : "";
+}
+
+function readModelAck(server: string | null): string | null {
+    try {
+        return localStorage.getItem(MODEL_ACK_KEY(server));
+    } catch {
+        return null;
+    }
+}
+
+function writeModelAck(server: string | null, fp: string) {
+    try {
+        localStorage.setItem(MODEL_ACK_KEY(server), fp);
+    } catch {
+        /* ignore */
+    }
+}
+
 export interface WhatsNewModalProps {
     diff: CacheDiff | null;
     server: string | null;
@@ -32,6 +69,7 @@ export interface WhatsNewModalProps {
 export function WhatsNewModal({ diff, server }: WhatsNewModalProps) {
     const open = useGraphStore((s) => s.whatsNewOpen);
     const setOpen = useGraphStore((s) => s.setWhatsNewOpen);
+    const { diff: modelDiff } = useModelDiff();
 
     const ackedAt = readAck(server);
     const isAcked = !!(
@@ -40,25 +78,37 @@ export function WhatsNewModal({ diff, server }: WhatsNewModalProps) {
         ackedAt === diff.currentFetchedAt
     );
 
+    const modelTotal = semanticDiffTotal(modelDiff);
+    const modelFp = semanticDiffFingerprint(modelDiff);
+    const isModelAcked = modelTotal > 0 && readModelAck(server) === modelFp;
+
     const [ackChecked, setAckChecked] = useState(isAcked);
 
     useEffect(() => {
-        if (open) setAckChecked(isAcked);
-    }, [open, isAcked]);
+        if (open) setAckChecked(isAcked && (modelTotal === 0 || isModelAcked));
+    }, [open, isAcked, isModelAcked, modelTotal]);
 
-    if (!open || !diff) return null;
+    if (!open) return null;
 
-    const total =
-        diff.added.length + diff.removed.length + diff.changed.length;
-    if (total === 0) return null;
+    const total = diff
+        ? diff.added.length + diff.removed.length + diff.changed.length
+        : 0;
+    // Показываем и семантические изменения модели (удаление сущности внутри
+    // домена не меняет метаданные кеша и не попадает в cacheDiff).
+    if (total === 0 && modelTotal === 0) return null;
 
     const close = () => setOpen(false);
 
-    const acknowledge = () => {
-        if (!ackChecked) return;
-        if (diff.currentFetchedAt) {
+    const persistAck = () => {
+        if (diff?.currentFetchedAt) {
             writeAck(server, diff.currentFetchedAt);
         }
+        if (modelTotal > 0) writeModelAck(server, modelFp);
+    };
+
+    const acknowledge = () => {
+        if (!ackChecked) return;
+        persistAck();
         setOpen(false);
     };
 
@@ -94,14 +144,114 @@ export function WhatsNewModal({ diff, server }: WhatsNewModalProps) {
                             marginBottom: 14,
                         }}
                     >
-                        {formatDate(diff.previousFetchedAt)} →{" "}
-                        {formatDate(diff.currentFetchedAt)}
-                        {" · "}
-                        <strong>{total}</strong>{" "}
-                        {total === 1 ? "изменение" : "изменений"}
+                        {diff ? (
+                            <>
+                                {formatDate(diff.previousFetchedAt)} →{" "}
+                                {formatDate(diff.currentFetchedAt)}
+                                {" · "}
+                                <strong>{total}</strong>{" "}
+                                {total === 1 ? "изменение" : "изменений"}
+                            </>
+                        ) : (
+                            <>Изменения в модели доменов</>
+                        )}
                     </div>
 
-                    {diff.added.length > 0 && (
+                    {modelDiff && modelTotal > 0 && (
+                        <Section
+                            title="Изменения в модели"
+                            count={modelTotal}
+                            color="#38bdf8"
+                            icon="difference"
+                        >
+                            <div
+                                style={{
+                                    padding: "6px 10px",
+                                    borderRadius: 4,
+                                    background: "var(--bg-800, #0d1424)",
+                                    border: "1px solid var(--border, #334155)",
+                                    fontSize: 12,
+                                    color: "var(--text-400)",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 4,
+                                }}
+                            >
+                                {modelDiff.stats.entitiesRemoved > 0 && (
+                                    <div>
+                                        Удалено сущностей:{" "}
+                                        <strong style={{ color: "#ef4444" }}>
+                                            {modelDiff.stats.entitiesRemoved}
+                                        </strong>
+                                        {modelDiff.entities.removed.length > 0 && (
+                                            <span style={{ color: "var(--text-500)" }}>
+                                                {" — "}
+                                                {modelDiff.entities.removed
+                                                    .slice(0, 5)
+                                                    .map((e: any) => e.entityId ?? e.fqid)
+                                                    .join(", ")}
+                                                {modelDiff.entities.removed.length > 5 && "…"}
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+                                {modelDiff.stats.entitiesAdded > 0 && (
+                                    <div>
+                                        Добавлено сущностей:{" "}
+                                        <strong style={{ color: "#22c55e" }}>
+                                            {modelDiff.stats.entitiesAdded}
+                                        </strong>
+                                    </div>
+                                )}
+                                {modelDiff.stats.entitiesChanged > 0 && (
+                                    <div>
+                                        Изменено сущностей:{" "}
+                                        <strong style={{ color: "#f59e0b" }}>
+                                            {modelDiff.stats.entitiesChanged}
+                                        </strong>
+                                        {" (атрибуты: +"}
+                                        {modelDiff.stats.attributesAdded}
+                                        {" / −"}
+                                        {modelDiff.stats.attributesRemoved}
+                                        {" / ~"}
+                                        {modelDiff.stats.attributesChanged}
+                                        {")"}
+                                    </div>
+                                )}
+                                {modelDiff.stats.mixinsAdded + modelDiff.stats.mixinsRemoved > 0 && (
+                                    <div>
+                                        Примеси: +{modelDiff.stats.mixinsAdded} / −{modelDiff.stats.mixinsRemoved}
+                                    </div>
+                                )}
+                                {modelDiff.stats.dataTypesAdded + modelDiff.stats.dataTypesRemoved > 0 && (
+                                    <div>
+                                        Типы данных: +{modelDiff.stats.dataTypesAdded} / −{modelDiff.stats.dataTypesRemoved}
+                                    </div>
+                                )}
+                                {(modelDiff.stats.genericAdded ?? 0) + (modelDiff.stats.genericRemoved ?? 0) + (modelDiff.stats.genericChanged ?? 0) > 0 && (
+                                    <div>
+                                        Прочие секции: +{modelDiff.stats.genericAdded ?? 0} / −{modelDiff.stats.genericRemoved ?? 0} / ~{modelDiff.stats.genericChanged ?? 0}
+                                    </div>
+                                )}
+                                <button
+                                    className="btn"
+                                    style={{ marginTop: 6, alignSelf: "flex-start" }}
+                                    onClick={() => {
+                                        // «Ознакомлен» + «Подробнее» — тоже сохраняем ack,
+                                        // иначе модалка вернётся после перезагрузки.
+                                        if (ackChecked) persistAck();
+                                        setOpen(false);
+                                        useGraphStore.getState().setModelDiffOpen(true);
+                                    }}
+                                >
+                                    <MIcon name="difference" size="sm" />
+                                    <span>Подробнее: что изменилось в модели</span>
+                                </button>
+                            </div>
+                        </Section>
+                    )}
+
+                    {diff && diff.added.length > 0 && (
                         <Section
                             title="Добавлено"
                             count={diff.added.length}
@@ -114,7 +264,7 @@ export function WhatsNewModal({ diff, server }: WhatsNewModalProps) {
                         </Section>
                     )}
 
-                    {diff.removed.length > 0 && (
+                    {diff && diff.removed.length > 0 && (
                         <Section
                             title="Удалено"
                             count={diff.removed.length}
@@ -127,7 +277,7 @@ export function WhatsNewModal({ diff, server }: WhatsNewModalProps) {
                         </Section>
                     )}
 
-                    {diff.changed.length > 0 && (
+                    {diff && diff.changed.length > 0 && (
                         <Section
                             title="Изменено"
                             count={diff.changed.length}

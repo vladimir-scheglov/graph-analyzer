@@ -255,6 +255,9 @@ export interface AttrInfo {
   system: boolean;
   owner: string;
   inherited?: boolean;
+  referenceEntity?: string;
+  itemDataType?: string;
+  itemReferenceEntity?: string;
 }
 
 export function entityAttrs(schema: any, entityRef: string): AttrInfo[] {
@@ -286,6 +289,9 @@ export function entityAttrs(schema: any, entityRef: string): AttrInfo[] {
         system: false,
         owner: str(node.id),
         inherited: low(node.id) !== target,
+        referenceEntity: str(a?.referenceEntity) || undefined,
+        itemDataType: str(a?.itemDataType) || undefined,
+        itemReferenceEntity: str(a?.itemReferenceEntity) || undefined,
       });
     }
     const parent = node?.inherits ?? node?.extends;

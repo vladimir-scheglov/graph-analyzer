@@ -73,6 +73,8 @@ export function buildLineContexts(text: string): Map<number, LineContext> {
 
   const stack: StackItem[] = [];
   let section = "";
+  // Сущность правила (поле entity: у dataRule/uiRule) — к ней обращается @doc.
+  let ruleEntity: string | null = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -86,6 +88,12 @@ export function buildLineContexts(text: string): Map<number, LineContext> {
         if (s.type === "container") continue; // контейнеры не показываем в крошках
         breadcrumbs.push({ type: s.type, id: s.id, line: s.line });
         if (s.type === "entity" && entityId === null) entityId = s.id;
+      }
+      if (
+        entityId === null &&
+        (section === "dataRules" || section === "uiRules")
+      ) {
+        entityId = ruleEntity;
       }
       result.set(lineNum, { section, entityId, breadcrumbs });
     };
@@ -142,6 +150,7 @@ export function buildLineContexts(text: string): Map<number, LineContext> {
       }
       if (!type) type = "item";
 
+      if (type === "dataRule" || type === "uiRule") ruleEntity = null;
       stack.push({ indent, key: "id", id, line: lineNum, type, isId: true });
       save();
       continue;
@@ -164,6 +173,13 @@ export function buildLineContexts(text: string): Map<number, LineContext> {
     }
 
     // ============ Обычное поле — стек не меняется ============
+    if (
+      ruleEntity === null &&
+      (section === "dataRules" || section === "uiRules")
+    ) {
+      const em = trimmed.match(/^entity\s*:\s*["']?([A-Za-z0-9_./-]+)/);
+      if (em) ruleEntity = em[1].split("/").pop() || null;
+    }
     save();
   }
 

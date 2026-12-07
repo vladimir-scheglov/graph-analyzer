@@ -924,6 +924,10 @@ export interface DomainChangesSummary {
   name: string;
   version: string;
 
+  /** Домен целиком добавлен/удалён между снапшотами. */
+  domainAdded?: boolean;
+  domainRemoved?: boolean;
+
   metadataChanges: DomainMetadataChange[];
 
   entitiesAdded: DiffEntityRef[];

@@ -268,7 +268,7 @@ export function searchAttributes(
     if (
       except !== "dataTypes" &&
       hasDataTypes &&
-      !filters.dataTypes.has(h.attribute.dataType)
+      !filters.dataTypes.has(h.attribute.dataType.toLowerCase())
     )
       return false;
     if (except !== "constraints" && hasConstraints) {

@@ -266,6 +266,19 @@ async function handleRefreshCache(
     const newIndex = buildModelIndex(rawDomains);
     setModelIndex(newIndex);
 
+    // Зафиксировать semantic diff сразу после refresh — иначе «Что нового»
+    // и «Что изменилось в модели» не увидят изменений до перезапуска сервера.
+    try {
+      const currentSnapshot = createSnapshotFromModelIndex(newIndex);
+      const snapshotResult = updateModelSnapshot(
+        newRemoteInfo.cacheDir,
+        currentSnapshot,
+      );
+      setModelDiff(snapshotResult.effectiveDiff, !snapshotResult.isFirstRun);
+    } catch (e) {
+      console.warn("[refresh-cache] snapshot/diff failed:", e);
+    }
+
     // Обновить publish-index
     state.domainIndex = loadDomainIndex(newRemoteInfo.cacheDir);
 
@@ -490,6 +503,20 @@ export function startServer(opts: StartServerOptions): http.Server {
       } catch {
         res.writeHead(404);
         res.end("// Bundle not built. Run: npm run build:web");
+      }
+    } else if (url === "/marker-worker.js") {
+      try {
+        const content = fs.readFileSync(
+          path.join(__dirname, "..", "..", "dist", "marker-worker.js"),
+        );
+        res.writeHead(200, {
+          "Content-Type": "application/javascript; charset=utf-8",
+          "Cache-Control": "no-cache",
+        });
+        res.end(content);
+      } catch {
+        res.writeHead(404);
+        res.end("// Worker not built. Run: npm run build:web");
       }
     } else if (url === "/web.bundle.css") {
       try {

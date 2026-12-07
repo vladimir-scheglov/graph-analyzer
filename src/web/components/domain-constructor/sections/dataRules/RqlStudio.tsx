@@ -10,7 +10,7 @@ import {
 } from "./rql-knowledge";
 import {
     analyze, caretContext, formatRql, minifyRql, explainRql, SHAPE_LABEL,
-    type RqlContextInfo,
+    type RqlContextInfo, type RqlAttrInfo,
 } from "./rql-analyzer";
 import { buildRqlScope, localPart, type RqlBinding } from "./rql-scope";
 import { useGraphStore } from "../../../../state/useGraphStore";
@@ -353,22 +353,56 @@ function ensureLanguage(m: any) {
                 md.push({ value: `Домен \`${b.domain}\`${b.side1 ? ` · стороны 1 → \`${b.side1}\`, 2 → \`${b.side2}\`` : ""}` });
                 md.push({ value: b.resolved ? `Атрибутов: **${b.attrs.length}**` : "Источник не разрешён" });
             };
+            const fmtType = (a: RqlAttrInfo) => {
+                let t = `Тип \`${a.dataType}\``;
+                if (a.dataType === "Reference" && a.referenceEntity) {
+                    t += ` (→ \`${a.referenceEntity}\`)`;
+                }
+                if (a.dataType === "Array" && a.itemDataType) {
+                    t += ` · элементы \`${a.itemDataType}\``;
+                    if (a.itemReferenceEntity) t += ` (→ \`${a.itemReferenceEntity}\`)`;
+                }
+                return t;
+            };
             if (mm) {
-                const b = scope.bindings.get(low(mm[1]));
+                const rootLow = low(mm[1]);
+                const head = mm[2].split(".")[0];
+                const b = scope.bindings.get(rootLow);
                 if (b) {
                     describe(b);
-                    const head = mm[2].split(".")[0];
                     const attr = b.attrs.find((a) => low(a.id) === low(head));
-                    if (attr) md.push({ value: `---\n**${head}** · \`${attr.dataType}\`` });
-                    if (b.kind === "linkage" && (head === "side1" || head === "side2")) {
-                        md.push({ value: `Сторона ${head.slice(-1)} — сущность \`${head === "side1" ? b.side1 : b.side2}\`` });
+                    if (attr) {
+                        md.push({ value: `---\n**${head}** · ${fmtType(attr)}` });
+                    } else if (b.kind === "linkage" && (head === "side1" || head === "side2")) {
+                        md.push({ value: `Сторона ${head.slice(-1)} — сущность \`${head === "side1" ? b.side1 : b.side2}\` · \`Uuid\`` });
+                    } else if (b.resolved) {
+                        md.push({ value: `⚠ Атрибут \`${head}\` не найден у источника \`${b.sourceId}\`` });
                     }
                     return { range, contents: md };
                 }
-                if (low(mm[1]) === "doc") {
-                    const attr = ctx.entityAttrs.find((a) => low(a.id) === low(mm[2]));
+                if (rootLow === "doc") {
+                    const attr = ctx.entityAttrs.find((a) => low(a.id) === low(head));
                     md.push({ value: `**@doc.${mm[2]}** · сущность правила \`${ctx.ruleEntity ?? "—"}\`` });
-                    md.push({ value: attr ? `Тип \`${attr.dataType}\`` : "⚠ Атрибут не найден" });
+                    md.push({ value: attr ? fmtType(attr) : "⚠ Атрибут не найден" });
+                    return { range, contents: md };
+                }
+                if (rootLow === "row") {
+                    const attr = ctx.rowAttrs.find((a) => low(a.id) === low(head));
+                    md.push({ value: `**@row.${mm[2]}** · колонка таблицы` });
+                    md.push({ value: attr ? fmtType(attr) : "⚠ Колонка не найдена" });
+                    return { range, contents: md };
+                }
+                if (rootLow === "currentuser") {
+                    const known = ["id", "username"];
+                    md.push({ value: `**@CurrentUser.${head}** · текущий пользователь` });
+                    md.push({ value: known.includes(low(head)) ? `\`${head === "id" ? "Uuid" : "String"}\`` : "⚠ Доступны только id и username" });
+                    return { range, contents: md };
+                }
+                const dt = ctx.dataTypes.find((d) => low(d.id) === rootLow);
+                if (dt) {
+                    const has = dt.values.some((v) => low(v) === low(head));
+                    md.push({ value: `**@${mm[1]}.${head}** · ${dt.kind === "Workflow" ? "статус Workflow" : "значение Enum"} \`${mm[1]}\`` });
+                    md.push({ value: has ? "Объявлено в схеме" : "⚠ Не найдено среди значений типа" });
                     return { range, contents: md };
                 }
             }

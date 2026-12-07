@@ -93,9 +93,12 @@ export function analyzeLineAtCursor(
 
   let entity: any = null;
   let attribute: any = null;
-  if (index && entityCrumb) {
+  // entityId учитывает и сущность правила (dataRules/uiRules), а не только
+  // breadcrumb секции entities — иначе @doc-контекст правил пустой.
+  const ctxEntityId = entityCrumb?.id ?? lineCtx?.entityId ?? null;
+  if (index && ctxEntityId) {
     entity =
-      index.entitiesByFqid[`${currentDomain}/${entityCrumb.id}`.toLowerCase()];
+      index.entitiesByFqid[`${currentDomain}/${ctxEntityId}`.toLowerCase()];
   }
   if (entity && attrCrumb) {
     let e: any = entity;

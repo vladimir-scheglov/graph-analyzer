@@ -289,6 +289,8 @@ export function computeSemanticDiff(
         domainId,
         name: currD?.name || prevD?.name || domainId,
         version: currD?.version || prevD?.version || "",
+        domainAdded: false,
+        domainRemoved: false,
         metadataChanges: [],
         entitiesAdded: [],
         entitiesRemoved: [],
@@ -302,6 +304,15 @@ export function computeSemanticDiff(
     }
     return summaryMap.get(domainId)!;
   }
+
+  // Домен целиком добавлен/удалён — отдельная запись в summary,
+  // иначе пустой домен (без сущностей) не попадал в «по доменам» вообще.
+  addedDomains.forEach((d) => {
+    ensureSummary(d.domainId).domainAdded = true;
+  });
+  removedDomains.forEach((d) => {
+    ensureSummary(d.domainId).domainRemoved = true;
+  });
 
   // Metadata
   changedDomains.forEach((dc) => {
@@ -346,6 +357,8 @@ export function computeSemanticDiff(
   // Итог по каждому домену
   summaryMap.forEach((s) => {
     s.totalChanges =
+      (s.domainAdded ? 1 : 0) +
+      (s.domainRemoved ? 1 : 0) +
       s.metadataChanges.length +
       s.entitiesAdded.length +
       s.entitiesRemoved.length +

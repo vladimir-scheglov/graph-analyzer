@@ -444,7 +444,7 @@ export function YamlViewerModal() {
     const setYamlQuickNavEnabled = useGraphStore((s) => s.setYamlQuickNavEnabled);
     const [lastKnownMtime, setLastKnownMtime] = useState<number>(0);
     const lastEditAtRef = useRef<number | null>(null);
-    const runAllMarkersRef = useRef<(() => void) | null>(null);
+    const runAllMarkersRef = useRef<((force?: boolean) => void) | null>(null);
 
     const remoteInfo = useMemo(() => readRemoteInfo(), []);
     const mode: "local" | "hybrid" | "remote" = !remoteInfo?.server
@@ -559,12 +559,14 @@ export function YamlViewerModal() {
         if (open) {
             setEditorMode("code");
             setRqlSandbox(null);
+            setRqlFullscreen(false);
         }
     }, [open]);
 
     // ============ RQL-песочница (виджет на RQL-строках) ============
     const [rqlSandbox, setRqlSandbox] = useState<RqlSandboxDetail | null>(null);
     const [rqlDraft, setRqlDraft] = useState("");
+    const [rqlFullscreen, setRqlFullscreen] = useState(false);
     const rqlSandboxRef = useRef<RqlSandboxDetail | null>(null);
     rqlSandboxRef.current = rqlSandbox;
 
@@ -593,13 +595,13 @@ export function YamlViewerModal() {
     const rqlSandboxCtx = useMemo<RqlContextInfo>(() => {
         const domain = domainId || "";
         const entId = rqlSandbox?.entityId ?? null;
-        const attrs: Array<{ id: string; dataType: string }> = [];
+        const attrs: Array<{ id: string; dataType: string; referenceEntity?: string; itemDataType?: string; itemReferenceEntity?: string }> = [];
         if (index && entId) {
             let e: any = index.entitiesByFqid?.[`${domain}/${entId}`.toLowerCase()];
             const seen = new Set<string>();
             while (e && !seen.has(e.fqid)) {
                 seen.add(e.fqid);
-                for (const a of e.attributes ?? []) attrs.push({ id: a.id, dataType: a.dataType });
+                for (const a of e.attributes ?? []) attrs.push({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity });
                 e = e.inherits ? index.entitiesByFqid?.[e.inherits] : undefined;
             }
         }
@@ -1208,8 +1210,12 @@ export function YamlViewerModal() {
         if (!editorCreated || !editorRef.current) return;
 
         const handler = (e: any) => {
-            // Если изменение сделали мы программно (при загрузке файла) — игнорируем
-            if (isProgrammaticChange.current) return;
+            // Программная загрузка файла не должна запускать autosave/панели,
+            // но маркеры обязаны пересчитаться для нового текста.
+            if (isProgrammaticChange.current) {
+                try { runAllMarkersRef.current?.(); } catch { /* ignore */ }
+                return;
+            }
 
             // ── Автовыравнивание вставки из буфера ──
             if (e && !e.isFlush && Array.isArray(e.changes) && e.changes.length === 1) {
@@ -3497,40 +3503,17 @@ export function YamlViewerModal() {
         let timer: any = null;
         let lastRunKey = "";
 
-        const runAll = () => {
-            if (!editorRef.current) return;
-            const model = editorRef.current.getModel();
+        // ── Воркер маркеров: валидаторы работают вне main thread. ──
+        let worker: Worker | null = null;
+        let workerBroken = false;
+        let seq = 0;
+        let lastSentIndexKey = "";
+        const pendingVersions = new Map<number, string>();
+
+        // Post-filter по severityFilter + сбор inline-маркеров для effectiveIssues.
+        const finishMarkers = () => {
+            const model = editorRef.current?.getModel();
             if (!model) return;
-
-            // Пропускаем повторный прогон, если содержимое не менялось.
-            // alternativeVersionId растёт на КАЖДУЮ правку — в отличие от
-            // длины+краёв текста, не пропускает правки в середине файла.
-            const runKey = String(model.getAlternativeVersionId());
-            if (runKey === lastRunKey) return;
-            lastRunKey = runKey;
-
-            const currentText = model.getValue();
-            const lines = currentText.split("\n");
-
-            try { applyFqidMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
-            try { applyDataTypeMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
-            try { applyEnumFieldMarkers(m, model, lines); } catch { /* ignore */ }
-            try { applyViewRefMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
-            try { applyAttributeMarkers(m, model, lines); } catch { /* ignore */ }
-            try { applyUiRuleRefMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
-            try { applyAttributeRefMarkers(m, model, lines); } catch { /* ignore */ }
-            try { applyWorkflowStatusRefMarkers(m, model, lines); } catch { /* ignore */ }
-            try { applyRqlMarkers(m, model, lines); } catch { /* ignore */ }
-            try { applyTreeMarkers(m, model, lines, index, domainId); } catch { }
-            try { applyTransitiveMarkers(m, model, lines, index, domainId); } catch { }
-            try { applySemanticValidators(m, model, lines, index, domainId); } catch (err) {
-                console.warn("[semantic-validator]", err);
-            }
-
-            // Post-filter по severityFilter: inline-валидаторы не знают про
-            // панельный фильтр, поэтому их маркеры оставались даже при
-            // выключенном severity. Перебираем все inline-источники и
-            // оставляем только те, чья severity включена пользователем.
             try {
                 const severityMap: Record<number, "error" | "warning" | "info"> = {
                     [m.MarkerSeverity.Error]: "error",
@@ -3555,9 +3538,6 @@ export function YamlViewerModal() {
                 }
             } catch { /* ignore */ }
 
-            // ── Собираем актуальные inline-маркеры: (ruleId#line) для правил,
-            //    покрытых inline-валидаторами. Используется в effectiveIssues,
-            //    чтобы убирать из панели «Проблемы» уже исправленные проблемы.
             try {
                 const codes = new Set<string>();
                 for (const source of INLINE_SOURCES) {
@@ -3576,6 +3556,105 @@ export function YamlViewerModal() {
             }
         };
 
+        const applyFromWorker = (markers: Record<string, any[]>, version: string) => {
+            const model = editorRef.current?.getModel();
+            if (!model) return;
+            // Текст уже изменился, пока воркер считал — результат устарел;
+            // запускаем свежий прогон, иначе маркеры не появятся до правки.
+            if (String(model.getAlternativeVersionId()) !== version) {
+                try { runAllMarkersRef.current?.(); } catch { /* ignore */ }
+                return;
+            }
+            for (const [owner, list] of Object.entries(markers)) {
+                try { m.editor.setModelMarkers(model, owner, list); } catch { /* ignore */ }
+            }
+            finishMarkers();
+        };
+
+        // Синхронный fallback: если воркер недоступен/упал.
+        const runSync = (model: any, lines: string[]) => {
+            try { applyFqidMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
+            try { applyDataTypeMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
+            try { applyEnumFieldMarkers(m, model, lines); } catch { /* ignore */ }
+            try { applyViewRefMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
+            try { applyAttributeMarkers(m, model, lines); } catch { /* ignore */ }
+            try { applyUiRuleRefMarkers(m, model, lines, index, domainId); } catch { /* ignore */ }
+            try { applyAttributeRefMarkers(m, model, lines); } catch { /* ignore */ }
+            try { applyWorkflowStatusRefMarkers(m, model, lines); } catch { /* ignore */ }
+            try { applyRqlMarkers(m, model, lines); } catch { /* ignore */ }
+            try { applyTreeMarkers(m, model, lines, index, domainId); } catch { }
+            try { applyTransitiveMarkers(m, model, lines, index, domainId); } catch { }
+            try { applySemanticValidators(m, model, lines, index, domainId); } catch (err) {
+                console.warn("[semantic-validator]", err);
+            }
+            finishMarkers();
+        };
+
+        try {
+            worker = new Worker("/marker-worker.js");
+            worker.onmessage = (e: MessageEvent) => {
+                const d = e.data;
+                if (!d || d.type !== "markers") return;
+                const version = pendingVersions.get(d.id);
+                pendingVersions.delete(d.id);
+                if (version == null) return;
+                applyFromWorker(d.markers ?? {}, version);
+            };
+            worker.onerror = () => {
+                workerBroken = true;
+            };
+        } catch {
+            workerBroken = true;
+        }
+
+        let lastSentLineMap: any = null;
+        const runAll = (force = false) => {
+            if (!editorRef.current) return;
+            const model = editorRef.current.getModel();
+            if (!model) return;
+
+            // Пропускаем повторный прогон, если содержимое не менялось.
+            // alternativeVersionId растёт на КАЖДУЮ правку — в отличие от
+            // длины+краёв текста, не пропускает правки в середине файла.
+            // lineMap строится с задержкой: при его появлении нужен пересчёт
+            // (view-ref/RQL-маркеры зависят от lineContexts), даже без правок.
+            const runKey = String(model.getAlternativeVersionId());
+            const lm = lineMapRef.current;
+            if (!force && runKey === lastRunKey && lm === lastSentLineMap) return;
+            lastRunKey = runKey;
+            lastSentLineMap = lm;
+
+            const currentText = model.getValue();
+            const lines = currentText.split("\n");
+
+            if (worker && !workerBroken) {
+                const id = ++seq;
+                pendingVersions.set(id, runKey);
+                const indexKey = String((index as any)?.generatedAt ?? "");
+                const payload: any = {
+                    type: "run",
+                    id,
+                    text: currentText,
+                    version: runKey,
+                    currentDomainId: domainId,
+                    indexKey,
+                    lineContexts: Array.from(lineMapRef.current?.lineContexts ?? []),
+                };
+                // modelIndex большой — шлём только при смене версии модели.
+                if (indexKey !== lastSentIndexKey) {
+                    payload.modelIndex = index;
+                    lastSentIndexKey = indexKey;
+                }
+                try {
+                    worker.postMessage(payload);
+                    return;
+                } catch {
+                    workerBroken = true;
+                }
+            }
+            runSync(model, lines);
+        };
+
         const schedule = () => {
             if (timer) clearTimeout(timer);
             // 800ms — комфортно для пользователя: маркеры обновляются
@@ -3590,9 +3669,17 @@ export function YamlViewerModal() {
         return () => {
             if (timer) clearTimeout(timer);
             runAllMarkersRef.current = null;
+            try { worker?.terminate(); } catch { /* ignore */ }
             try { disposable?.dispose?.(); } catch { /* ignore */ }
         };
     }, [checksEnabled, monacoReady, editorCreated, index, domainId, severityFilter]);
+
+    // lineMap появляется/обновляется с задержкой после загрузки/правки текста.
+    // Контекстные маркеры (view-ref, RQL) без него не строятся — пересчитываем.
+    useEffect(() => {
+        if (!checksEnabled || !lineMap) return;
+        try { runAllMarkersRef.current?.(true); } catch { /* ignore */ }
+    }, [lineMap, checksEnabled]);
 
     useEffect(() => {
         if (!monacoReady || !editorCreated || !editorRef.current) return;
@@ -6834,18 +6921,20 @@ export function YamlViewerModal() {
 
                                 {previousContent && previousContent !== savedContent && (
                                     <button
-                                        className="menu__item"
-                                        onClick={() => {
-                                            handleDiffPrevious();
-                                            close();
-                                        }}
+                                        className={
+                                            "help-modal__icon-btn" +
+                                            (diffAgainst === "previous" ? " active" : "")
+                                        }
+                                        onClick={handleDiffPrevious}
+                                        disabled={diffDisabled}
+                                        style={dimStyle(diffDisabled)}
+                                        title={
+                                            diffAgainst === "previous"
+                                                ? "Вернуться к редактору"
+                                                : "Diff: текущий файл ↔ предыдущее сохранение на диске"
+                                        }
                                     >
-                                        <span className="menu__icon">
-                                            <MIcon name="history_toggle_off" size="sm" />
-                                        </span>
-                                        <span className="menu__text">
-                                            Diff: предыдущее сохранение
-                                        </span>
+                                        <MIcon name="history_toggle_off" />
                                     </button>
                                 )}
 
@@ -8208,25 +8297,6 @@ export function YamlViewerModal() {
                                                     <div className="menu">
                                                         <button
                                                             className="menu__item"
-                                                            onClick={() => { foldAll(); close(); }}
-                                                        >
-                                                            <span className="menu__icon">
-                                                                <MIcon name="unfold_less" size="sm" />
-                                                            </span>
-                                                            <span className="menu__text">Свернуть всё</span>
-                                                        </button>
-                                                        <button
-                                                            className="menu__item"
-                                                            onClick={() => { unfoldAll(); close(); }}
-                                                        >
-                                                            <span className="menu__icon">
-                                                                <MIcon name="unfold_more" size="sm" />
-                                                            </span>
-                                                            <span className="menu__text">Развернуть всё</span>
-                                                        </button>
-                                                        <div className="menu__divider" />
-                                                        <button
-                                                            className="menu__item"
                                                             onClick={() => { foldSiblings(); close(); }}
                                                             title="Свернуть все элементы списка того же уровня, кроме текущего"
                                                         >
@@ -8234,44 +8304,6 @@ export function YamlViewerModal() {
                                                                 <MIcon name="splitscreen" size="sm" />
                                                             </span>
                                                             <span className="menu__text">Свернуть сиблингов курсора</span>
-                                                        </button>
-                                                        <div className="menu__divider" />
-                                                        <div className="menu__label">Свернуть все блоки</div>
-                                                        <button
-                                                            className="menu__item"
-                                                            onClick={() => { foldBlocksByKey("attributes"); close(); }}
-                                                        >
-                                                            <span className="menu__icon">
-                                                                <MIcon name="view_list" size="sm" />
-                                                            </span>
-                                                            <span className="menu__text">attributes</span>
-                                                        </button>
-                                                        <button
-                                                            className="menu__item"
-                                                            onClick={() => { foldBlocksByKey("widgets"); close(); }}
-                                                        >
-                                                            <span className="menu__icon">
-                                                                <MIcon name="widgets" size="sm" />
-                                                            </span>
-                                                            <span className="menu__text">widgets</span>
-                                                        </button>
-                                                        <button
-                                                            className="menu__item"
-                                                            onClick={() => { foldBlocksByKey("groups"); close(); }}
-                                                        >
-                                                            <span className="menu__icon">
-                                                                <MIcon name="view_module" size="sm" />
-                                                            </span>
-                                                            <span className="menu__text">groups</span>
-                                                        </button>
-                                                        <button
-                                                            className="menu__item"
-                                                            onClick={() => { foldBlocksByKey("views"); close(); }}
-                                                        >
-                                                            <span className="menu__icon">
-                                                                <MIcon name="view_quilt" size="sm" />
-                                                            </span>
-                                                            <span className="menu__text">views</span>
                                                         </button>
                                                         <div className="menu__divider" />
                                                         <label className="menu__checkbox">
@@ -8927,7 +8959,11 @@ export function YamlViewerModal() {
                 >
                     <div
                         className="ent-modal ent-modal--xl ent"
-                        style={{ maxWidth: 1200, width: "94vw", height: "86vh", animation: "none" }}
+                        style={
+                            rqlFullscreen
+                                ? { width: "100vw", maxWidth: "100vw", height: "100vh", borderRadius: 0, animation: "none" }
+                                : { maxWidth: 1200, width: "94vw", height: "86vh", animation: "none" }
+                        }
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => e.stopPropagation()}
                     >
@@ -8936,6 +8972,8 @@ export function YamlViewerModal() {
                             onChange={setRqlDraft}
                             ctx={rqlSandboxCtx}
                             autoFocus
+                            expanded={rqlFullscreen}
+                            onExpand={() => setRqlFullscreen((v) => !v)}
                             expect={
                                 rqlSandbox.fieldName === "condition"
                                     ? "condition"

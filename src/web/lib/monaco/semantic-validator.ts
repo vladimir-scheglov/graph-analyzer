@@ -173,11 +173,14 @@ function checkAttribute(_lines: string[], attr: Item, emit: EmitFn): void {
     );
   }
 
-  // 2. Identifier — sequence и template взаимоисключающие
-  if (dataType === "Identifier" && seq && tmpl) {
+  // 2. Identifier — sequence и segmentation взаимоисключающие (zod).
+  // sequence + template допустимо: {@inc} берёт значения из sequence.
+  const segmentation =
+    attr.fields.get("segmentation") ?? attr.fields.get("segment");
+  if (dataType === "Identifier" && seq && segmentation) {
     emit(
-      `dataType: Identifier — поля sequence: и template: взаимоисключающие`,
-      tmpl.lineIdx + 1,
+      `dataType: Identifier — sequence: и segmentation: нельзя задать одновременно`,
+      segmentation.lineIdx + 1,
       "attribute/identifier-conflict",
       "error",
     );
@@ -227,6 +230,19 @@ function checkAttribute(_lines: string[], attr: Item, emit: EmitFn): void {
       "attribute/prefix-not-used",
       "warning",
     );
+  }
+
+  // 7. Разделители template — только '-', '_', '/', '\' (zod).
+  if (dataType === "Identifier") {
+    const rest = t.replace(/\{[^}]*\}/g, "");
+    if (!/^[-_\\/]*$/.test(rest)) {
+      emit(
+        `template: между сегментами допустимы только '-', '_', '/', '\\'`,
+        tmpl.lineIdx + 1,
+        "attribute/template-bad-separator",
+        "error",
+      );
+    }
   }
 }
 
