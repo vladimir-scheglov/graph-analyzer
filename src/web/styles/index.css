@@ -33,6 +33,8 @@
 @import './domain-schema.css';
 @import './entities-catalog.css';
 @import './attribute-finder.css';
+@import './linkage-finder.css';
+@import './model-analysis.css';
 @import './entity-graph.css';
 @import './view-graph.css';
 @import './create-domain.css';

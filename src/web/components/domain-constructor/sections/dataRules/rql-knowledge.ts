@@ -49,6 +49,11 @@ export const ALIASES: AliasDoc[] = [
     group: "Время",
   },
   {
+    name: "@CurrentDateTime",
+    detail: "Текущие дата-время (Timestamp), равнозначен @CurrentTimestamp",
+    group: "Время",
+  },
+  {
     name: "@CurrentDayOfWeek",
     detail: "День недели: monday … sunday",
     group: "Время",
@@ -57,6 +62,11 @@ export const ALIASES: AliasDoc[] = [
   {
     name: "@default",
     detail: "Значение по умолчанию атрибута",
+    group: "Служебные",
+  },
+  {
+    name: "@index",
+    detail: "Индекс текущего элемента массива или строки таблицы",
     group: "Служебные",
   },
 ];

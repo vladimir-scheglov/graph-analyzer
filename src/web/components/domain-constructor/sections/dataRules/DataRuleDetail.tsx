@@ -126,9 +126,9 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
     }), [schema]);
 
     const rqlCtx = useMemo<RqlContextInfo>(() => ({
-        entityAttrs: attrs.map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
-        rowAttrs: cols.map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
-        linkAttrs: (link?.attributes ?? []).map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
+        entityAttrs: attrs.map((a) => ({ id: a.id, dataType: a.dataType, name: a.name, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
+        rowAttrs: cols.map((a) => ({ id: a.id, dataType: a.dataType, name: a.name, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
+        linkAttrs: (link?.attributes ?? []).map((a) => ({ id: a.id, dataType: a.dataType, name: a.name, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
         entities: arr((schema as any)?.entities).map((e: any) => str(e.id)),
         linkages: arr((schema as any)?.linkages).map((l: any) => str(l.id)),
         domains: arr((modelIndex as any)?.domains).map((d: any) => str(d.id)),
@@ -154,7 +154,7 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
         const rawAttr = arr(owner?.attributes).find((a: any) => low(a?.id) === low(attrId));
         const refEntity = str(rawAttr?.entity);
         if (!refEntity) return rqlCtx;
-        return { ...rqlCtx, candidateEntity: refEntity, candidateAttrs: entityAttrs(schema, refEntity).map((a) => ({ id: a.id, dataType: a.dataType })) };
+        return { ...rqlCtx, candidateEntity: refEntity, candidateAttrs: entityAttrs(schema, refEntity).map((a) => ({ id: a.id, dataType: a.dataType, name: a.name })) };
     }, [miniRql, rule, rqlCtx, attrs, cols, schema]);
 
     const [expanded, setExpanded] = useState(false);

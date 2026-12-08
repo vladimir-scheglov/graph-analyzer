@@ -27,6 +27,16 @@ import {
 } from '../modals';
 import type { Command } from '../../lib/commands';
 import { EntityMatrixModal } from '../modals/EntityMatrixModal';
+import { LinkageFinderModal } from '../modals/LinkageFinderModal';
+import { DataTypeCatalogModal } from '../modals/DataTypeCatalogModal';
+import { ModelCleanupModal } from '../modals/ModelCleanupModal';
+import { DataRulesMapModal } from '../modals/DataRulesMapModal';
+import { DomainMatrixModal } from '../modals/DomainMatrixModal';
+import { UiRulesAnalyzerModal } from '../modals/UiRulesAnalyzerModal';
+import { RqlMapModal } from '../modals/RqlMapModal';
+import { ActionCatalogModal } from '../modals/ActionCatalogModal';
+import { MixinMapModal } from '../modals/MixinMapModal';
+import { HierarchyAnalyzerModal } from '../modals/HierarchyAnalyzerModal';
 import { ModelDiffModal } from '../modals/ModelDiffModal';
 import { ModelValidationModal } from '../modals/ModelValidationModal';
 import { GlossaryModal } from '../modals/GlossaryModal';
@@ -159,6 +169,16 @@ export function AppModals(props: AppModalsProps) {
             <ModelDiffModal />
             <EntitiesCatalogModal />
             <AttributeFinderModal />
+            <LinkageFinderModal />
+            <DataTypeCatalogModal />
+            <ModelCleanupModal />
+            <DataRulesMapModal />
+            <DomainMatrixModal />
+            <UiRulesAnalyzerModal />
+            <RqlMapModal />
+            <ActionCatalogModal />
+            <MixinMapModal />
+            <HierarchyAnalyzerModal />
             <EntityMatrixModal />
             <AttributeMatrixModal />
             <DomainSchemaModal />

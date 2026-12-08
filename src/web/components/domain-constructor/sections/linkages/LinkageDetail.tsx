@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FC } from 'react';
 import { useEditorStore } from '../../store/editor-store';
+import { useGraphStore } from '../../../../state/useGraphStore';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/toast';
 import { YamlView } from '../../ui/YamlView';
@@ -127,6 +128,18 @@ export const LinkageDetail: FC = () => {
                         </div>
                     </div>
                     <div className="ent-header__actions">
+                        <button
+                            className="ent-btn ent-btn--sm"
+                            title="Найти цепочки связей от стороны 1 этой связи (Поиск связей)"
+                            onClick={() => {
+                                const domain = schema.metadata.id.toLowerCase();
+                                const s1 = (linkage.side1 || '').toLowerCase();
+                                const fqid = s1.includes('/') ? s1 : `${domain}/${s1}`;
+                                const st = useGraphStore.getState();
+                                st.setLinkageFinderInitial({ tab: 'chains', chainFrom: fqid });
+                                st.setLinkageFinderOpen(true);
+                            }}
+                        >⇄ Цепочки</button>
                         <button
                             className="ent-btn ent-btn--sm"
                             title="Создать копию связи со всеми атрибутами и правилами"

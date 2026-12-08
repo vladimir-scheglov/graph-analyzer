@@ -85,6 +85,13 @@ export interface EditorStore {
   select: (key: ElementKey | null) => void;
   setActiveTab: (tab: string) => void;
 
+  /** История переходов (back/forward). */
+  navBack: Array<{ tab: string; key: ElementKey | null }>;
+  navForward: Array<{ tab: string; key: ElementKey | null }>;
+  navigate: (tab: string, key: ElementKey | null) => void;
+  goBack: () => void;
+  goForward: () => void;
+
   /** Обновить модель инсталляции без пересоздания документа (после сохранения). */
   refreshModelIndex: (modelIndex: ModelIndexLike) => void;
 
@@ -318,6 +325,42 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   select: (key) => set({ selectionKey: key }),
   setActiveTab: (tab) => set({ activeTab: tab }),
+
+  navBack: [],
+  navForward: [],
+  navigate: (tab, key) => {
+    const cur = { tab: get().activeTab, key: get().selectionKey };
+    set((s) => ({
+      navBack: [...s.navBack, cur].slice(-50),
+      navForward: [],
+      activeTab: tab,
+      selectionKey: key,
+    }));
+  },
+  goBack: () => {
+    const back = get().navBack;
+    if (!back.length) return;
+    const prev = back[back.length - 1];
+    const cur = { tab: get().activeTab, key: get().selectionKey };
+    set((s) => ({
+      navBack: s.navBack.slice(0, -1),
+      navForward: [...s.navForward, cur],
+      activeTab: prev.tab,
+      selectionKey: prev.key,
+    }));
+  },
+  goForward: () => {
+    const fwd = get().navForward;
+    if (!fwd.length) return;
+    const next = fwd[fwd.length - 1];
+    const cur = { tab: get().activeTab, key: get().selectionKey };
+    set((s) => ({
+      navForward: s.navForward.slice(0, -1),
+      navBack: [...s.navBack, cur],
+      activeTab: next.tab,
+      selectionKey: next.key,
+    }));
+  },
 
   refreshModelIndex: (modelIndex) => set({ modelIndex: normalizeModelIndex(modelIndex) }),
 

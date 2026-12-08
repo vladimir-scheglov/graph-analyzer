@@ -14,6 +14,8 @@
 export interface CatalogAttr {
   id: string;
   dataType: string;
+  /** Отображаемое имя атрибута (name из схемы) — для подсказок. */
+  name?: string;
 }
 
 export interface CatalogSource {
@@ -123,7 +125,7 @@ function collectEntityAttrs(
   for (const a of arr(raw?.attributes)) {
     const aid = str(a?.id);
     if (aid && !out.has(low(aid)))
-      out.set(low(aid), { id: aid, dataType: str(a?.dataType) || "String" });
+      out.set(low(aid), { id: aid, dataType: str(a?.dataType) || "String", name: str(a?.name) || undefined });
   }
   const parent = raw?.inherits ?? raw?.extends;
   for (const p of Array.isArray(parent) ? parent : parent ? [parent] : []) {
@@ -174,6 +176,7 @@ function fillDomain(
         attrs.set(low(aid), {
           id: aid,
           dataType: str(a?.dataType) || "String",
+          name: str(a?.name) || undefined,
         });
     }
     for (const s of SYS_LINKAGE)
@@ -663,6 +666,7 @@ export const SYSTEM_ALIAS_ROOTS = new Set([
   "CURRENTDATE",
   "CURRENTTIME",
   "CURRENTTIMESTAMP",
+  "CURRENTDATETIME",
   "CURRENTDAYOFWEEK",
   "OPERATORS",
   "DEFAULT",

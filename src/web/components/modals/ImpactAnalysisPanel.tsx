@@ -100,6 +100,32 @@ export function ImpactAnalysisPanel(props: ImpactAnalysisPanelProps) {
                         Открыть файл
                     </button>
                     <button
+                        className="btn"
+                        onClick={() => {
+                            const st = useGraphStore.getState();
+                            st.setLinkageFinderInitial({ tab: "search", sideFqid: entity.fqid });
+                            props.onClose();
+                            st.setLinkageFinderOpen(true);
+                        }}
+                        title="Все связи, где сущность — сторона (Поиск связей)"
+                    >
+                        <MIcon name="hub" size="sm" />
+                        Связи
+                    </button>
+                    <button
+                        className="btn"
+                        onClick={() => {
+                            const st = useGraphStore.getState();
+                            st.setLinkageFinderInitial({ tab: "chains", chainFrom: entity.fqid });
+                            props.onClose();
+                            st.setLinkageFinderOpen(true);
+                        }}
+                        title="Построить цепочки связей от этой сущности"
+                    >
+                        <MIcon name="route" size="sm" />
+                        Цепочки
+                    </button>
+                    <button
                         className="btn btn--danger"
                         onClick={() => {
                             useGraphStore.getState().setDeletionSimulationFqid(entity.fqid);

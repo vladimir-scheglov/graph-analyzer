@@ -199,16 +199,22 @@ export function AttributeFinderModal() {
         setLimit(300);
         setActiveIdx(0);
     }, [
-        filters.dataTypes, filters.constraints, filters.domains,
+        filters.dataTypes, filters.constraints, filters.namespaceQuery, filters.domains,
         filters.referenceTargets, filters.onlyRequired, filters.onlyReadonly,
         filters.onlyUnused, filters.onlyPii, filters.onlyCrossDomain,
         deferredQuery, searchInDescription, sortBy,
     ]);
 
     // Compose filter state (merge with local deferred query)
+    const deferredNsQuery = useDeferredValue(filters.namespaceQuery);
     const effectiveFilters: AttributeFilterState = useMemo(
-        () => ({ ...filters, query: deferredQuery, searchInDescription }),
-        [filters, deferredQuery, searchInDescription],
+        () => ({
+            ...filters,
+            query: deferredQuery,
+            namespaceQuery: deferredNsQuery,
+            searchInDescription,
+        }),
+        [filters, deferredQuery, deferredNsQuery, searchInDescription],
     );
 
     const result = useMemo(() => {
@@ -571,6 +577,44 @@ export function AttributeFinderModal() {
                                         onToggle={(v) => toggleInSet("constraints", v)}
                                         emptyText="Нет совпадений"
                                     />
+                                </FilterGroup>
+
+                                <FilterGroup
+                                    id="namespaces"
+                                    icon="category"
+                                    title="Неймспейс"
+                                    activeCount={filters.namespaceQuery.trim() ? 1 : 0}
+                                    collapsed={collapsedGroups.has("namespaces")}
+                                    onToggle={toggleGroup}
+                                >
+                                    <div className="entity-search-input-wrap attribute-finder-ns-input">
+                                        <input
+                                            className="entity-search-input"
+                                            type="text"
+                                            placeholder="часть ID домена, напр. sgrc…"
+                                            value={filters.namespaceQuery}
+                                            onChange={(e) =>
+                                                setFilters((prev) => ({
+                                                    ...prev,
+                                                    namespaceQuery: e.target.value,
+                                                }))
+                                            }
+                                        />
+                                        {filters.namespaceQuery && (
+                                            <button
+                                                className="entity-search-clear"
+                                                onClick={() =>
+                                                    setFilters((prev) => ({
+                                                        ...prev,
+                                                        namespaceQuery: "",
+                                                    }))
+                                                }
+                                                title="Очистить"
+                                            >
+                                                ✕
+                                            </button>
+                                        )}
+                                    </div>
                                 </FilterGroup>
 
                                 <FilterGroup
@@ -1031,6 +1075,7 @@ function countActiveFilters(f: AttributeFilterState): number {
     if (f.query.trim()) n++;
     n += f.dataTypes.size;
     n += f.constraints.size;
+    if (f.namespaceQuery.trim()) n++;
     n += f.domains.size;
     n += f.referenceTargets.size;
     if (f.onlyRequired) n++;

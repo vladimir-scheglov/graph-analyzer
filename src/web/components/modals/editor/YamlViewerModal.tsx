@@ -92,11 +92,20 @@ import { alignPastedText } from '../../../lib/monaco/paste-align';
 import { applySemanticValidators } from '../../../lib/monaco/semantic-validator';
 import { DomainConstructor } from "../../domain-constructor/DomainConstructor";
 import { registerYamlThemes, YAML_THEMES } from "../../../lib/monaco/themes";
+import {
+    loadEditorSettings,
+    saveEditorSettings,
+    monacoOptionsFromSettings,
+    type EditorSettings,
+} from "../../../lib/monaco/editor-settings";
+import { registerInlayHints } from "../../../lib/monaco/inlay-hints";
+import { registerCodeLens, CODELENS_CONSTRUCTOR_EVENT } from "../../../lib/monaco/codelens";
+import { parseDocument } from "yaml";
 import { ChangeNavigator } from "./ChangeNavigator";
 import { dispatchConstructorFlush, flushPendingCommits } from '../../domain-constructor/ui/pending-commit';
 import { useEditorStore } from '../../domain-constructor/store/editor-store';
 import { RqlStudio } from '../../domain-constructor/sections/dataRules/RqlStudio';
-import type { RqlContextInfo } from '../../domain-constructor/sections/dataRules/rql-analyzer';
+import { rqlExpectForField, type RqlContextInfo } from '../../domain-constructor/sections/dataRules/rql-analyzer';
 import { buildDomainCatalog } from '../../domain-constructor/sections/dataRules/rql-scope';
 import { RQL_SANDBOX_EVENT, type RqlSandboxDetail } from '../../../lib/monaco/widgets/defs/rql-sandbox';
 
@@ -550,6 +559,14 @@ export function YamlViewerModal() {
     const [quickJumpOpen, setQuickJumpOpen] = useState(false);
     const [quickJumpInitialQuery, setQuickJumpInitialQuery] = useState<string | null>(null);
     const [editorMode, setEditorMode] = useState<"code" | "constructor" | "map">("code");
+    const [editorSettings, setEditorSettings] = useState<EditorSettings>(() => loadEditorSettings());
+    const updateEditorSettings = useCallback((patch: Partial<EditorSettings>) => {
+        setEditorSettings((prev) => {
+            const next = { ...prev, ...patch };
+            saveEditorSettings(next);
+            return next;
+        });
+    }, []);
     const ctorCanUndo = useEditorStore((s) => s.undoStack.length > 0);
     const ctorCanRedo = useEditorStore((s) => s.redoStack.length > 0);
 
@@ -595,13 +612,13 @@ export function YamlViewerModal() {
     const rqlSandboxCtx = useMemo<RqlContextInfo>(() => {
         const domain = domainId || "";
         const entId = rqlSandbox?.entityId ?? null;
-        const attrs: Array<{ id: string; dataType: string; referenceEntity?: string; itemDataType?: string; itemReferenceEntity?: string }> = [];
+        const attrs: Array<{ id: string; dataType: string; name?: string; referenceEntity?: string; itemDataType?: string; itemReferenceEntity?: string }> = [];
         if (index && entId) {
             let e: any = index.entitiesByFqid?.[`${domain}/${entId}`.toLowerCase()];
             const seen = new Set<string>();
             while (e && !seen.has(e.fqid)) {
                 seen.add(e.fqid);
-                for (const a of e.attributes ?? []) attrs.push({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity });
+                for (const a of e.attributes ?? []) attrs.push({ id: a.id, dataType: a.dataType, name: a.name, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity });
                 e = e.inherits ? index.entitiesByFqid?.[e.inherits] : undefined;
             }
         }
@@ -803,6 +820,32 @@ export function YamlViewerModal() {
         window.addEventListener("constructor:show-sections", h);
         return () => window.removeEventListener("constructor:show-sections", h);
     }, []);
+
+    // CodeLens «В конструктор»: переключить режим и выбрать сущность
+    useEffect(() => {
+        const h = (e: Event) => {
+            const id = (e as CustomEvent).detail?.id;
+            if (!id) return;
+            setEditorMode("constructor");
+            setTimeout(() => {
+                try {
+                    useEditorStore.getState().setActiveTab("entities");
+                    useEditorStore.getState().select(`entity:${id}` as any);
+                } catch { /* ignore */ }
+            }, 60);
+        };
+        window.addEventListener(CODELENS_CONSTRUCTOR_EVENT, h);
+        return () => window.removeEventListener(CODELENS_CONSTRUCTOR_EVENT, h);
+    }, []);
+
+    // Применение настроек редактора (перенос, шрифт, sticky scroll, minimap, inlay, codelens)
+    useEffect(() => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        try {
+            ed.updateOptions(monacoOptionsFromSettings(editorSettings));
+        } catch { /* ignore */ }
+    }, [editorSettings, editorCreated]);
 
     useEffect(() => {
         if (editorMode === "code") return;
@@ -2527,6 +2570,18 @@ export function YamlViewerModal() {
             registerMonacoProviders(m);
         } catch (err) {
             console.error('[monaco] providers registration failed', err);
+        }
+
+        try {
+            const getExtrasCtx = () => ({
+                modelIndex: indexRef.current,
+                lineMap: lineMapRef.current,
+                currentDomain: useGraphStore.getState().yamlViewerDomainId || "",
+            });
+            registerInlayHints(m, getExtrasCtx);
+            registerCodeLens(m, getExtrasCtx);
+        } catch (err) {
+            console.warn('[monaco] inlay/codelens registration failed', err);
         }
 
         try {
@@ -4296,14 +4351,23 @@ export function YamlViewerModal() {
             if (node) {
                 targetLine = node.line;
             } else {
-                // Фоллбэк на поиск по тексту
-                const re = new RegExp(
-                    `^\\s*-\\s+id\\s*:\\s*["']?${entityId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\s*(?:#.*)?$`,
-                    "m",
+                // Связи ищем в секции linkages (FQID связи = domainId/linkageId)
+                const linkagesSection = lineMap?.sections.find((s) => s.key === "linkages");
+                const lnode = linkagesSection?.nodes.find(
+                    (n) => n.id.toLowerCase() === entityId.toLowerCase(),
                 );
-                const m = re.exec(currentContent);
-                if (m && typeof m.index === "number") {
-                    targetLine = currentContent.slice(0, m.index).split("\n").length;
+                if (lnode) {
+                    targetLine = lnode.line;
+                } else {
+                    // Фоллбэк на поиск по тексту
+                    const re = new RegExp(
+                        `^\\s*-\\s+id\\s*:\\s*["']?${entityId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\s*(?:#.*)?$`,
+                        "m",
+                    );
+                    const m = re.exec(currentContent);
+                    if (m && typeof m.index === "number") {
+                        targetLine = currentContent.slice(0, m.index).split("\n").length;
+                    }
                 }
             }
         } else if (pendingGoto.kind === "line") {
@@ -4370,6 +4434,72 @@ export function YamlViewerModal() {
             });
         }
     }, [content]);
+
+    // ============ Focus mode / экспорт выделения / форматирование ============
+    const handleFocusCurrentEntity = useCallback(() => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        const lm = lineMapRef.current;
+        const pos = ed.getPosition();
+        const entities = lm?.sections.find((s) => s.key === "entities");
+        let target: number | undefined = entities?.nodes[0]?.line;
+        if (entities && pos) {
+            const nodes = entities.nodes;
+            for (let i = 0; i < nodes.length; i++) {
+                const start = nodes[i].line;
+                const end = i + 1 < nodes.length ? nodes[i + 1].line : Infinity;
+                if (pos.lineNumber >= start && pos.lineNumber < end) { target = start; break; }
+            }
+        }
+        try {
+            ed.getAction("editor.foldAll")?.run();
+            if (target) {
+                ed.setPosition({ lineNumber: target, column: 1 });
+                ed.getAction("editor.unfold")?.run();
+                ed.revealLineInCenter(target);
+            }
+        } catch { /* ignore */ }
+    }, []);
+
+    const handleExportSelection = useCallback(async (md: boolean) => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        const sel = ed.getSelection();
+        const model = ed.getModel();
+        if (!sel || !model || sel.isEmpty()) {
+            useGraphStore.getState().showSnackbar("Выделите фрагмент для экспорта");
+            return;
+        }
+        const text = model.getValueInRange(sel);
+        const out = md ? "```yaml\n" + text + "\n```" : text;
+        try {
+            await navigator.clipboard.writeText(out);
+            useGraphStore.getState().showSnackbar(md ? "Скопировано как Markdown" : "Скопировано как YAML");
+        } catch { /* ignore */ }
+    }, []);
+
+    const handleFormatDocument = useCallback(() => {
+        const ed = editorRef.current;
+        const model = ed?.getModel();
+        if (!ed || !model) return;
+        const text = model.getValue();
+        try {
+            const doc = parseDocument(text);
+            if (doc.errors.length) {
+                useGraphStore.getState().showSnackbar("Форматирование недоступно: ошибки YAML");
+                return;
+            }
+            const formatted = doc.toString({ indent: 2, lineWidth: 0 });
+            if (formatted === text) {
+                useGraphStore.getState().showSnackbar("Форматирование не требуется");
+                return;
+            }
+            ed.executeEdits("format", [{ range: model.getFullModelRange(), text: formatted }]);
+            useGraphStore.getState().showSnackbar("Документ отформатирован (Ctrl+Z — отменить)");
+        } catch {
+            useGraphStore.getState().showSnackbar("Не удалось отформатировать");
+        }
+    }, []);
 
     // ============ Toggle lock ============
     const handleToggleLock = useCallback(async () => {
@@ -7030,6 +7160,48 @@ export function YamlViewerModal() {
                                     }}
                                 />
 
+                                {/* === SETTINGS: настройки редактора === */}
+                                <Popover
+                                    width={280}
+                                    align="right"
+                                    trigger={(open) => (
+                                        <button
+                                            className={"help-modal__icon-btn" + (open ? " active" : "")}
+                                            title="Настройки редактора"
+                                        >
+                                            <MIcon name="tune" />
+                                        </button>
+                                    )}
+                                >
+                                    {() => (
+                                        <div className="menu editor-settings-menu">
+                                            <div className="menu__label">Вид</div>
+                                            <div className="editor-settings-row">
+                                                <span>Размер шрифта</span>
+                                                <span className="editor-settings-stepper">
+                                                    <button className="btn btn--icon btn--small" onClick={() => updateEditorSettings({ fontSize: Math.max(9, editorSettings.fontSize - 1) })}><MIcon name="remove" size="sm" /></button>
+                                                    <b>{editorSettings.fontSize}</b>
+                                                    <button className="btn btn--icon btn--small" onClick={() => updateEditorSettings({ fontSize: Math.min(28, editorSettings.fontSize + 1) })}><MIcon name="add" size="sm" /></button>
+                                                </span>
+                                            </div>
+                                            <div className="editor-settings-row">
+                                                <span>Отступ (tab)</span>
+                                                <select value={editorSettings.tabSize} onChange={(e) => updateEditorSettings({ tabSize: Number(e.target.value) })}>
+                                                    {[2, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+                                                </select>
+                                            </div>
+                                            <label className="editor-settings-check"><input type="checkbox" checked={editorSettings.wordWrap} onChange={(e) => updateEditorSettings({ wordWrap: e.target.checked })} /> Перенос строк</label>
+                                            <label className="editor-settings-check"><input type="checkbox" checked={editorSettings.renderWhitespace} onChange={(e) => updateEditorSettings({ renderWhitespace: e.target.checked })} /> Показывать пробелы</label>
+                                            <label className="editor-settings-check"><input type="checkbox" checked={editorSettings.minimap} onChange={(e) => updateEditorSettings({ minimap: e.target.checked })} /> Мини-карта</label>
+                                            <label className="editor-settings-check"><input type="checkbox" checked={editorSettings.stickyScroll} onChange={(e) => updateEditorSettings({ stickyScroll: e.target.checked })} /> Закреплённые заголовки</label>
+                                            <div className="menu__divider" />
+                                            <div className="menu__label">Подсказки</div>
+                                            <label className="editor-settings-check"><input type="checkbox" checked={editorSettings.inlayHints} onChange={(e) => updateEditorSettings({ inlayHints: e.target.checked })} /> Inlay-подсказки ссылок</label>
+                                            <label className="editor-settings-check"><input type="checkbox" checked={editorSettings.codeLens} onChange={(e) => updateEditorSettings({ codeLens: e.target.checked })} /> CodeLens над сущностями</label>
+                                        </div>
+                                    )}
+                                </Popover>
+
                                 {/* === MORE: dropdown со вторичными действиями === */}
                                 <Popover
                                     width={280}
@@ -7292,6 +7464,25 @@ export function YamlViewerModal() {
                                                         ? "Не затенять неиспользуемые"
                                                         : "Затенять неиспользуемые"}
                                                 </span>
+                                            </button>
+
+                                            <div className="menu__divider" />
+
+                                            <button className="menu__item" onClick={() => { handleFocusCurrentEntity(); close(); }}>
+                                                <span className="menu__icon"><MIcon name="center_focus_strong" size="sm" /></span>
+                                                <span className="menu__text">Фокус на текущей сущности</span>
+                                            </button>
+                                            <button className="menu__item" onClick={() => { handleFormatDocument(); close(); }}>
+                                                <span className="menu__icon"><MIcon name="format_align_left" size="sm" /></span>
+                                                <span className="menu__text">Форматировать документ</span>
+                                            </button>
+                                            <button className="menu__item" onClick={() => { handleExportSelection(false); close(); }}>
+                                                <span className="menu__icon"><MIcon name="content_copy" size="sm" /></span>
+                                                <span className="menu__text">Копировать выделение (YAML)</span>
+                                            </button>
+                                            <button className="menu__item" onClick={() => { handleExportSelection(true); close(); }}>
+                                                <span className="menu__icon"><MIcon name="description" size="sm" /></span>
+                                                <span className="menu__text">Копировать выделение (Markdown)</span>
                                             </button>
 
                                             <div className="menu__divider" />
@@ -8393,39 +8584,6 @@ export function YamlViewerModal() {
                                     )}
                                 </div>
 
-                                {/* Карта секций */}
-                                {lineMap && (
-                                    <div className="yaml-section-minimap">
-                                        {lineMap.sections.map((s) => {
-                                            const totalLines = lineMap.sections.reduce((acc, curr) => acc + curr.linesCount, 0);
-                                            const heightPercent = (s.linesCount / totalLines) * 100;
-
-                                            // Используем filteredIssues, чтобы учитывать фильтр
-                                            const sectionIssues = filteredIssues.filter((i) => {
-                                                const line = findIssueLine(i, lineMap);
-                                                return line && line >= s.line && line <= s.line + s.linesCount;
-                                            });
-                                            const hasError = sectionIssues.some((i) => i.severity === "error");
-                                            const hasWarning = sectionIssues.some((i) => i.severity === "warning");
-
-                                            return (
-                                                <div
-                                                    key={s.key}
-                                                    className={
-                                                        "yaml-section-minimap__block " +
-                                                        (hasError ? "yaml-section-minimap__block--error" :
-                                                            hasWarning ? "yaml-section-minimap__block--warning" :
-                                                                "yaml-section-minimap__block--ok")
-                                                    }
-                                                    style={{ height: `${heightPercent}%` }}
-                                                    onClick={() => jumpTo(s.line)}
-                                                    title={`${s.label} (${s.count})${sectionIssues.length > 0 ? ` — ${sectionIssues.length} проблем` : ""}`}
-                                                />
-                                            );
-                                        })}
-                                    </div>
-                                )}
-
                                 {lineMap && (
                                     <SectionQuickNav
                                         lineMap={lineMap}
@@ -8974,15 +9132,7 @@ export function YamlViewerModal() {
                             autoFocus
                             expanded={rqlFullscreen}
                             onExpand={() => setRqlFullscreen((v) => !v)}
-                            expect={
-                                rqlSandbox.fieldName === "condition"
-                                    ? "condition"
-                                    : rqlSandbox.effect === "allowed"
-                                        ? "set"
-                                        : rqlSandbox.effect === "default"
-                                            ? "value"
-                                            : "condition"
-                            }
+                            expect={rqlExpectForField(rqlSandbox.fieldName, rqlSandbox.effect)}
                             title={`RQL-песочница · ${rqlSandbox.fieldName}${rqlSandbox.entityId ? ` · ${rqlSandbox.entityId}` : ""}`}
                             onClose={() => setRqlSandbox(null)}
                         />

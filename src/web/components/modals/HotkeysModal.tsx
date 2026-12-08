@@ -43,6 +43,7 @@ const GROUPS: HotkeyGroup[] = [
         items: [
             { keys: ['Ctrl', 'Shift', 'E'], label: 'Каталог сущностей' },
             { keys: ['Ctrl', 'Shift', 'A'], label: 'Поиск атрибутов' },
+            { keys: ['Ctrl', 'Shift', 'J'], label: 'Поиск связей' },
             { keys: ['Ctrl', 'Shift', 'M'], label: 'Матрица связей' },
             { keys: ['Ctrl', 'Shift', 'B'], label: 'Матрица атрибутов' },
             { keys: ['Ctrl', 'Shift', 'V'], label: 'Валидация модели' },

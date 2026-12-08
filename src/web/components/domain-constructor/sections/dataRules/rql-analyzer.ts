@@ -46,6 +46,8 @@ const ALIAS_ROOTS = new Set(ALIASES.map((a) => a.name.slice(1).toUpperCase()));
 export interface RqlAttrInfo {
   id: string;
   dataType: string;
+  /** Отображаемое имя атрибута (name из схемы) — для подсказок. */
+  name?: string;
   /** Для Reference — сущность, на которую ссылается атрибут. */
   referenceEntity?: string;
   itemDataType?: string;
@@ -181,6 +183,21 @@ export interface ShapeInfo {
   aggregate: string | null;
   /** LIMIT 1 / limit(1) — выборка гарантированно из одной строки. */
   singleRow: boolean;
+}
+
+/**
+ * Ожидаемая форма выражения для поля правила. От эффекта зависит ТОЛЬКО
+ * expression (allowed → набор, default → значение); constraint — «условие
+ * фильтрации допустимых значений» (zod) и condition всегда возвращают true/false.
+ */
+export function rqlExpectForField(
+  fieldName: string,
+  effect: string | null | undefined,
+): "condition" | "set" | "value" {
+  if (fieldName !== "expression") return "condition";
+  if (effect === "allowed") return "set";
+  if (effect === "default") return "value";
+  return "condition";
 }
 
 export function expressionShapeInfo(text: string): ShapeInfo {

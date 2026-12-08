@@ -339,6 +339,101 @@
     line-height: 1.5;
     text-align: center;
 }
+
+/* ============ Настройки редактора ============ */
+
+.editor-settings-menu { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+
+.editor-settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-300, var(--text-400));
+}
+
+.editor-settings-row select {
+    background: var(--bg-800);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text-100);
+    font-size: 12px;
+    padding: 2px 6px;
+}
+
+.editor-settings-stepper { display: inline-flex; align-items: center; gap: 6px; }
+.editor-settings-stepper b { min-width: 20px; text-align: center; color: var(--text-100); }
+
+.editor-settings-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-300, var(--text-400));
+    cursor: pointer;
+    padding: 2px 0;
+}
+
+.editor-settings-check input { accent-color: var(--accent); }
+
+/* ============ Меню «Модель» — трёхколоночное ============ */
+
+.menu--three-col {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 6px 0;
+}
+
+.menu--three-col .menu__col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0 6px;
+}
+
+.menu--three-col .menu__col + .menu__col {
+    border-left: 1px solid var(--border);
+}
+
+.menu--three-col .menu__section {
+    padding: 4px 0;
+}
+
+.menu--three-col .menu__section:first-child {
+    padding-top: 0;
+}
+
+.menu--three-col .menu__label {
+    padding: 6px 6px 4px;
+}
+
+.menu--three-col .menu__item {
+    padding: 6px 8px;
+    gap: 7px;
+}
+
+.menu--three-col .menu__text {
+    font-size: 12px;
+    line-height: 1.25;
+}
+
+.menu--three-col .menu__hotkey {
+    font-size: 9.5px;
+    flex-shrink: 0;
+}
+
+.menu--three-col .menu__hint--footer {
+    grid-column: 1 / -1;
+    padding: 10px 16px 6px;
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--text-500);
+    line-height: 1.5;
+    text-align: center;
+}
+
 /* Popover */
 .popover-wrap {
     position: relative;

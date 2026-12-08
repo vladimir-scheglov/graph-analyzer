@@ -36,6 +36,19 @@ function findOwnerField(model: any, line: number): { line: number; name: string;
     return { line, name: self[2], indent: self[1], value: self[3] };
   }
   const curIndent = indentOf(lineText);
+  // Курсор на строке-контейнере (aggregate:, rule: и т.п.) — берём первое
+  // RQL-поле ниже, пока отступ не вернётся к текущему.
+  if (self && !self[3]) {
+    for (let i = line + 1; i <= model.getLineCount(); i++) {
+      const t = model.getLineContent(i);
+      if (!t.trim() || t.trim().startsWith("#")) continue;
+      if (indentOf(t) <= curIndent) break;
+      const m = t.match(/^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:\s*(.*?)\s*$/);
+      if (m && RQL_FIELDS.has(m[2])) {
+        return { line: i, name: m[2], indent: m[1], value: m[3] };
+      }
+    }
+  }
   for (let i = line - 1; i >= 1; i--) {
     const t = model.getLineContent(i);
     if (!t.trim() || t.trim().startsWith("#")) continue;

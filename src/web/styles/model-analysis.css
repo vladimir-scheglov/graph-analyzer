@@ -1,0 +1,546 @@
+/* ============ Модалки анализа модели ============ */
+
+.analysis-modal .help-modal__title { flex: 1; min-width: 0; }
+
+/* --- Группы (карта правил / UI-правила) --- */
+
+.analysis-group {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    margin-bottom: 10px;
+    background: var(--bg-850);
+}
+
+.analysis-group__head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.analysis-group__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    cursor: pointer;
+}
+
+.analysis-group__title:hover { text-decoration: underline; }
+
+.analysis-group__effects {
+    font-size: 10.5px;
+    color: var(--text-500);
+    font-family: "JetBrains Mono", monospace;
+}
+
+.analysis-rule { margin-left: 6px; }
+
+.analysis-cond--always { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
+.analysis-cond--never { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+.analysis-cond--rql { background: rgba(99, 102, 241, 0.15); color: #818cf8; }
+
+.analysis-rql {
+    margin: 0;
+    padding: 8px;
+    border-radius: 6px;
+    background: var(--bg-900, #0d1117);
+    color: var(--text-200, #c9d1d9);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: auto;
+}
+
+/* --- Карта RQL --- */
+
+.rql-expr__source {
+    margin-top: 6px;
+    max-height: 160px;
+    overflow-y: auto;
+}
+
+.rql-complexity {
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+}
+
+.rql-expr__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.rql-tag {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    padding: 1px 7px;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+
+.rql-tag--fn {
+    background: rgba(99, 102, 241, 0.15);
+    color: #818cf8;
+}
+
+.rql-tag--alias {
+    background: rgba(20, 184, 166, 0.15);
+    color: #2dd4bf;
+}
+
+/* --- Карта примесей --- */
+
+.mixin-cross {
+    background: rgba(168, 85, 247, 0.15);
+    color: #c084fc;
+}
+
+.mixin-conflict {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    font-size: 11.5px;
+    color: var(--text-300, var(--text-400));
+}
+
+.mixin-conflict .material-symbols-outlined { color: #f59e0b; flex-shrink: 0; margin-top: 1px; }
+.mixin-conflict__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mixin-conflict__body b { color: var(--text-200, var(--text-100)); font-weight: 600; }
+
+/* --- Визуализация иерархии --- */
+
+.hier-tree {
+    padding: 8px;
+    border-radius: 6px;
+    background: var(--bg-900, #0d1117);
+    overflow-x: auto;
+}
+
+.hier-node { display: flex; flex-direction: column; gap: 4px; }
+
+.hier-node__row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.hier-children {
+    margin-left: 14px;
+    padding-left: 14px;
+    border-left: 1px dashed var(--border-hover, var(--border));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.hier-edge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(99, 102, 241, 0.12);
+    color: #818cf8;
+    padding: 2px 8px;
+    cursor: pointer;
+    font-size: 10.5px;
+}
+
+.hier-edge:hover { background: rgba(99, 102, 241, 0.25); }
+
+.hier-edge--broken {
+    background: rgba(245, 158, 11, 0.12);
+    color: #f59e0b;
+    border-color: rgba(245, 158, 11, 0.4);
+}
+
+.hier-edge__label { font-family: "JetBrains Mono", monospace; font-weight: 600; }
+.hier-edge__side { opacity: 0.7; font-size: 9.5px; }
+.hier-edge .material-symbols-outlined { font-size: 13px; }
+
+.hier-entity {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-800);
+    color: var(--text-100);
+    padding: 3px 9px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.hier-entity:hover { border-color: var(--accent); }
+.hier-entity--root { border-color: var(--accent); background: rgba(99, 102, 241, 0.1); }
+.hier-entity__tag {
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--accent);
+    opacity: 0.8;
+}
+
+/* --- Чистка модели --- */
+
+.cleanup-issue {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    font-size: 11.5px;
+    color: var(--text-400);
+}
+
+.cleanup-issue__label { flex: 1; min-width: 0; }
+
+.cleanup-issues {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.cleanup-issue-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-800);
+    padding: 6px 10px;
+}
+
+.cleanup-issue-card summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-200, var(--text-100));
+    list-style: none;
+}
+
+.cleanup-issue-card summary::-webkit-details-marker { display: none; }
+.cleanup-issue-card summary .material-symbols-outlined { color: #f59e0b; flex-shrink: 0; }
+.cleanup-issue-card__label { flex: 1; min-width: 0; }
+.cleanup-issue-card summary .help-modal__badge { flex-shrink: 0; }
+
+.cleanup-issue-card__body {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.cleanup-issue-card__line {
+    font-size: 11px;
+    color: var(--text-400);
+    font-family: "JetBrains Mono", monospace;
+    padding: 2px 0;
+    word-break: break-all;
+}
+
+.cleanup-issue-card__line--link {
+    display: block;
+    width: 100%;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 2px 4px;
+    color: var(--text-300, var(--text-400));
+}
+
+.cleanup-issue-card__line--link:hover {
+    background: var(--bg-700, rgba(127, 127, 127, 0.12));
+    color: var(--accent);
+}
+
+.attribute-finder-toolbar__label {
+    font-size: 11.5px;
+    color: var(--text-400);
+    font-weight: 600;
+}
+
+.cleanup-section-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: rgba(99, 102, 241, 0.15);
+    color: #818cf8;
+    white-space: nowrap;
+}
+
+/* --- Матрица доменов --- */
+
+.domain-matrix-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.domain-matrix-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    gap: 10px;
+}
+
+.domain-matrix-legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-500);
+}
+
+.domain-matrix-kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-400);
+    font-size: 10.5px;
+    padding: 3px 9px;
+    cursor: pointer;
+}
+
+.domain-matrix-kind.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+}
+
+.domain-matrix-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.domain-matrix-table {
+    border-collapse: collapse;
+    font-size: 11px;
+}
+
+.domain-matrix-table th,
+.domain-matrix-table td {
+    border: 1px solid var(--border);
+    padding: 4px 6px;
+    text-align: center;
+    min-width: 46px;
+}
+
+.domain-matrix-table thead th {
+    position: sticky;
+    top: 0;
+    background: var(--bg-800);
+    z-index: 2;
+    font-weight: 600;
+    color: var(--text-400);
+}
+
+.domain-matrix-table thead th span {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    max-height: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.domain-matrix-corner {
+    position: sticky;
+    left: 0;
+    z-index: 3 !important;
+    font-size: 9.5px !important;
+    color: var(--text-500) !important;
+}
+
+.domain-matrix-rowhead {
+    position: sticky;
+    left: 0;
+    background: var(--bg-800);
+    z-index: 1;
+    text-align: left !important;
+    font-weight: 600;
+    color: var(--text-300, var(--text-400));
+    white-space: nowrap;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.domain-matrix-cell { cursor: pointer; color: var(--text-100); font-weight: 600; }
+.domain-matrix-cell:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+.domain-matrix-cell.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
+.domain-matrix-cell.diagonal { background: var(--bg-700, rgba(127,127,127,0.1)); cursor: default; }
+
+.domain-matrix-total {
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--bg-850);
+}
+
+.domain-matrix-detail {
+    width: 340px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--border);
+    padding: 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.domain-matrix-detail__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-100);
+}
+
+.domain-matrix-detail__counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.domain-matrix-detail__list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* Каждая зависимость — отдельная карточка */
+.dm-dep {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-800);
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dm-dep__subject {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    border: none;
+    border-radius: 6px;
+    background: rgba(99, 102, 241, 0.15);
+    color: #818cf8;
+    padding: 3px 9px;
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 700;
+    max-width: 100%;
+}
+
+.dm-dep__subject:hover { background: rgba(99, 102, 241, 0.3); }
+
+.dm-dep__subject-text {
+    font-family: "JetBrains Mono", monospace;
+    word-break: break-word;
+    text-align: left;
+}
+
+.dm-dep__sides {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.dm-dep__side {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10.5px;
+    color: var(--text-300, var(--text-400));
+    background: var(--bg-700, rgba(127, 127, 127, 0.12));
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 2px 7px;
+    word-break: break-all;
+}
+
+.dm-dep__sep {
+    color: var(--text-500);
+    font-size: 12px;
+    flex-shrink: 0;
+}
+
+/* Закреплённая строка «Входящие» внизу скролла */
+.domain-matrix-footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg-800);
+    z-index: 2;
+    border-top: 2px solid var(--border);
+}
+
+.domain-matrix-rowhead.domain-matrix-footer {
+    z-index: 3;
+}
+
+/* --- Читабельная ссылка на атрибут-потребитель (без обрезания, оригинальный регистр) --- */
+
+.analysis-usage-ref {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+    padding: 4px 6px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+}
+
+.analysis-usage-ref:hover { background: var(--bg-700, rgba(127, 127, 127, 0.12)); }
+
+.analysis-usage-ref__name {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    color: var(--text-100);
+    word-break: break-word;
+}
+
+.analysis-usage-ref__domain {
+    font-size: 10px;
+    color: var(--text-500);
+    word-break: break-all;
+}

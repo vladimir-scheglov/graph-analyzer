@@ -1,0 +1,590 @@
+/* ============ Linkage Finder — поиск связей и цепочки ============ */
+
+.linkage-finder-modal .help-modal__title {
+    flex: 1;
+    min-width: 0;
+}
+
+/* --- Табы в шапке --- */
+
+.lf-tabs {
+    display: flex;
+    gap: 4px;
+    margin-right: 12px;
+    background: var(--bg-800);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+}
+
+.lf-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-400);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.lf-tab:hover { color: var(--text-100); }
+
+.lf-tab.active {
+    background: var(--accent);
+    color: #fff;
+}
+
+/* --- Комбобокс сущности --- */
+
+.lf-combo {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-800);
+    min-width: 0;
+}
+
+.lf-combo:focus-within { border-color: var(--accent); }
+
+.lf-combo .entity-search-input { min-width: 0; }
+
+.lf-combo__value {
+    flex: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    text-align: left;
+}
+
+.lf-combo__id {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-100);
+    white-space: nowrap;
+}
+
+.lf-combo__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-400);
+    font-size: 11px;
+}
+
+.lf-combo__domain {
+    color: var(--text-500);
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 45%;
+}
+
+/* Список рендерится порталом в body с fixed-позиционированием (inline style) */
+.lf-combo__list {
+    overflow-y: auto;
+    background: var(--bg-800);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    padding: 4px;
+}
+
+.lf-combo__opt {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+}
+
+.lf-combo__opt.active { background: var(--bg-700, rgba(127, 127, 127, 0.15)); }
+
+/* Недостижимые из «Откуда» варианты в комбобоксе «Куда» */
+.lf-combo__opt--unreachable { opacity: 0.55; }
+
+.lf-combo__unreachable {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.lf-combo__empty {
+    padding: 10px;
+    color: var(--text-500);
+    font-size: 11.5px;
+    font-style: italic;
+    text-align: center;
+}
+
+/* --- Сегментированный переключатель стороны --- */
+
+.lf-segmented {
+    display: flex;
+    gap: 2px;
+    background: var(--bg-800);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px;
+}
+
+.lf-segmented__btn {
+    flex: 1;
+    padding: 4px 6px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-400);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.lf-segmented__btn.active {
+    background: var(--accent);
+    color: #fff;
+}
+
+.lf-flag {
+    display: flex;
+    width: 100%;
+}
+
+.lf-flag .attribute-finder-flag-count { margin-left: auto; }
+
+/* --- Карточка связи --- */
+
+.lf-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    background: var(--bg-800);
+}
+
+.lf-card.active { border-color: var(--accent); }
+
+.lf-card__row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.lf-card__row + .lf-card__row { margin-top: 6px; }
+
+.lf-card__id {
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--accent);
+    cursor: pointer;
+}
+
+.lf-card__id:hover { text-decoration: underline; }
+
+.lf-card__name {
+    color: var(--text-300, var(--text-400));
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 320px;
+}
+
+.lf-card__type {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: rgba(99, 102, 241, 0.15);
+    color: #818cf8;
+    white-space: nowrap;
+}
+
+.lf-card__badge {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: rgba(127, 127, 127, 0.14);
+    color: var(--text-400);
+    white-space: nowrap;
+}
+
+.lf-card__match {
+    font-size: 10.5px;
+    font-style: italic;
+    color: var(--text-500);
+}
+
+.lf-card__domain {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--text-500);
+    font-family: "JetBrains Mono", monospace;
+    white-space: nowrap;
+}
+
+.lf-card__sides { align-items: center; }
+
+.lf-card__arrow {
+    color: var(--text-500);
+    font-size: 14px;
+}
+
+.lf-card__actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.lf-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    padding: 4px 8px;
+    cursor: pointer;
+    min-width: 0;
+}
+
+.lf-side:hover { border-color: var(--accent); }
+
+.lf-side__num {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--text-500);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    width: 15px;
+    height: 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.lf-side__id {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-100);
+    white-space: nowrap;
+}
+
+.lf-side__name {
+    color: var(--text-500);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 180px;
+}
+
+.lf-side__missing {
+    color: var(--danger, #ef4444);
+    font-size: 10.5px;
+    font-style: italic;
+}
+
+.lf-card__details {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lf-card__detail-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-500);
+    margin-bottom: 4px;
+}
+
+.lf-card__attr {
+    display: grid;
+    grid-template-columns: minmax(120px, 220px) 110px 1fr;
+    gap: 8px;
+    padding: 2px 0;
+    font-size: 11.5px;
+}
+
+.lf-card__attr-id {
+    font-family: "JetBrains Mono", monospace;
+    color: var(--text-100);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lf-card__attr-type { color: #818cf8; font-size: 11px; }
+
+.lf-card__attr-name {
+    color: var(--text-500);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lf-card__detail-line {
+    font-size: 11.5px;
+    color: var(--text-400);
+}
+
+.lf-card__badge--warn {
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+}
+
+/* --- Строка использования --- */
+
+.lf-card__usage {
+    display: grid;
+    grid-template-columns: 150px minmax(140px, 1fr) minmax(100px, 1fr) auto;
+    gap: 8px;
+    align-items: baseline;
+    width: 100%;
+    padding: 4px 6px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    font-size: 11.5px;
+}
+
+.lf-card__usage:hover { background: var(--bg-700, rgba(127, 127, 127, 0.12)); }
+
+.lf-card__usage-group {
+    color: #818cf8;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.lf-card__usage-title {
+    font-family: "JetBrains Mono", monospace;
+    color: var(--text-100);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lf-card__usage-hint {
+    color: var(--text-500);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lf-card__usage-domain {
+    color: var(--text-500);
+    font-size: 10.5px;
+    white-space: nowrap;
+}
+
+/* --- Таб «Цепочки» --- */
+
+.lf-chains {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.lf-chains__controls {
+    flex-shrink: 0;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.lf-chains__endpoints {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.lf-chains__endpoint {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.lf-chains__label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-500);
+}
+
+.lf-chains__opts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.lf-chains__opts .lf-flag { width: auto; }
+
+.lf-chains__results {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 14px;
+}
+
+.lf-chains__meta {
+    font-size: 11.5px;
+    color: var(--text-400);
+    margin-bottom: 10px;
+}
+
+.lf-chains__warn { color: #f59e0b; }
+
+.lf-chain {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-800);
+    padding: 8px 10px;
+    margin-bottom: 8px;
+}
+
+.lf-chain__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-400);
+    margin-bottom: 8px;
+}
+
+.lf-chain__head-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.lf-chain__steps {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.lf-chain__entity {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    padding: 4px 9px;
+    cursor: pointer;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-100);
+}
+
+.lf-chain__entity:hover { border-color: var(--accent); }
+
+.lf-chain__entity-domain {
+    font-size: 9.5px;
+    font-weight: 400;
+    color: var(--text-500);
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lf-chain__via {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    border-radius: 10px;
+    padding: 3px 9px;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.lf-chain__via--linkage {
+    background: rgba(99, 102, 241, 0.15);
+    color: #818cf8;
+}
+
+.lf-chain__via--reference {
+    background: rgba(168, 85, 247, 0.15);
+    color: #c084fc;
+}
+
+.lf-chain__via--transitive {
+    background: rgba(20, 184, 166, 0.15);
+    color: #2dd4bf;
+}
+
+.lf-chain__via--inheritance {
+    background: rgba(127, 127, 127, 0.14);
+    color: var(--text-400);
+    cursor: default;
+}
+
+.lf-chain__via-arrow { font-size: 12px; }
+
+.lf-chain__via-label {
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 600;
+}
+
+.lf-chain__via-type {
+    font-size: 9.5px;
+    opacity: 0.75;
+}

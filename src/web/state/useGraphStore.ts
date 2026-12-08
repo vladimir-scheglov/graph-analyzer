@@ -339,6 +339,37 @@ export interface GraphState {
   attributeFinderOpen: boolean;
   setAttributeFinderOpen: (v: boolean) => void;
 
+  linkageFinderOpen: boolean;
+  setLinkageFinderOpen: (v: boolean) => void;
+  /** Предзаполнение при открытии из других модалок (кросс-навигация). */
+  linkageFinderInitial: {
+    tab?: "search" | "chains";
+    sideFqid?: string | null;
+    chainFrom?: string | null;
+  } | null;
+  setLinkageFinderInitial: (
+    v: { tab?: "search" | "chains"; sideFqid?: string | null; chainFrom?: string | null } | null,
+  ) => void;
+
+  dataTypeCatalogOpen: boolean;
+  setDataTypeCatalogOpen: (v: boolean) => void;
+  modelCleanupOpen: boolean;
+  setModelCleanupOpen: (v: boolean) => void;
+  dataRulesMapOpen: boolean;
+  setDataRulesMapOpen: (v: boolean) => void;
+  domainMatrixOpen: boolean;
+  setDomainMatrixOpen: (v: boolean) => void;
+  uiRulesAnalyzerOpen: boolean;
+  setUiRulesAnalyzerOpen: (v: boolean) => void;
+  rqlMapOpen: boolean;
+  setRqlMapOpen: (v: boolean) => void;
+  actionCatalogOpen: boolean;
+  setActionCatalogOpen: (v: boolean) => void;
+  mixinMapOpen: boolean;
+  setMixinMapOpen: (v: boolean) => void;
+  hierarchyAnalyzerOpen: boolean;
+  setHierarchyAnalyzerOpen: (v: boolean) => void;
+
   entityCatalogInitialFqid: string | null;
   setEntityCatalogInitialFqid: (fqid: string | null) => void;
 
@@ -675,6 +706,30 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 
   attributeFinderOpen: false,
   setAttributeFinderOpen: (v) => set({ attributeFinderOpen: v }),
+
+  linkageFinderOpen: false,
+  setLinkageFinderOpen: (v) => set({ linkageFinderOpen: v }),
+  linkageFinderInitial: null,
+  setLinkageFinderInitial: (v) => set({ linkageFinderInitial: v }),
+
+  dataTypeCatalogOpen: false,
+  setDataTypeCatalogOpen: (v) => set({ dataTypeCatalogOpen: v }),
+  modelCleanupOpen: false,
+  setModelCleanupOpen: (v) => set({ modelCleanupOpen: v }),
+  dataRulesMapOpen: false,
+  setDataRulesMapOpen: (v) => set({ dataRulesMapOpen: v }),
+  domainMatrixOpen: false,
+  setDomainMatrixOpen: (v) => set({ domainMatrixOpen: v }),
+  uiRulesAnalyzerOpen: false,
+  setUiRulesAnalyzerOpen: (v) => set({ uiRulesAnalyzerOpen: v }),
+  rqlMapOpen: false,
+  setRqlMapOpen: (v) => set({ rqlMapOpen: v }),
+  actionCatalogOpen: false,
+  setActionCatalogOpen: (v) => set({ actionCatalogOpen: v }),
+  mixinMapOpen: false,
+  setMixinMapOpen: (v) => set({ mixinMapOpen: v }),
+  hierarchyAnalyzerOpen: false,
+  setHierarchyAnalyzerOpen: (v) => set({ hierarchyAnalyzerOpen: v }),
 
   entityCatalogInitialFqid: null,
   setEntityCatalogInitialFqid: (fqid) =>

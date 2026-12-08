@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "./args";
 import { printHelp } from "./help";
+import { runInteractive } from "./interactive";
 import { serveLocal } from "./commands/serve-local";
 import { serveRemote } from "./commands/serve-remote";
 import { serveHybrid } from "./commands/serve-hybrid";
@@ -52,8 +53,39 @@ export async function run(argv: string[]): Promise<void> {
   const localArg = args.positional[0];
 
   if (!serverArg && !localArg) {
-    printHelp();
-    process.exit(1);
+    // Без аргументов в TTY — интерактивный мастер запуска.
+    if (!process.stdin.isTTY) {
+      printHelp();
+      process.exit(1);
+    }
+    const plan = await runInteractive();
+    if (!plan) process.exit(0);
+    if (plan.mode === "local") {
+      serveLocal(plan.dir, plan.port);
+      return;
+    }
+    if (plan.mode === "hybrid") {
+      await serveHybrid({
+        localDir: plan.dir,
+        server: plan.server,
+        username: plan.username,
+        password: plan.password,
+        port: plan.port,
+        secure: plan.secure,
+      });
+      return;
+    }
+    await serveRemote({
+      server: plan.server,
+      username: plan.username,
+      password: plan.password,
+      login: plan.username,
+      port: plan.port,
+      refresh: plan.refresh,
+      resetCache: plan.resetCache,
+      secure: plan.secure,
+    });
+    return;
   }
 
   const port = parsePort(args.flags.port ?? args.positional[1]);

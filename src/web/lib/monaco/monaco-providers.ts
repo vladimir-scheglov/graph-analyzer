@@ -11222,8 +11222,6 @@ export function registerMonacoProviders(monaco: any): void {
 
       const links: any[] = [];
       const text = model.getValue();
-      if (text.indexOf("/") === -1) return cacheResult({ links: [] });
-
       const lines = text.split("\n");
       const fqidRegex = /([a-z0-9][\w.-]*\.[a-z0-9][\w.-]*)\/([A-Za-z][\w]*)/g;
 
@@ -11234,6 +11232,37 @@ export function registerMonacoProviders(monaco: any): void {
           domainToFile.set(n.data.domainId.toLowerCase(), n.data.filePath);
         }
       }
+
+      // Локальные пользовательские dataType → переход к типу (cmd+клик)
+      const curDomain = (ctx.currentDomainId || "").toLowerCase();
+      const curFile = curDomain ? domainToFile.get(curDomain) : undefined;
+      if (curFile && ctx.modelIndex) {
+        const customTypes = new Set(
+          ctx.modelIndex.dataTypes
+            .filter((t) => t.domainId.toLowerCase() === curDomain)
+            .map((t) => t.id.toLowerCase()),
+        );
+        const dtRe = /^(\s*(?:-\s+)?dataType\s*:\s*)(["']?)([A-Za-z][\w]*)\2\s*$/;
+        for (let i = 0; i < lines.length; i++) {
+          const dm = dtRe.exec(lines[i]);
+          if (!dm) continue;
+          const typeId = dm[3];
+          if (!customTypes.has(typeId.toLowerCase())) continue;
+          const valueStart = lines[i].indexOf(typeId, dm[1].length);
+          if (valueStart < 0) continue;
+          const fqid = `${ctx.currentDomainId}/${typeId}`;
+          const uri = monaco.Uri.parse("command:dg-open-fqid").with({
+            query: JSON.stringify({ filePath: curFile, fqid }),
+          });
+          links.push({
+            range: new monaco.Range(i + 1, valueStart + 1, i + 1, valueStart + 1 + typeId.length),
+            url: uri,
+            tooltip: `Открыть тип ${fqid}`,
+          });
+        }
+      }
+
+      if (text.indexOf("/") === -1) return cacheResult({ links });
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -11663,6 +11692,38 @@ export function registerMonacoProviders(monaco: any): void {
             },
           });
         });
+
+        // ── Конвертация локальной ссылки в FQID (рефакторинг, без маркера) ──
+        try {
+          const ln = range.startLineNumber;
+          const lineText = model.getLineContent(ln);
+          const m = lineText.match(
+            /^(\s*(?:-\s+)?(?:referenceEntity|itemReferenceEntity|inherits|entity|linkage|sequence|side1|side2)\s*:\s*)(["']?)([A-Za-z][\w]*)\2\s*$/,
+          );
+          if (m && ctx.currentDomainId && !m[3].includes("/")) {
+            const value = m[3];
+            const valueStart = lineText.indexOf(value, m[1].length);
+            if (valueStart >= 0) {
+              addActionOnce({
+                title: `🔗 Конвертировать в FQID: ${ctx.currentDomainId}/${value}`,
+                kind: "quickfix",
+                command: {
+                  id: "dg-apply-edit",
+                  title: "Apply",
+                  arguments: [
+                    {
+                      startLineNumber: ln,
+                      startColumn: valueStart + 1,
+                      endLineNumber: ln,
+                      endColumn: valueStart + 1 + value.length,
+                      text: `${ctx.currentDomainId}/${value}`,
+                    },
+                  ],
+                },
+              });
+            }
+          }
+        } catch { /* ignore */ }
 
         return { actions, dispose: () => {} };
       },

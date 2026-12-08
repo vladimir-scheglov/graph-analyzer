@@ -118,8 +118,8 @@ export function completionAt(text: string, offset: number, ctx: RqlContextInfo):
     const hit = (s: string) => !q || low(s).includes(q);
     const current = ctx.currentDomain ?? "";
     const items: Sug[] = [];
-    const pushAttrs = (list: Array<{ id: string; dataType: string }>, prefix: string, group: string) => {
-        for (const a of list) if (hit(a.id)) items.push({ label: `${prefix}.${a.id}`, insert: `${prefix}.${a.id}`, detail: a.dataType, group, kind: "attr" });
+    const pushAttrs = (list: Array<{ id: string; dataType: string; name?: string }>, prefix: string, group: string) => {
+        for (const a of list) if (hit(a.id)) items.push({ label: `${prefix}.${a.id}`, insert: `${prefix}.${a.id}`, detail: a.name && low(a.name) !== low(a.id) ? `${a.dataType} · ${a.name}` : a.dataType, group, kind: "attr" });
     };
 
     if (c.kind === "member") {
@@ -199,6 +199,8 @@ export function completionAt(text: string, offset: number, ctx: RqlContextInfo):
     }
 
     if (c.prefix.length >= 1) {
+        for (const a of ctx.entityAttrs) if (hit(a.id)) items.push({ label: a.id, insert: a.id, detail: `${a.dataType}${a.name && low(a.name) !== low(a.id) ? ` · ${a.name}` : ""} · неявный @doc`, group: ctx.ruleEntity ? `Атрибуты ${ctx.ruleEntity}` : "Атрибуты сущности", kind: "attr" });
+        for (const a of SYS_ATTRS) if (hit(a.id) && !ctx.entityAttrs.some((x) => low(x.id) === low(a.id))) items.push({ label: a.id, insert: a.id, detail: a.dataType, group: "Системные", kind: "attr" });
         for (const f of FUNCTIONS) {
             if (!hit(f.name)) continue;
             const sk = QUERY_SKELETONS[low(f.name)];
@@ -362,6 +364,7 @@ function ensureLanguage(m: any) {
                     t += ` · элементы \`${a.itemDataType}\``;
                     if (a.itemReferenceEntity) t += ` (→ \`${a.itemReferenceEntity}\`)`;
                 }
+                if (a.name && low(a.name) !== low(a.id)) t += ` · ${a.name}`;
                 return t;
             };
             if (mm) {
@@ -411,6 +414,20 @@ function ensureLanguage(m: any) {
                 if (b) { describe(b); return { range, contents: md }; }
                 const sys = ALIASES.find((a) => low(a.name) === `@${low(am[1])}`);
                 if (sys) return { range, contents: [{ value: `**${sys.name}**` }, { value: sys.detail }] };
+            }
+            // Голый идентификатор — неявное обращение к атрибуту сущности
+            // правила (без @doc): система ищет поле в основной сущности.
+            if (!token.startsWith("@") && /^[A-Za-z_]\w*$/.test(token)) {
+                const up = token.toUpperCase();
+                const isKw = KEYWORDS.some((k) => k.toUpperCase() === up);
+                const attr = !isKw
+                    ? ctx.entityAttrs.find((a) => low(a.id) === low(token))
+                    : undefined;
+                if (attr) {
+                    md.push({ value: `**${attr.id}** · атрибут сущности правила \`${ctx.ruleEntity ?? "—"}\` (неявный @doc)` });
+                    md.push({ value: fmtType(attr) });
+                    return { range, contents: md };
+                }
             }
             const fn = findFn(token);
             if (fn) {
@@ -1000,20 +1017,20 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                                     <b>{ctx.ruleEntity ?? "Сущность правила"}</b>
                                     <span>{scopeAttrs.length} атрибутов · вставка по клику</span>
                                 </div>
-                                {scopeAttrs.filter((a) => match(a.id)).map((a) => (
+                                {scopeAttrs.filter((a) => match(a.id) || (!!a.name && match(a.name))).map((a) => (
                                     <button key={a.id} className="rs-card" onClick={() => insertText(`${aliasPrefix}.${a.id}`)}>
                                         <code className="rs-card__token">{aliasPrefix}.{a.id}</code>
-                                        <span className="rs-card__type">{a.dataType}</span>
+                                        <span className="rs-card__type">{a.dataType}{a.name && low(a.name) !== low(a.id) ? ` · ${a.name}` : ""}</span>
                                         <span className="rs-card__go">Вставить</span>
                                     </button>
                                 ))}
                                 {ctx.candidateAttrs && ctx.candidateAttrs.length > 0 && (
                                     <>
                                         <div className="rs-sec__head"><b>Справочник · {ctx.candidateEntity}</b><span>атрибуты выбираемых объектов</span></div>
-                                        {ctx.candidateAttrs.filter((a) => match(a.id)).map((a) => (
+                                        {ctx.candidateAttrs.filter((a) => match(a.id) || (!!a.name && match(a.name))).map((a) => (
                                             <button key={a.id} className="rs-card rs-card--cand" onClick={() => insertText(`@item.${a.id}`)}>
                                                 <code className="rs-card__token">@item.{a.id}</code>
-                                                <span className="rs-card__type">{a.dataType}</span>
+                                                <span className="rs-card__type">{a.dataType}{a.name && low(a.name) !== low(a.id) ? ` · ${a.name}` : ""}</span>
                                                 <span className="rs-card__go">Вставить</span>
                                             </button>
                                         ))}

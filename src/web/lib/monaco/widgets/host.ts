@@ -161,8 +161,9 @@ export function setupWidgetHost(
         opts.getDomain(),
       );
 
-      // Собираем actions от всех виджетов, берём самый приоритетный непустой.
-      // Остальные присоединяем, если тот же приоритет (группируем).
+      // Собираем actions от всех виджетов в порядке приоритета и показываем
+      // ВСЕ: раньше брался только самый приоритетный виджет, и он мог
+      // полностью скрыть кнопку RQL-песочницы на той же строке.
       const ranked = defs
         .map((d) => ({ def: d, acts: d.getActions(ctx) }))
         .filter((x) => x.acts.length > 0)
@@ -176,7 +177,12 @@ export function setupWidgetHost(
         return;
       }
 
-      currentActions = ranked[0].acts;
+      const seenIds = new Set<string>();
+      currentActions = ranked.flatMap((r) => r.acts).filter((a) => {
+        if (seenIds.has(a.id)) return false;
+        seenIds.add(a.id);
+        return true;
+      });
       currentCtx = ctx;
       currentLine = position.lineNumber;
       render();

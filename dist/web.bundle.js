@@ -252,9 +252,9 @@ function clusterLayout(nodes, edges, getKeyForDepth) {
       return { node: n, x, y };
     });
     const laid = raw.map(
-      (item) => Object.assign({}, item.node, {
-        __x: item.x - minX,
-        __y: item.y - minY
+      (item2) => Object.assign({}, item2.node, {
+        __x: item2.x - minX,
+        __y: item2.y - minY
       })
     );
     groupLayouts.set(ns, {
@@ -689,6 +689,28 @@ var init_useGraphStore = __esm({
       setEntityCatalogOpen: (v) => set3({ entityCatalogOpen: v }),
       attributeFinderOpen: false,
       setAttributeFinderOpen: (v) => set3({ attributeFinderOpen: v }),
+      linkageFinderOpen: false,
+      setLinkageFinderOpen: (v) => set3({ linkageFinderOpen: v }),
+      linkageFinderInitial: null,
+      setLinkageFinderInitial: (v) => set3({ linkageFinderInitial: v }),
+      dataTypeCatalogOpen: false,
+      setDataTypeCatalogOpen: (v) => set3({ dataTypeCatalogOpen: v }),
+      modelCleanupOpen: false,
+      setModelCleanupOpen: (v) => set3({ modelCleanupOpen: v }),
+      dataRulesMapOpen: false,
+      setDataRulesMapOpen: (v) => set3({ dataRulesMapOpen: v }),
+      domainMatrixOpen: false,
+      setDomainMatrixOpen: (v) => set3({ domainMatrixOpen: v }),
+      uiRulesAnalyzerOpen: false,
+      setUiRulesAnalyzerOpen: (v) => set3({ uiRulesAnalyzerOpen: v }),
+      rqlMapOpen: false,
+      setRqlMapOpen: (v) => set3({ rqlMapOpen: v }),
+      actionCatalogOpen: false,
+      setActionCatalogOpen: (v) => set3({ actionCatalogOpen: v }),
+      mixinMapOpen: false,
+      setMixinMapOpen: (v) => set3({ mixinMapOpen: v }),
+      hierarchyAnalyzerOpen: false,
+      setHierarchyAnalyzerOpen: (v) => set3({ hierarchyAnalyzerOpen: v }),
       entityCatalogInitialFqid: null,
       setEntityCatalogInitialFqid: (fqid) => set3({ entityCatalogInitialFqid: fqid }),
       entityMatrixOpen: false,
@@ -2347,7 +2369,7 @@ import { useCallback, useEffect as useEffect2, useMemo as useMemo6, useRef } fro
 function useTooltip() {
   const setTooltip = useGraphStore((s) => s.setTooltip);
   const hideTimer = useRef(null);
-  const cache5 = useRef(/* @__PURE__ */ new Map());
+  const cache7 = useRef(/* @__PURE__ */ new Map());
   useEffect2(() => {
     const onMove = (e) => {
       window.__lastMouse = { x: e.clientX, y: e.clientY };
@@ -2420,10 +2442,10 @@ function useTooltip() {
       if (hideTimer.current)
         clearTimeout(hideTimer.current);
       hideTimer.current = setTimeout(() => {
-        let html = cache5.current.get(nodeId);
+        let html = cache7.current.get(nodeId);
         if (!html) {
           html = htmlBuilder();
-          cache5.current.set(nodeId, html);
+          cache7.current.set(nodeId, html);
         }
         show(html, event);
       }, SHOW_DELAY);
@@ -2431,7 +2453,7 @@ function useTooltip() {
     [show]
   );
   const clearCache = useCallback(() => {
-    cache5.current.clear();
+    cache7.current.clear();
   }, []);
   return useMemo6(
     () => ({ show, hide, scheduleHide, showForNode, clearCache }),
@@ -2604,6 +2626,11 @@ function useHotkeys() {
           if (code === "KeyA") {
             e.preventDefault();
             useGraphStore.getState().setAttributeFinderOpen(true);
+            return;
+          }
+          if (code === "KeyJ") {
+            e.preventDefault();
+            useGraphStore.getState().setLinkageFinderOpen(true);
             return;
           }
           if (code === "KeyM") {
@@ -5028,9 +5055,9 @@ function exportStatsMarkdown(nodes, edges, counts, isolatedCount, cyclesCount, t
     lines.push("");
     lines.push("| # | \u0414\u043E\u043C\u0435\u043D | \u0421\u0432\u044F\u0437\u0435\u0439 |");
     lines.push("| ---: | --- | ---: |");
-    topConnected.forEach((item, i) => {
+    topConnected.forEach((item2, i) => {
       lines.push(
-        `| ${i + 1} | \`${item.node.data.domainId}\` | ${item.degree} |`
+        `| ${i + 1} | \`${item2.node.data.domainId}\` | ${item2.degree} |`
       );
     });
     lines.push("");
@@ -5040,9 +5067,9 @@ function exportStatsMarkdown(nodes, edges, counts, isolatedCount, cyclesCount, t
     lines.push("");
     lines.push("| # | \u0414\u043E\u043C\u0435\u043D | Health |");
     lines.push("| ---: | --- | ---: |");
-    worstHealth.slice(0, 20).forEach((item, i) => {
+    worstHealth.slice(0, 20).forEach((item2, i) => {
       lines.push(
-        `| ${i + 1} | \`${item.node.data.domainId}\` | ${item.health}/100 |`
+        `| ${i + 1} | \`${item2.node.data.domainId}\` | ${item2.health}/100 |`
       );
     });
     lines.push("");
@@ -5375,9 +5402,9 @@ function generateMarkdownReport(ctx2) {
   lines.push("");
   lines.push("| # | \u0414\u043E\u043C\u0435\u043D | \u0421\u0432\u044F\u0437\u0435\u0439 |");
   lines.push("| ---: | --- | ---: |");
-  topConnected.forEach((item, i) => {
+  topConnected.forEach((item2, i) => {
     lines.push(
-      "| " + (i + 1) + " | `" + item.node.data.domainId + "` | " + item.degree + " |"
+      "| " + (i + 1) + " | `" + item2.node.data.domainId + "` | " + item2.degree + " |"
     );
   });
   lines.push("");
@@ -5385,9 +5412,9 @@ function generateMarkdownReport(ctx2) {
   lines.push("");
   lines.push("| # | \u0414\u043E\u043C\u0435\u043D | Health |");
   lines.push("| ---: | --- | ---: |");
-  worstHealth.forEach((item, i) => {
+  worstHealth.forEach((item2, i) => {
     lines.push(
-      "| " + (i + 1) + " | `" + item.node.data.domainId + "` | " + item.health + "/100 |"
+      "| " + (i + 1) + " | `" + item2.node.data.domainId + "` | " + item2.health + "/100 |"
     );
   });
   lines.push("");
@@ -5401,10 +5428,10 @@ function generateMarkdownReport(ctx2) {
     lines.push("## \u0411\u0438\u0442\u044B\u0435 FQID-\u0441\u0441\u044B\u043B\u043A\u0438");
     lines.push("");
     const byFrom = /* @__PURE__ */ new Map();
-    allRefs.forEach((item) => {
-      if (!byFrom.has(item.from))
-        byFrom.set(item.from, []);
-      byFrom.get(item.from).push(item.ref);
+    allRefs.forEach((item2) => {
+      if (!byFrom.has(item2.from))
+        byFrom.set(item2.from, []);
+      byFrom.get(item2.from).push(item2.ref);
     });
     byFrom.forEach((refs, from) => {
       lines.push("### " + from);
@@ -8132,19 +8159,11 @@ function ModelMenu({ close }) {
     fn();
     close();
   };
-  const leftColumn = [
+  const column1 = [
     {
-      id: "overview",
-      label: "\u041E\u0431\u0437\u043E\u0440 \u043C\u043E\u0434\u0435\u043B\u0438",
+      id: "catalogs",
+      label: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433\u0438",
       items: [
-        {
-          icon: "dashboard",
-          label: "Health Dashboard",
-          hotkey: "\u21E7\u2318H",
-          onClick: run(
-            () => useGraphStore.getState().setHealthDashboardOpen(true)
-          )
-        },
         {
           icon: "menu_book",
           label: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439",
@@ -8155,11 +8174,39 @@ function ModelMenu({ close }) {
           })
         },
         {
+          icon: "data_object",
+          label: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u0442\u0438\u043F\u043E\u0432 \u0434\u0430\u043D\u043D\u044B\u0445",
+          onClick: run(
+            () => useGraphStore.getState().setDataTypeCatalogOpen(true)
+          )
+        },
+        {
+          icon: "bolt",
+          label: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439",
+          onClick: run(
+            () => useGraphStore.getState().setActionCatalogOpen(true)
+          )
+        },
+        {
           icon: "search",
           label: "\u041F\u043E\u0438\u0441\u043A \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u043E\u0432",
           hotkey: "\u21E7\u2318A",
           onClick: run(() => setAttributeFinderOpen(true))
         },
+        {
+          icon: "hub",
+          label: "\u041F\u043E\u0438\u0441\u043A \u0441\u0432\u044F\u0437\u0435\u0439",
+          hotkey: "\u21E7\u2318J",
+          onClick: run(
+            () => useGraphStore.getState().setLinkageFinderOpen(true)
+          )
+        }
+      ]
+    },
+    {
+      id: "matrices",
+      label: "\u041C\u0430\u0442\u0440\u0438\u0446\u044B",
+      items: [
         {
           icon: "grid_on",
           label: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u0441\u0432\u044F\u0437\u0435\u0439",
@@ -8175,106 +8222,34 @@ function ModelMenu({ close }) {
           )
         },
         {
+          icon: "grid_on",
+          label: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0441\u0442\u0435\u0439 \u0434\u043E\u043C\u0435\u043D\u043E\u0432",
+          onClick: run(
+            () => useGraphStore.getState().setDomainMatrixOpen(true)
+          )
+        }
+      ]
+    }
+  ];
+  const column2 = [
+    {
+      id: "graphs",
+      label: "\u0413\u0440\u0430\u0444\u044B \u0438 \u0438\u0435\u0440\u0430\u0440\u0445\u0438\u044F",
+      items: [
+        {
           icon: "account_tree",
           label: "\u0413\u0440\u0430\u0444 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439",
           hotkey: "\u21E7\u2318K",
           onClick: run(
             () => useGraphStore.getState().setEntityGraphOpen(true)
           )
-        }
-      ]
-    },
-    {
-      id: "graphs-search",
-      label: "\u0413\u0440\u0430\u0444\u044B \u0438 \u043F\u043E\u0438\u0441\u043A",
-      items: [
+        },
         {
           icon: "schema",
           label: "\u0413\u0440\u0430\u0444 \u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0441\u0442\u0435\u0439 views",
           hotkey: "\u21E7\u2318R",
           onClick: run(
             () => useGraphStore.getState().setViewGraphOpen(true)
-          )
-        },
-        {
-          icon: "search",
-          label: "\u041F\u043E\u043B\u043D\u043E\u0442\u0435\u043A\u0441\u0442\u043E\u0432\u044B\u0439 \u043F\u043E\u0438\u0441\u043A",
-          hotkey: "\u21E7\u2318U",
-          onClick: run(
-            () => useGraphStore.getState().setYamlFulltextSearchOpen(true)
-          )
-        },
-        {
-          icon: "history_edu",
-          label: "CHANGELOG \u0438 \u0432\u0435\u0440\u0441\u0438\u0438",
-          hotkey: "\u21E7\u2318O",
-          onClick: run(
-            () => useGraphStore.getState().setChangelogOpen(true)
-          )
-        }
-      ]
-    }
-  ];
-  const qualityItems = [
-    {
-      icon: "rule",
-      label: "\u041B\u0438\u043D\u0442\u0435\u0440 \u0441\u0445\u0435\u043C",
-      hotkey: "\u21E7\u2318L",
-      onClick: run(
-        () => useGraphStore.getState().setLintOpen(true)
-      )
-    },
-    {
-      icon: "verified",
-      label: "\u0412\u0430\u043B\u0438\u0434\u0430\u0446\u0438\u044F \u043C\u043E\u0434\u0435\u043B\u0438",
-      hotkey: "\u21E7\u2318V",
-      onClick: run(
-        () => useGraphStore.getState().setModelValidationOpen(true)
-      )
-    },
-    ...validationAvailable ? [
-      {
-        icon: "cloud_upload",
-        label: "\u041C\u0430\u0441\u0441\u043E\u0432\u0430\u044F \u0432\u0430\u043B\u0438\u0434\u0430\u0446\u0438\u044F",
-        onClick: run(
-          () => useGraphStore.getState().setValidationOpen(true)
-        )
-      }
-    ] : [],
-    {
-      icon: "shield_lock",
-      label: "PII-\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B",
-      hotkey: "\u21E7\u2318P",
-      onClick: run(
-        () => useGraphStore.getState().setPiiOpen(true)
-      )
-    },
-    {
-      icon: "scatter_plot",
-      label: "\u0410\u0440\u0445\u0438\u0442\u0435\u043A\u0442\u0443\u0440\u043D\u044B\u0435 \u043C\u0435\u0442\u0440\u0438\u043A\u0438",
-      hotkey: "\u21E7\u2318Y",
-      onClick: run(
-        () => useGraphStore.getState().setMartinOpen(true)
-      )
-    }
-  ];
-  const rightColumn = [
-    {
-      id: "analysis",
-      label: "\u0410\u043D\u0430\u043B\u0438\u0437",
-      items: [
-        {
-          icon: "inventory_2",
-          label: "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043A\u0438",
-          onClick: run(
-            () => useGraphStore.getState().setTopoOpen(true)
-          )
-        },
-        {
-          icon: "menu_book",
-          label: "\u041F\u0443\u0442\u044C \u0438\u0437\u0443\u0447\u0435\u043D\u0438\u044F",
-          onClick: run(
-            () => useGraphStore.getState().setLearningPathOpen(true)
           )
         },
         {
@@ -8285,23 +8260,66 @@ function ModelMenu({ close }) {
             st.setEntityHierarchyInitialKey(null);
             st.setEntityHierarchyOpen(true);
           })
+        },
+        {
+          icon: "extension",
+          label: "\u041A\u0430\u0440\u0442\u0430 \u043F\u0440\u0438\u043C\u0435\u0441\u0435\u0439",
+          onClick: run(
+            () => useGraphStore.getState().setMixinMapOpen(true)
+          )
+        },
+        {
+          icon: "account_tree",
+          label: "\u0410\u043D\u0430\u043B\u0438\u0437\u0430\u0442\u043E\u0440 \u0438\u0435\u0440\u0430\u0440\u0445\u0438\u0439",
+          onClick: run(
+            () => useGraphStore.getState().setHierarchyAnalyzerOpen(true)
+          )
         }
       ]
     },
     {
-      id: "quality",
-      label: "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E",
-      items: qualityItems
-    },
-    {
-      id: "tools",
-      label: "\u0418\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u044B",
+      id: "rules",
+      label: "\u0410\u043D\u0430\u043B\u0438\u0437 \u043F\u0440\u0430\u0432\u0438\u043B",
       items: [
         {
-          icon: "compare_arrows",
-          label: "\u0421\u0440\u0430\u0432\u043D\u0438\u0442\u044C \u0434\u043E\u043C\u0435\u043D\u044B",
+          icon: "rule",
+          label: "\u041A\u0430\u0440\u0442\u0430 \u043F\u0440\u0430\u0432\u0438\u043B \u0434\u0430\u043D\u043D\u044B\u0445",
           onClick: run(
-            () => useGraphStore.getState().setDomainCompareOpen(true)
+            () => useGraphStore.getState().setDataRulesMapOpen(true)
+          )
+        },
+        {
+          icon: "tune",
+          label: "\u0410\u043D\u0430\u043B\u0438\u0437\u0430\u0442\u043E\u0440 UI-\u043F\u0440\u0430\u0432\u0438\u043B",
+          onClick: run(
+            () => useGraphStore.getState().setUiRulesAnalyzerOpen(true)
+          )
+        },
+        {
+          icon: "code",
+          label: "\u041A\u0430\u0440\u0442\u0430 RQL",
+          onClick: run(
+            () => useGraphStore.getState().setRqlMapOpen(true)
+          )
+        },
+        {
+          icon: "inventory_2",
+          label: "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043A\u0438",
+          onClick: run(
+            () => useGraphStore.getState().setTopoOpen(true)
+          )
+        }
+      ]
+    },
+    {
+      id: "reference",
+      label: "\u0421\u043F\u0440\u0430\u0432\u043A\u0430",
+      items: [
+        {
+          icon: "menu_book",
+          label: "\u041F\u0443\u0442\u044C \u0438\u0437\u0443\u0447\u0435\u043D\u0438\u044F",
+          onClick: run(
+            () => useGraphStore.getState().setLearningPathOpen(true)
           )
         },
         {
@@ -8322,26 +8340,120 @@ function ModelMenu({ close }) {
       ]
     }
   ];
+  const column3 = [
+    {
+      id: "quality",
+      label: "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E \u0438 \u043C\u0435\u0442\u0440\u0438\u043A\u0438",
+      items: [
+        {
+          icon: "dashboard",
+          label: "Health Dashboard",
+          hotkey: "\u21E7\u2318H",
+          onClick: run(
+            () => useGraphStore.getState().setHealthDashboardOpen(true)
+          )
+        },
+        {
+          icon: "rule",
+          label: "\u041B\u0438\u043D\u0442\u0435\u0440 \u0441\u0445\u0435\u043C",
+          hotkey: "\u21E7\u2318L",
+          onClick: run(
+            () => useGraphStore.getState().setLintOpen(true)
+          )
+        },
+        {
+          icon: "verified",
+          label: "\u0412\u0430\u043B\u0438\u0434\u0430\u0446\u0438\u044F \u043C\u043E\u0434\u0435\u043B\u0438",
+          hotkey: "\u21E7\u2318V",
+          onClick: run(
+            () => useGraphStore.getState().setModelValidationOpen(true)
+          )
+        },
+        ...validationAvailable ? [
+          {
+            icon: "cloud_upload",
+            label: "\u041C\u0430\u0441\u0441\u043E\u0432\u0430\u044F \u0432\u0430\u043B\u0438\u0434\u0430\u0446\u0438\u044F",
+            onClick: run(
+              () => useGraphStore.getState().setValidationOpen(true)
+            )
+          }
+        ] : [],
+        {
+          icon: "scatter_plot",
+          label: "\u0410\u0440\u0445\u0438\u0442\u0435\u043A\u0442\u0443\u0440\u043D\u044B\u0435 \u043C\u0435\u0442\u0440\u0438\u043A\u0438",
+          hotkey: "\u21E7\u2318Y",
+          onClick: run(
+            () => useGraphStore.getState().setMartinOpen(true)
+          )
+        },
+        {
+          icon: "shield_lock",
+          label: "PII-\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B",
+          hotkey: "\u21E7\u2318P",
+          onClick: run(
+            () => useGraphStore.getState().setPiiOpen(true)
+          )
+        },
+        {
+          icon: "cleaning_services",
+          label: "\u0427\u0438\u0441\u0442\u043A\u0430 \u043C\u043E\u0434\u0435\u043B\u0438",
+          onClick: run(
+            () => useGraphStore.getState().setModelCleanupOpen(true)
+          )
+        }
+      ]
+    },
+    {
+      id: "search-history",
+      label: "\u041F\u043E\u0438\u0441\u043A \u0438 \u0438\u0441\u0442\u043E\u0440\u0438\u044F",
+      items: [
+        {
+          icon: "search",
+          label: "\u041F\u043E\u043B\u043D\u043E\u0442\u0435\u043A\u0441\u0442\u043E\u0432\u044B\u0439 \u043F\u043E\u0438\u0441\u043A",
+          hotkey: "\u21E7\u2318U",
+          onClick: run(
+            () => useGraphStore.getState().setYamlFulltextSearchOpen(true)
+          )
+        },
+        {
+          icon: "history_edu",
+          label: "CHANGELOG \u0438 \u0432\u0435\u0440\u0441\u0438\u0438",
+          hotkey: "\u21E7\u2318O",
+          onClick: run(
+            () => useGraphStore.getState().setChangelogOpen(true)
+          )
+        },
+        {
+          icon: "compare_arrows",
+          label: "\u0421\u0440\u0430\u0432\u043D\u0438\u0442\u044C \u0434\u043E\u043C\u0435\u043D\u044B",
+          onClick: run(
+            () => useGraphStore.getState().setDomainCompareOpen(true)
+          )
+        }
+      ]
+    }
+  ];
   const renderColumn = (sections) => sections.map((section) => /* @__PURE__ */ jsxs7("div", { className: "menu__section", children: [
     /* @__PURE__ */ jsx8("div", { className: "menu__label", children: section.label }),
-    section.items.map((item) => /* @__PURE__ */ jsxs7(
+    section.items.map((item2) => /* @__PURE__ */ jsxs7(
       "button",
       {
         className: "menu__item",
-        onClick: item.onClick,
-        title: item.label,
+        onClick: item2.onClick,
+        title: item2.label,
         children: [
-          /* @__PURE__ */ jsx8("span", { className: "menu__icon", children: /* @__PURE__ */ jsx8(MIcon, { name: item.icon, size: "sm" }) }),
-          /* @__PURE__ */ jsx8("span", { className: "menu__text", children: item.label }),
-          item.hotkey && /* @__PURE__ */ jsx8("kbd", { className: "menu__hotkey", children: item.hotkey })
+          /* @__PURE__ */ jsx8("span", { className: "menu__icon", children: /* @__PURE__ */ jsx8(MIcon, { name: item2.icon, size: "sm" }) }),
+          /* @__PURE__ */ jsx8("span", { className: "menu__text", children: item2.label }),
+          item2.hotkey && /* @__PURE__ */ jsx8("kbd", { className: "menu__hotkey", children: item2.hotkey })
         ]
       },
-      item.label
+      item2.label
     ))
   ] }, section.id));
-  return /* @__PURE__ */ jsxs7("div", { className: "menu menu--two-col", children: [
-    /* @__PURE__ */ jsx8("div", { className: "menu__col", children: renderColumn(leftColumn) }),
-    /* @__PURE__ */ jsx8("div", { className: "menu__col", children: renderColumn(rightColumn) }),
+  return /* @__PURE__ */ jsxs7("div", { className: "menu menu--three-col", children: [
+    /* @__PURE__ */ jsx8("div", { className: "menu__col", children: renderColumn(column1) }),
+    /* @__PURE__ */ jsx8("div", { className: "menu__col", children: renderColumn(column2) }),
+    /* @__PURE__ */ jsx8("div", { className: "menu__col", children: renderColumn(column3) }),
     /* @__PURE__ */ jsx8("div", { className: "menu__hint menu__hint--footer", children: "\u0412\u0441\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438, \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B \u0438 \u0441\u0432\u044F\u0437\u0438 \u0432\u0441\u0435\u0445 \u0434\u043E\u043C\u0435\u043D\u043E\u0432 \u2014 \u043A\u0430\u043A \u0435\u0434\u0438\u043D\u0430\u044F \u043C\u043E\u0434\u0435\u043B\u044C \u0434\u0430\u043D\u043D\u044B\u0445." })
   ] });
 }
@@ -9586,7 +9698,7 @@ function Toolbar(props) {
           ]
         }
       ),
-      /* @__PURE__ */ jsx11(Popover, { width: 640, trigger: (open) => /* @__PURE__ */ jsxs10("button", { className: "btn" + (open ? " btn--active" : ""), children: [
+      /* @__PURE__ */ jsx11(Popover, { width: 780, trigger: (open) => /* @__PURE__ */ jsxs10("button", { className: "btn" + (open ? " btn--active" : ""), children: [
         /* @__PURE__ */ jsx11(MIcon, { name: "psychology" }),
         " \u041C\u043E\u0434\u0435\u043B\u044C"
       ] }), children: (close) => /* @__PURE__ */ jsx11(ModelMenu, { close }) }),
@@ -10079,43 +10191,43 @@ function RatingsSection({
       children: [
         tab === "connected" && /* @__PURE__ */ jsxs13("div", { className: "rank-list", children: [
           topConnected.length === 0 && /* @__PURE__ */ jsx14("div", { className: "rank-empty", children: "\u041D\u0435\u0442 \u0441\u0432\u044F\u0437\u0435\u0439" }),
-          topConnected.slice(0, limit).map((item, i) => /* @__PURE__ */ jsxs13(
+          topConnected.slice(0, limit).map((item2, i) => /* @__PURE__ */ jsxs13(
             "button",
             {
               className: "rank-item",
-              onClick: () => goto(item.node.data.domainId),
+              onClick: () => goto(item2.node.data.domainId),
               children: [
                 /* @__PURE__ */ jsx14("span", { className: "rank-item__num", children: i + 1 }),
-                /* @__PURE__ */ jsx14("span", { className: "rank-item__label", children: item.node.data.domainId }),
-                /* @__PURE__ */ jsx14("span", { className: "rank-item__value", children: item.degree })
+                /* @__PURE__ */ jsx14("span", { className: "rank-item__label", children: item2.node.data.domainId }),
+                /* @__PURE__ */ jsx14("span", { className: "rank-item__value", children: item2.degree })
               ]
             },
-            item.node.id
+            item2.node.id
           ))
         ] }),
         tab === "health" && /* @__PURE__ */ jsxs13("div", { className: "rank-list", children: [
           worstHealth.length === 0 && /* @__PURE__ */ jsx14("div", { className: "rank-empty", children: "\u041D\u0435\u0442 \u0434\u0430\u043D\u043D\u044B\u0445" }),
-          worstHealth.slice(0, limit).map((item, i) => {
-            const hc = item.health >= 80 ? "good" : item.health >= 50 ? "mid" : "bad";
+          worstHealth.slice(0, limit).map((item2, i) => {
+            const hc = item2.health >= 80 ? "good" : item2.health >= 50 ? "mid" : "bad";
             return /* @__PURE__ */ jsxs13(
               "button",
               {
                 className: "rank-item",
-                onClick: () => goto(item.node.data.domainId),
+                onClick: () => goto(item2.node.data.domainId),
                 children: [
                   /* @__PURE__ */ jsx14("span", { className: "rank-item__num", children: i + 1 }),
-                  /* @__PURE__ */ jsx14("span", { className: "rank-item__label", children: item.node.data.domainId }),
+                  /* @__PURE__ */ jsx14("span", { className: "rank-item__label", children: item2.node.data.domainId }),
                   /* @__PURE__ */ jsx14(
                     "span",
                     {
                       className: "rf-node__health rf-node__health--" + hc,
                       style: { fontSize: 10, padding: "1px 6px" },
-                      children: item.health
+                      children: item2.health
                     }
                   )
                 ]
               },
-              item.node.id
+              item2.node.id
             );
           })
         ] })
@@ -10613,26 +10725,26 @@ function ProblemsSection(props) {
         props.problemDomains.length,
         ")"
       ] }),
-      props.problemDomains.map((item) => /* @__PURE__ */ jsxs17(
+      props.problemDomains.map((item2) => /* @__PURE__ */ jsxs17(
         "button",
         {
           className: "rank-item",
           onClick: () => {
             if (viewMode === "list") {
               const st = useGraphStore.getState();
-              st.setDomainSchemaDomainId(item.node.data.domainId);
+              st.setDomainSchemaDomainId(item2.node.data.domainId);
               st.setDomainSchemaPrefillOnlyProblematic(true);
               st.setDomainSchemaOpen(true);
             } else {
-              goto(item.node.data.domainId);
+              goto(item2.node.data.domainId);
             }
           },
           children: [
-            /* @__PURE__ */ jsx18("span", { className: "rank-item__label", children: item.node.data.domainId }),
-            /* @__PURE__ */ jsx18("span", { className: "rank-item__value", style: { color: "var(--danger)" }, children: item.count })
+            /* @__PURE__ */ jsx18("span", { className: "rank-item__label", children: item2.node.data.domainId }),
+            /* @__PURE__ */ jsx18("span", { className: "rank-item__value", style: { color: "var(--danger)" }, children: item2.count })
           ]
         },
-        item.node.id
+        item2.node.id
       ))
     ] }),
     props.brokenRefsDomains.length > 0 && /* @__PURE__ */ jsxs17("div", { className: "problems-group", children: [
@@ -10642,17 +10754,17 @@ function ProblemsSection(props) {
         props.brokenRefsDomains.length,
         ")"
       ] }),
-      props.brokenRefsDomains.map((item) => /* @__PURE__ */ jsxs17(
+      props.brokenRefsDomains.map((item2) => /* @__PURE__ */ jsxs17(
         "button",
         {
           className: "rank-item",
-          onClick: () => goto(item.node.data.domainId),
+          onClick: () => goto(item2.node.data.domainId),
           children: [
-            /* @__PURE__ */ jsx18("span", { className: "rank-item__label", children: item.node.data.domainId }),
-            /* @__PURE__ */ jsx18("span", { className: "rank-item__value", style: { color: "var(--warning)" }, children: item.count })
+            /* @__PURE__ */ jsx18("span", { className: "rank-item__label", children: item2.node.data.domainId }),
+            /* @__PURE__ */ jsx18("span", { className: "rank-item__value", style: { color: "var(--warning)" }, children: item2.count })
           ]
         },
-        item.node.id
+        item2.node.id
       ))
     ] }),
     viewMode === "graph" && props.isolatedCount > 0 && /* @__PURE__ */ jsxs17("div", { className: "problems-group", children: [
@@ -16961,7 +17073,7 @@ function Toast({ message, actions: actions2 = [], onClose, duration = 2e4, dontS
   }, [duration]);
   if (!visible)
     return null;
-  const copyToClipboard = (text2) => {
+  const copyToClipboard2 = (text2) => {
     navigator.clipboard.writeText(text2).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
@@ -16972,7 +17084,7 @@ function Toast({ message, actions: actions2 = [], onClose, duration = 2e4, dontS
       /* @__PURE__ */ jsx45("div", { className: "toast__message", dangerouslySetInnerHTML: { __html: message } }),
       actions2.map((a, i) => /* @__PURE__ */ jsxs43("div", { className: "toast__action", children: [
         a.command && /* @__PURE__ */ jsx45("code", { className: "toast__command", children: a.command }),
-        a.command && /* @__PURE__ */ jsx45("button", { className: "toast__btn", onClick: () => copyToClipboard(a.command), children: copied ? "\u2713 \u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E" : /* @__PURE__ */ jsxs43("span", { children: [
+        a.command && /* @__PURE__ */ jsx45("button", { className: "toast__btn", onClick: () => copyToClipboard2(a.command), children: copied ? "\u2713 \u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E" : /* @__PURE__ */ jsxs43("span", { children: [
           /* @__PURE__ */ jsx45(MIcon, { name: "content_copy", size: "sm" }),
           " \u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C"
         ] }) })
@@ -17135,14 +17247,14 @@ function HelpModal({ open, onClose }) {
       const scrollRect = scrollEl.getBoundingClientRect();
       const thresholdY = scrollRect.top + Math.min(120, scrollRect.height * 0.2);
       let active = null;
-      for (const item of toc) {
+      for (const item2 of toc) {
         const el = container.querySelector(
-          `#${CSS.escape(item.id)}`
+          `#${CSS.escape(item2.id)}`
         );
         if (!el)
           continue;
         if (el.getBoundingClientRect().top <= thresholdY) {
-          active = item.id;
+          active = item2.id;
         } else {
           break;
         }
@@ -17253,16 +17365,16 @@ function HelpModal({ open, onClose }) {
               )
             ] }),
             /* @__PURE__ */ jsxs45("div", { className: "help-modal__toc-list", children: [
-              filteredToc.map((item) => /* @__PURE__ */ jsx47(
+              filteredToc.map((item2) => /* @__PURE__ */ jsx47(
                 "button",
                 {
                   type: "button",
-                  className: `help-modal__toc-item help-modal__toc-item--h${item.level}` + (activeId === item.id ? " help-modal__toc-item--active" : ""),
-                  onClick: () => jumpTo(item.id),
-                  title: item.text,
-                  children: item.text
+                  className: `help-modal__toc-item help-modal__toc-item--h${item2.level}` + (activeId === item2.id ? " help-modal__toc-item--active" : ""),
+                  onClick: () => jumpTo(item2.id),
+                  title: item2.text,
+                  children: item2.text
                 },
-                item.id
+                item2.id
               )),
               filteredToc.length === 0 && query && /* @__PURE__ */ jsx47("div", { className: "help-modal__toc-empty", children: "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E" })
             ] })
@@ -17313,12 +17425,12 @@ function HotkeysModal({ open, onClose }) {
     ] }),
     /* @__PURE__ */ jsx48("div", { className: "hotkeys-body", children: GROUPS.map((g) => /* @__PURE__ */ jsxs46("div", { className: "hotkeys-group", children: [
       /* @__PURE__ */ jsx48("div", { className: "hotkeys-group__title", children: g.title }),
-      /* @__PURE__ */ jsx48("div", { className: "hotkeys-group__items", children: g.items.map((item, i) => /* @__PURE__ */ jsxs46("div", { className: "hotkey-row", children: [
-        /* @__PURE__ */ jsx48("div", { className: "hotkey-row__keys", children: item.keys.map((k, ki) => /* @__PURE__ */ jsxs46(React29.Fragment, { children: [
+      /* @__PURE__ */ jsx48("div", { className: "hotkeys-group__items", children: g.items.map((item2, i) => /* @__PURE__ */ jsxs46("div", { className: "hotkey-row", children: [
+        /* @__PURE__ */ jsx48("div", { className: "hotkey-row__keys", children: item2.keys.map((k, ki) => /* @__PURE__ */ jsxs46(React29.Fragment, { children: [
           ki > 0 && /* @__PURE__ */ jsx48("span", { className: "hotkey-plus", children: "+" }),
           /* @__PURE__ */ jsx48("kbd", { className: "hotkey-key", children: k })
         ] }, ki)) }),
-        /* @__PURE__ */ jsx48("div", { className: "hotkey-row__label", children: item.label })
+        /* @__PURE__ */ jsx48("div", { className: "hotkey-row__label", children: item2.label })
       ] }, i)) })
     ] }, g.title)) }),
     /* @__PURE__ */ jsx48("div", { className: "hotkeys-footer", children: "\u0412\u0441\u0435 \u0433\u043E\u0440\u044F\u0447\u0438\u0435 \u043A\u043B\u0430\u0432\u0438\u0448\u0438 \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442, \u043A\u043E\u0433\u0434\u0430 \u0444\u043E\u043A\u0443\u0441 \u043D\u0435 \u0432 \u043F\u043E\u043B\u0435 \u0432\u0432\u043E\u0434\u0430." })
@@ -17356,6 +17468,7 @@ var init_HotkeysModal = __esm({
         items: [
           { keys: ["Ctrl", "Shift", "E"], label: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439" },
           { keys: ["Ctrl", "Shift", "A"], label: "\u041F\u043E\u0438\u0441\u043A \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u043E\u0432" },
+          { keys: ["Ctrl", "Shift", "J"], label: "\u041F\u043E\u0438\u0441\u043A \u0441\u0432\u044F\u0437\u0435\u0439" },
           { keys: ["Ctrl", "Shift", "M"], label: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u0441\u0432\u044F\u0437\u0435\u0439" },
           { keys: ["Ctrl", "Shift", "B"], label: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u043E\u0432" },
           { keys: ["Ctrl", "Shift", "V"], label: "\u0412\u0430\u043B\u0438\u0434\u0430\u0446\u0438\u044F \u043C\u043E\u0434\u0435\u043B\u0438" },
@@ -17721,9 +17834,9 @@ function CommandPalette({ commands, onOpenFile }) {
       if (safeIndex < filteredCommands.length) {
         runCommand(filteredCommands[safeIndex]);
       } else {
-        const item = orderedResults[safeIndex - filteredCommands.length];
-        if (item) {
-          dispatchResult(item);
+        const item2 = orderedResults[safeIndex - filteredCommands.length];
+        if (item2) {
+          dispatchResult(item2);
           close();
         }
       }
@@ -17739,10 +17852,10 @@ function CommandPalette({ commands, onOpenFile }) {
           });
         }
       } else {
-        const item = orderedResults[safeIndex - filteredCommands.length];
-        if (item) {
+        const item2 = orderedResults[safeIndex - filteredCommands.length];
+        if (item2) {
           e.preventDefault();
-          const text2 = item.fqid || item.label;
+          const text2 = item2.fqid || item2.label;
           navigator.clipboard.writeText(text2).then(() => {
             useGraphStore.getState().showSnackbar(`\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E: ${text2}`);
           });
@@ -19431,9 +19544,9 @@ function EntityCombobox({
       setActiveIdx((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const item = filtered[activeIdx];
-      if (item) {
-        onChange(item.id);
+      const item2 = filtered[activeIdx];
+      if (item2) {
+        onChange(item2.id);
         setOpen(false);
       }
     } else if (e.key === "Escape") {
@@ -19666,9 +19779,9 @@ function Combobox({
       if (activeIdx === createIdx && canCreate)
         commit(trimmedQuery);
       else {
-        const item = filtered[activeIdx];
-        if (item)
-          commit(item.value);
+        const item2 = filtered[activeIdx];
+        if (item2)
+          commit(item2.value);
       }
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -24575,6 +24688,40 @@ function ImpactAnalysisPanel(props) {
         /* @__PURE__ */ jsxs59(
           "button",
           {
+            className: "btn",
+            onClick: () => {
+              const st = useGraphStore.getState();
+              st.setLinkageFinderInitial({ tab: "search", sideFqid: entity.fqid });
+              props.onClose();
+              st.setLinkageFinderOpen(true);
+            },
+            title: "\u0412\u0441\u0435 \u0441\u0432\u044F\u0437\u0438, \u0433\u0434\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C \u2014 \u0441\u0442\u043E\u0440\u043E\u043D\u0430 (\u041F\u043E\u0438\u0441\u043A \u0441\u0432\u044F\u0437\u0435\u0439)",
+            children: [
+              /* @__PURE__ */ jsx62(MIcon, { name: "hub", size: "sm" }),
+              "\u0421\u0432\u044F\u0437\u0438"
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxs59(
+          "button",
+          {
+            className: "btn",
+            onClick: () => {
+              const st = useGraphStore.getState();
+              st.setLinkageFinderInitial({ tab: "chains", chainFrom: entity.fqid });
+              props.onClose();
+              st.setLinkageFinderOpen(true);
+            },
+            title: "\u041F\u043E\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0446\u0435\u043F\u043E\u0447\u043A\u0438 \u0441\u0432\u044F\u0437\u0435\u0439 \u043E\u0442 \u044D\u0442\u043E\u0439 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438",
+            children: [
+              /* @__PURE__ */ jsx62(MIcon, { name: "route", size: "sm" }),
+              "\u0426\u0435\u043F\u043E\u0447\u043A\u0438"
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxs59(
+          "button",
+          {
             className: "btn btn--danger",
             onClick: () => {
               useGraphStore.getState().setDeletionSimulationFqid(entity.fqid);
@@ -25882,18 +26029,18 @@ function ChipsRow({
     "div",
     {
       className: "entity-catalog-chips" + (scrollable ? " entity-catalog-chips--scrollable" : ""),
-      children: items.map((item) => /* @__PURE__ */ jsxs60(
+      children: items.map((item2) => /* @__PURE__ */ jsxs60(
         "button",
         {
           type: "button",
-          className: "entity-catalog-chip" + (item.active ? " active" : ""),
-          onClick: item.onClick,
+          className: "entity-catalog-chip" + (item2.active ? " active" : ""),
+          onClick: item2.onClick,
           children: [
-            item.label,
-            item.count != null && /* @__PURE__ */ jsx63("span", { className: "entity-catalog-chip__count", children: item.count })
+            item2.label,
+            item2.count != null && /* @__PURE__ */ jsx63("span", { className: "entity-catalog-chip__count", children: item2.count })
           ]
         },
-        item.key
+        item2.key
       ))
     }
   );
@@ -26192,7 +26339,7 @@ var init_EntitiesCatalogModal = __esm({
 
 // src/web/lib/model/attribute-search.ts
 function hasActiveFilters3(f) {
-  return !!f.query.trim() || f.dataTypes.size > 0 || f.constraints.size > 0 || f.domains.size > 0 || f.referenceTargets.size > 0 || f.onlyRequired || f.onlyReadonly || f.onlyUnused || f.onlyPii || f.onlyCrossDomain;
+  return !!f.query.trim() || f.dataTypes.size > 0 || f.constraints.size > 0 || !!f.namespaceQuery.trim() || f.domains.size > 0 || f.referenceTargets.size > 0 || f.onlyRequired || f.onlyReadonly || f.onlyUnused || f.onlyPii || f.onlyCrossDomain;
 }
 function attrMatchesQuery(a, q, searchDesc) {
   if (!q)
@@ -26263,6 +26410,7 @@ function searchAttributes(index, filters, options = {}) {
   }
   const hasDataTypes = filters.dataTypes.size > 0;
   const hasConstraints = filters.constraints.size > 0;
+  const nsQuery = filters.namespaceQuery.trim().toLowerCase();
   const hasDomains = filters.domains.size > 0;
   const hasRefs = filters.referenceTargets.size > 0;
   const allHits = [];
@@ -26313,6 +26461,8 @@ function searchAttributes(index, filters, options = {}) {
       }
     }
     if (except !== "domains" && hasDomains && !filters.domains.has(h.entity.domainId.toLowerCase()))
+      return false;
+    if (nsQuery && !h.entity.domainId.toLowerCase().includes(nsQuery))
       return false;
     if (except !== "referenceTargets" && hasRefs) {
       if (!h.referenceTarget || !filters.referenceTargets.has(h.referenceTarget.toLowerCase()))
@@ -26421,6 +26571,7 @@ var init_attribute_search = __esm({
       searchInDescription: true,
       dataTypes: /* @__PURE__ */ new Set(),
       constraints: /* @__PURE__ */ new Set(),
+      namespaceQuery: "",
       domains: /* @__PURE__ */ new Set(),
       referenceTargets: /* @__PURE__ */ new Set(),
       onlyRequired: false,
@@ -26571,6 +26722,7 @@ function AttributeFinderModal() {
   }, [
     filters.dataTypes,
     filters.constraints,
+    filters.namespaceQuery,
     filters.domains,
     filters.referenceTargets,
     filters.onlyRequired,
@@ -26582,9 +26734,15 @@ function AttributeFinderModal() {
     searchInDescription,
     sortBy
   ]);
+  const deferredNsQuery = useDeferredValue3(filters.namespaceQuery);
   const effectiveFilters = useMemo35(
-    () => ({ ...filters, query: deferredQuery, searchInDescription }),
-    [filters, deferredQuery, searchInDescription]
+    () => ({
+      ...filters,
+      query: deferredQuery,
+      namespaceQuery: deferredNsQuery,
+      searchInDescription
+    }),
+    [filters, deferredQuery, deferredNsQuery, searchInDescription]
   );
   const result = useMemo35(() => {
     if (!index)
@@ -26952,6 +27110,44 @@ function AttributeFinderModal() {
                   /* @__PURE__ */ jsx64(
                     FilterGroup3,
                     {
+                      id: "namespaces",
+                      icon: "category",
+                      title: "\u041D\u0435\u0439\u043C\u0441\u043F\u0435\u0439\u0441",
+                      activeCount: filters.namespaceQuery.trim() ? 1 : 0,
+                      collapsed: collapsedGroups.has("namespaces"),
+                      onToggle: toggleGroup,
+                      children: /* @__PURE__ */ jsxs61("div", { className: "entity-search-input-wrap attribute-finder-ns-input", children: [
+                        /* @__PURE__ */ jsx64(
+                          "input",
+                          {
+                            className: "entity-search-input",
+                            type: "text",
+                            placeholder: "\u0447\u0430\u0441\u0442\u044C ID \u0434\u043E\u043C\u0435\u043D\u0430, \u043D\u0430\u043F\u0440. sgrc\u2026",
+                            value: filters.namespaceQuery,
+                            onChange: (e) => setFilters((prev) => ({
+                              ...prev,
+                              namespaceQuery: e.target.value
+                            }))
+                          }
+                        ),
+                        filters.namespaceQuery && /* @__PURE__ */ jsx64(
+                          "button",
+                          {
+                            className: "entity-search-clear",
+                            onClick: () => setFilters((prev) => ({
+                              ...prev,
+                              namespaceQuery: ""
+                            })),
+                            title: "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C",
+                            children: "\u2715"
+                          }
+                        )
+                      ] })
+                    }
+                  ),
+                  /* @__PURE__ */ jsx64(
+                    FilterGroup3,
+                    {
                       id: "domains",
                       icon: "folder",
                       title: "\u0414\u043E\u043C\u0435\u043D",
@@ -27232,6 +27428,8 @@ function countActiveFilters2(f) {
     n++;
   n += f.dataTypes.size;
   n += f.constraints.size;
+  if (f.namespaceQuery.trim())
+    n++;
   n += f.domains.size;
   n += f.referenceTargets.size;
   if (f.onlyRequired)
@@ -30281,9 +30479,9 @@ function DomainCombobox({
       setActiveIdx((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const item = filtered[activeIdx];
-      if (item) {
-        onChange(item[0]);
+      const item2 = filtered[activeIdx];
+      if (item2) {
+        onChange(item2[0]);
         setOpen(false);
       }
     } else if (e.key === "Escape") {
@@ -33735,8 +33933,8 @@ function exportDomainSchemaCSV(schema5, sectionKey) {
     }
     lines.push(`# ${s.key}`);
     lines.push(s.header.join(","));
-    for (const item of section.items) {
-      lines.push(s.row(item).map(escapeCsv5).join(","));
+    for (const item2 of section.items) {
+      lines.push(s.row(item2).map(escapeCsv5).join(","));
     }
     lines.push("");
   }
@@ -33892,14 +34090,14 @@ function pluralAttrs(n) {
     return "\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u0430";
   return "\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u043E\u0432";
 }
-function searchableStringsForEntity(item, index, domainId) {
+function searchableStringsForEntity(item2, index, domainId) {
   const hay = [];
-  if (item.id)
-    hay.push(String(item.id));
-  if (item.name)
-    hay.push(String(item.name));
-  if (index && domainId && item.id) {
-    const fqid = `${domainId}/${item.id}`.toLowerCase();
+  if (item2.id)
+    hay.push(String(item2.id));
+  if (item2.name)
+    hay.push(String(item2.name));
+  if (index && domainId && item2.id) {
+    const fqid = `${domainId}/${item2.id}`.toLowerCase();
     const entity = index.entitiesByFqid[fqid];
     if (entity) {
       if (entity.label)
@@ -33915,15 +34113,15 @@ function searchableStringsForEntity(item, index, domainId) {
   }
   return hay;
 }
-function searchableStringsForDataType(item, index, domainId) {
+function searchableStringsForDataType(item2, index, domainId) {
   const hay = [];
-  if (item.id)
-    hay.push(String(item.id));
-  if (item.name)
-    hay.push(String(item.name));
-  if (index && domainId && item.id) {
+  if (item2.id)
+    hay.push(String(item2.id));
+  if (item2.name)
+    hay.push(String(item2.name));
+  if (index && domainId && item2.id) {
     const dt = index.dataTypes.find(
-      (d) => d.id === item.id && d.domainId === domainId
+      (d) => d.id === item2.id && d.domainId === domainId
     );
     if (dt) {
       (dt.values || []).forEach((v) => hay.push(v));
@@ -33935,7 +34133,7 @@ function searchableStringsForDataType(item, index, domainId) {
   }
   return hay;
 }
-function searchableStringsForGeneric(item) {
+function searchableStringsForGeneric(item2) {
   const hay = [];
   [
     "id",
@@ -33950,8 +34148,8 @@ function searchableStringsForGeneric(item) {
     "kind",
     "effect"
   ].forEach((k) => {
-    if (item[k])
-      hay.push(String(item[k]));
+    if (item2[k])
+      hay.push(String(item2[k]));
   });
   return hay;
 }
@@ -35275,8 +35473,8 @@ function SectionItems({
       );
     }) });
   }
-  return /* @__PURE__ */ jsx71("div", { className: "domain-schema-list", children: items.map((item) => {
-    const issues = itemIssues.get(item.id) || [];
+  return /* @__PURE__ */ jsx71("div", { className: "domain-schema-list", children: items.map((item2) => {
+    const issues = itemIssues.get(item2.id) || [];
     if (onlyProblematic && issues.length === 0)
       return null;
     return /* @__PURE__ */ jsxs68(
@@ -35284,29 +35482,29 @@ function SectionItems({
       {
         className: "domain-schema-item" + (issues.length > 0 ? " domain-schema-item--has-issues" : ""),
         children: [
-          /* @__PURE__ */ jsx71("code", { className: "domain-schema-item__id", children: item.id }),
-          item.name && item.name !== item.id && /* @__PURE__ */ jsx71("span", { className: "domain-schema-item__name", children: item.name }),
+          /* @__PURE__ */ jsx71("code", { className: "domain-schema-item__id", children: item2.id }),
+          item2.name && item2.name !== item2.id && /* @__PURE__ */ jsx71("span", { className: "domain-schema-item__name", children: item2.name }),
           /* @__PURE__ */ jsxs68("span", { className: "domain-schema-item__meta", children: [
-            item.type && /* @__PURE__ */ jsx71("span", { className: "domain-schema-item__badge", children: item.type }),
-            item.target && /* @__PURE__ */ jsx71("span", { className: "domain-schema-item__badge", children: item.target }),
-            item.effect && /* @__PURE__ */ jsx71("span", { className: "domain-schema-item__badge", children: item.effect }),
-            item.rootEntity && ` \xB7 \u043A\u043E\u0440\u0435\u043D\u044C: ${item.rootEntity}`,
-            item.joinsCount != null && ` \xB7 ${item.joinsCount} \u0441\u0432\u044F\u0437\u0435\u0439`,
-            item.red && ` \xB7 red: ${item.red}`,
-            item.yellow && ` \xB7 yellow: ${item.yellow}`
+            item2.type && /* @__PURE__ */ jsx71("span", { className: "domain-schema-item__badge", children: item2.type }),
+            item2.target && /* @__PURE__ */ jsx71("span", { className: "domain-schema-item__badge", children: item2.target }),
+            item2.effect && /* @__PURE__ */ jsx71("span", { className: "domain-schema-item__badge", children: item2.effect }),
+            item2.rootEntity && ` \xB7 \u043A\u043E\u0440\u0435\u043D\u044C: ${item2.rootEntity}`,
+            item2.joinsCount != null && ` \xB7 ${item2.joinsCount} \u0441\u0432\u044F\u0437\u0435\u0439`,
+            item2.red && ` \xB7 red: ${item2.red}`,
+            item2.yellow && ` \xB7 yellow: ${item2.yellow}`
           ] }),
           /* @__PURE__ */ jsx71(IssueBadge, { issues }),
           /* @__PURE__ */ jsx71(
             ItemQuickActions,
             {
-              itemId: item.id,
+              itemId: item2.id,
               domainId,
               filePath
             }
           )
         ]
       },
-      item.id
+      item2.id
     );
   }) });
 }
@@ -35866,23 +36064,23 @@ function DomainSchemaModal() {
         return;
       }
       const itemIssues = sectionItemIssues.get(key);
-      const filtered = items.filter((item) => {
+      const filtered = items.filter((item2) => {
         if (onlyProblematic) {
-          const itemId = String(item?.id ?? "").toLowerCase();
+          const itemId = String(item2?.id ?? "").toLowerCase();
           const issues = key === "entities" ? issuesByEntity.get(
-            `${domainId}/${item.id}`.toLowerCase()
-          ) || [] : itemIssues?.get(item.id) || [];
+            `${domainId}/${item2.id}`.toLowerCase()
+          ) || [] : itemIssues?.get(item2.id) || [];
           if (issues.length === 0)
             return false;
         }
         if (query.trim()) {
           let hay = [];
           if (key === "entities") {
-            hay = searchableStringsForEntity(item, index, domainId);
+            hay = searchableStringsForEntity(item2, index, domainId);
           } else if (key === "dataTypes") {
-            hay = searchableStringsForDataType(item, index, domainId);
+            hay = searchableStringsForDataType(item2, index, domainId);
           } else {
-            hay = searchableStringsForGeneric(item);
+            hay = searchableStringsForGeneric(item2);
           }
           if (!matchesQuery2(hay, query))
             return false;
@@ -35896,25 +36094,25 @@ function DomainSchemaModal() {
           )
         );
       } else if (sortBy === "issues") {
-        const getIssues = (item) => {
-          const eid = `${domainId}/${item.id}`.toLowerCase();
+        const getIssues = (item2) => {
+          const eid = `${domainId}/${item2.id}`.toLowerCase();
           const attrIssues = key === "entities" ? issuesByEntity.get(eid) || [] : [];
-          const secIssues = itemIssues?.get(item.id) || [];
+          const secIssues = itemIssues?.get(item2.id) || [];
           return attrIssues.length + secIssues.length;
         };
         filtered.sort((a, b) => getIssues(b) - getIssues(a));
       } else if (sortBy === "count") {
-        const getCount = (item) => {
-          if (item.attributesCount != null)
-            return item.attributesCount;
-          if (item.valuesCount != null)
-            return item.valuesCount;
-          if (item.statusesCount != null)
-            return item.statusesCount;
-          if (item.viewsCount != null)
-            return item.viewsCount;
-          if (item.actionsCount != null)
-            return item.actionsCount;
+        const getCount = (item2) => {
+          if (item2.attributesCount != null)
+            return item2.attributesCount;
+          if (item2.valuesCount != null)
+            return item2.valuesCount;
+          if (item2.statusesCount != null)
+            return item2.statusesCount;
+          if (item2.viewsCount != null)
+            return item2.viewsCount;
+          if (item2.actionsCount != null)
+            return item2.actionsCount;
           return 0;
         };
         filtered.sort((a, b) => getCount(b) - getCount(a));
@@ -37696,7 +37894,7 @@ function LintModal() {
     },
     []
   );
-  const copyToClipboard = useCallback30(
+  const copyToClipboard2 = useCallback30(
     async (text2, label2) => {
       try {
         await navigator.clipboard.writeText(text2);
@@ -38384,7 +38582,7 @@ function LintModal() {
                             {
                               className: "menu__item",
                               onClick: () => {
-                                copyToClipboard(
+                                copyToClipboard2(
                                   buildMD(),
                                   "Markdown-\u043E\u0442\u0447\u0451\u0442"
                                 );
@@ -38407,7 +38605,7 @@ function LintModal() {
                             {
                               className: "menu__item",
                               onClick: () => {
-                                copyToClipboard(
+                                copyToClipboard2(
                                   buildJSON(),
                                   "JSON-\u043E\u0442\u0447\u0451\u0442"
                                 );
@@ -46605,8 +46803,8 @@ function checkUiRule(ctx2, rule) {
             propertyPath: `uiRules[${rule.id}].rule.widgets`
           });
         }
-        for (const item of w.nested.items || []) {
-          const s = String(item).trim();
+        for (const item2 of w.nested.items || []) {
+          const s = String(item2).trim();
           if (s === "*")
             continue;
           const n = Number(s);
@@ -47178,10 +47376,10 @@ function checkActions(ctx2) {
     }
     return v;
   };
-  const linkageKey = (domainId, id) => `${domainId}/${id}`.toLowerCase();
+  const linkageKey2 = (domainId, id) => `${domainId}/${id}`.toLowerCase();
   const linkageMap = /* @__PURE__ */ new Map();
   for (const l of ctx2.index.entityLinkages) {
-    linkageMap.set(linkageKey(l.domainId, l.id), l);
+    linkageMap.set(linkageKey2(l.domainId, l.id), l);
   }
   for (const a of actions2) {
     const domLower = a.domainId.toLowerCase();
@@ -47578,7 +47776,7 @@ function checkActions(ctx2) {
       const lk = a.linkage;
       const localLinkage = lk.toLowerCase().startsWith(domLower + "/") ? lk.slice(domLower.length + 1) : lk;
       const linkageRecord = linkageMap.get(
-        linkageKey(a.domainId, localLinkage)
+        linkageKey2(a.domainId, localLinkage)
       );
       if (linkageRecord) {
         const isSymmetric2 = linkageRecord.side1Fqid === linkageRecord.side2Fqid;
@@ -48998,8 +49196,8 @@ function checkExchangeSettings(ctx2) {
     }
     return false;
   };
-  const resolveLinkage2 = (domainId, item, entityFqid2) => {
-    const trimmed = item.trim();
+  const resolveLinkage2 = (domainId, item2, entityFqid2) => {
+    const trimmed = item2.trim();
     if (!trimmed)
       return { exists: false, touchesEntity: false };
     const slash = trimmed.indexOf("/");
@@ -49086,9 +49284,9 @@ function checkExchangeSettings(ctx2) {
         }
       }
       if (entry.upsertWith) {
-        for (const item of entry.upsertWith) {
+        for (const item2 of entry.upsertWith) {
           checkListedItem(
-            item,
+            item2,
             entity,
             entry.entityFqid,
             displayId,
@@ -49098,9 +49296,9 @@ function checkExchangeSettings(ctx2) {
         }
       }
       if (entry.ignoreAttributes) {
-        for (const item of entry.ignoreAttributes) {
+        for (const item2 of entry.ignoreAttributes) {
           checkListedItem(
-            item,
+            item2,
             entity,
             entry.entityFqid,
             displayId,
@@ -49110,14 +49308,14 @@ function checkExchangeSettings(ctx2) {
         }
       }
       if (Array.isArray(entry.exportSystemAttributes)) {
-        for (const item of entry.exportSystemAttributes) {
-          if (!SYSTEM_ATTRS_FOR_EXPORT.has(item)) {
+        for (const item2 of entry.exportSystemAttributes) {
+          if (!SYSTEM_ATTRS_FOR_EXPORT.has(item2)) {
             emit(ctx2, {
               ruleId: "exchange/export-system-attributes-unknown",
               severity: "warning",
               category: "semantic",
               rule: "exportSystemAttributes[] \u2014 \u0442\u043E\u043B\u044C\u043A\u043E \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0435 \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B",
-              message: `exchangeSettings.entities[${displayId}]: exportSystemAttributes \xAB${item}\xBB \u2014 \u043D\u0435 \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0439`,
+              message: `exchangeSettings.entities[${displayId}]: exportSystemAttributes \xAB${item2}\xBB \u2014 \u043D\u0435 \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0439`,
               hint: "\u0414\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B: id, label, createdAt, updatedAt, createdBy, updatedBy, organizationId, tenantId, domainId, entityId, entityName, version; \u043B\u0438\u0431\u043E all",
               domainId,
               propertyPath: `exchangeSettings.entities[${displayId}].exportSystemAttributes`
@@ -51311,16 +51509,16 @@ function checkMenus(ctx2) {
           propertyPath: `menus[${menu.id}].items`
         });
       } else {
-        for (const item of menu.items) {
-          if (!viewIds.has(item.view.toLowerCase())) {
+        for (const item2 of menu.items) {
+          if (!viewIds.has(item2.view.toLowerCase())) {
             emit(ctx2, {
               ruleId: "menu/item-view-unknown",
               severity: "error",
               category: "reference",
               rule: "items[].view \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442",
-              message: `\u043C\u0435\u043D\u044E \xAB${menu.id}\xBB, items[${item.id}]: view "${item.view}" \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D`,
+              message: `\u043C\u0435\u043D\u044E \xAB${menu.id}\xBB, items[${item2.id}]: view "${item2.view}" \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D`,
               domainId: menu.domainId,
-              propertyPath: `menus[${menu.id}].items[${item.id}].view`
+              propertyPath: `menus[${menu.id}].items[${item2.id}].view`
             });
           }
         }
@@ -51612,9 +51810,9 @@ function checkAccessRules(ctx2) {
     for (const { scope, items } of scopePaths) {
       if (!items || items.length === 0)
         continue;
-      items.forEach((item, itemIdx) => {
-        if (item.kind === "permission") {
-          if (!item.permission) {
+      items.forEach((item2, itemIdx) => {
+        if (item2.kind === "permission") {
+          if (!item2.permission) {
             emit(ctx2, {
               ruleId: "accessRule/permission-missing",
               severity: "error",
@@ -51625,22 +51823,22 @@ function checkAccessRules(ctx2) {
               propertyPath: `accessRules[${ruleIdx}].${scope}[${itemIdx}].permission`
             });
           } else {
-            const expected = `${rule.domainId}/${item.permission}`.toLowerCase();
+            const expected = `${rule.domainId}/${item2.permission}`.toLowerCase();
             if (!permissionIds.has(expected)) {
               emit(ctx2, {
                 ruleId: "accessRule/permission-unknown",
                 severity: "error",
                 category: "reference",
                 rule: "permission \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442",
-                message: `\u043F\u0440\u0430\u0432\u0438\u043B\u043E \u0434\u043E\u0441\u0442\u0443\u043F\u0430 #${ruleIdx + 1}, ${scope}[${itemIdx}]: permission "${item.permission}" \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E`,
+                message: `\u043F\u0440\u0430\u0432\u0438\u043B\u043E \u0434\u043E\u0441\u0442\u0443\u043F\u0430 #${ruleIdx + 1}, ${scope}[${itemIdx}]: permission "${item2.permission}" \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E`,
                 domainId: rule.domainId,
                 propertyPath: `accessRules[${ruleIdx}].${scope}[${itemIdx}].permission`
               });
             }
           }
         }
-        if (item.kind === "condition") {
-          const c = item.condition;
+        if (item2.kind === "condition") {
+          const c = item2.condition;
           if (c === void 0 || typeof c === "string" && !c.trim()) {
             emit(ctx2, {
               ruleId: "accessRule/condition-missing",
@@ -51653,8 +51851,8 @@ function checkAccessRules(ctx2) {
             });
           }
         }
-        if (item.kind === "pass") {
-          if (item.permission || item.condition !== void 0) {
+        if (item2.kind === "pass") {
+          if (item2.permission || item2.condition !== void 0) {
             emit(ctx2, {
               ruleId: "accessRule/pass-has-extra",
               severity: "warning",
@@ -51666,8 +51864,8 @@ function checkAccessRules(ctx2) {
             });
           }
         }
-        if (item.except && allowedAttrs) {
-          item.except.forEach((ex, exIdx) => {
+        if (item2.except && allowedAttrs) {
+          item2.except.forEach((ex, exIdx) => {
             if (!allowedAttrs.has(ex.attribute)) {
               emit(ctx2, {
                 ruleId: "accessRule/except-attribute-unknown",
@@ -51748,15 +51946,15 @@ function checkLocalizations(ctx2) {
 function checkUniqueIds(ctx2) {
   const checkSection = (items, sectionKey, pathFor) => {
     const seenByDomain = /* @__PURE__ */ new Map();
-    for (const item of items) {
-      if (!item?.id || !item?.domainId)
+    for (const item2 of items) {
+      if (!item2?.id || !item2?.domainId)
         continue;
-      let m = seenByDomain.get(item.domainId);
+      let m = seenByDomain.get(item2.domainId);
       if (!m) {
         m = /* @__PURE__ */ new Map();
-        seenByDomain.set(item.domainId, m);
+        seenByDomain.set(item2.domainId, m);
       }
-      m.set(item.id, (m.get(item.id) || 0) + 1);
+      m.set(item2.id, (m.get(item2.id) || 0) + 1);
     }
     seenByDomain.forEach((counts, domainId) => {
       counts.forEach((count, id) => {
@@ -53367,13 +53565,13 @@ function checkReconciliationOrder(ctx2, e) {
 function checkReconciliationSources(ctx2, e) {
   const recon = e.reconciliation || [];
   for (let ri = 0; ri < recon.length; ri++) {
-    const item = recon[ri];
+    const item2 = recon[ri];
     const lists2 = [];
-    if (item.sourcePriority && item.sourcePriority.length > 0) {
-      lists2.push({ name: "sourcePriority", values: item.sourcePriority });
+    if (item2.sourcePriority && item2.sourcePriority.length > 0) {
+      lists2.push({ name: "sourcePriority", values: item2.sourcePriority });
     }
-    if (item.default && item.default.length > 0) {
-      lists2.push({ name: "default", values: item.default });
+    if (item2.default && item2.default.length > 0) {
+      lists2.push({ name: "default", values: item2.default });
     }
     for (const { name, values } of lists2) {
       const seen = /* @__PURE__ */ new Set();
@@ -59608,8 +59806,6 @@ function registerMonacoProviders(monaco) {
       };
       const links = [];
       const text2 = model.getValue();
-      if (text2.indexOf("/") === -1)
-        return cacheResult({ links: [] });
       const lines = text2.split("\n");
       const fqidRegex = /([a-z0-9][\w.-]*\.[a-z0-9][\w.-]*)\/([A-Za-z][\w]*)/g;
       const nodes = useGraphStore.getState().nodes;
@@ -59619,6 +59815,36 @@ function registerMonacoProviders(monaco) {
           domainToFile.set(n.data.domainId.toLowerCase(), n.data.filePath);
         }
       }
+      const curDomain = (ctx.currentDomainId || "").toLowerCase();
+      const curFile = curDomain ? domainToFile.get(curDomain) : void 0;
+      if (curFile && ctx.modelIndex) {
+        const customTypes = new Set(
+          ctx.modelIndex.dataTypes.filter((t) => t.domainId.toLowerCase() === curDomain).map((t) => t.id.toLowerCase())
+        );
+        const dtRe = /^(\s*(?:-\s+)?dataType\s*:\s*)(["']?)([A-Za-z][\w]*)\2\s*$/;
+        for (let i = 0; i < lines.length; i++) {
+          const dm = dtRe.exec(lines[i]);
+          if (!dm)
+            continue;
+          const typeId = dm[3];
+          if (!customTypes.has(typeId.toLowerCase()))
+            continue;
+          const valueStart = lines[i].indexOf(typeId, dm[1].length);
+          if (valueStart < 0)
+            continue;
+          const fqid = `${ctx.currentDomainId}/${typeId}`;
+          const uri = monaco.Uri.parse("command:dg-open-fqid").with({
+            query: JSON.stringify({ filePath: curFile, fqid })
+          });
+          links.push({
+            range: new monaco.Range(i + 1, valueStart + 1, i + 1, valueStart + 1 + typeId.length),
+            url: uri,
+            tooltip: `\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0442\u0438\u043F ${fqid}`
+          });
+        }
+      }
+      if (text2.indexOf("/") === -1)
+        return cacheResult({ links });
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (!line.includes("/"))
@@ -59975,6 +60201,37 @@ function registerMonacoProviders(monaco) {
             }
           });
         });
+        try {
+          const ln = range.startLineNumber;
+          const lineText = model.getLineContent(ln);
+          const m = lineText.match(
+            /^(\s*(?:-\s+)?(?:referenceEntity|itemReferenceEntity|inherits|entity|linkage|sequence|side1|side2)\s*:\s*)(["']?)([A-Za-z][\w]*)\2\s*$/
+          );
+          if (m && ctx.currentDomainId && !m[3].includes("/")) {
+            const value = m[3];
+            const valueStart = lineText.indexOf(value, m[1].length);
+            if (valueStart >= 0) {
+              addActionOnce({
+                title: `\u{1F517} \u041A\u043E\u043D\u0432\u0435\u0440\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0432 FQID: ${ctx.currentDomainId}/${value}`,
+                kind: "quickfix",
+                command: {
+                  id: "dg-apply-edit",
+                  title: "Apply",
+                  arguments: [
+                    {
+                      startLineNumber: ln,
+                      startColumn: valueStart + 1,
+                      endLineNumber: ln,
+                      endColumn: valueStart + 1 + value.length,
+                      text: `${ctx.currentDomainId}/${value}`
+                    }
+                  ]
+                }
+              });
+            }
+          }
+        } catch {
+        }
         return { actions: actions2, dispose: () => {
         } };
       }
@@ -63023,18 +63280,18 @@ function applyViewRefMarkers(monaco, model, lines, index, currentDomainId) {
         return;
       const slashIdx = value.indexOf("/");
       let domain = null;
-      let localId6 = value;
+      let localId11 = value;
       if (slashIdx > 0) {
         domain = value.slice(0, slashIdx).toLowerCase();
-        localId6 = value.slice(slashIdx + 1);
+        localId11 = value.slice(slashIdx + 1);
       }
       if (domain && domain !== localDomain)
         return;
-      if (!pool.has(localId6.toLowerCase())) {
+      if (!pool.has(localId11.toLowerCase())) {
         const startCol = line.indexOf(value) + 1;
         markers.push({
           severity: monaco.MarkerSeverity.Warning,
-          message: kind === "view" ? `View \xAB${localId6}\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0432 \u0434\u043E\u043C\u0435\u043D\u0435 ${currentDomainId}` : `Group \xAB${localId6}\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430 \u0432 \u0434\u043E\u043C\u0435\u043D\u0435 ${currentDomainId}`,
+          message: kind === "view" ? `View \xAB${localId11}\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0432 \u0434\u043E\u043C\u0435\u043D\u0435 ${currentDomainId}` : `Group \xAB${localId11}\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430 \u0432 \u0434\u043E\u043C\u0435\u043D\u0435 ${currentDomainId}`,
           startLineNumber: i + 1,
           startColumn: startCol,
           endLineNumber: i + 1,
@@ -78530,17 +78787,17 @@ var init_util_clone = __esm({
 });
 
 // src/core/analyzer/schema-generator/util-merge-views.ts
-function pushUnique(arr35, item) {
-  if (!item || typeof item !== "object")
+function pushUnique(arr35, item2) {
+  if (!item2 || typeof item2 !== "object")
     return;
-  const id = item.id;
+  const id = item2.id;
   if (!id) {
-    arr35.push(item);
+    arr35.push(item2);
     return;
   }
   if (arr35.some((x) => x && x.id === id))
     return;
-  arr35.push(item);
+  arr35.push(item2);
 }
 function mergeViewTree(rootBlock, children) {
   const merged = cloneDeep(rootBlock);
@@ -82899,12 +83156,12 @@ function computeUnusedInYaml(content, lineMap) {
     wordCounts.set(w, (wordCounts.get(w) || 0) + 1);
     const slash = w.lastIndexOf("/");
     if (slash > 0 && slash < w.length - 1) {
-      const localId6 = w.slice(slash + 1);
-      if (localId6) {
-        wordCounts.set(localId6, (wordCounts.get(localId6) || 0) + 1);
-        const dot = localId6.lastIndexOf(".");
-        if (dot > 0 && dot < localId6.length - 1) {
-          const attrPart = localId6.slice(dot + 1);
+      const localId11 = w.slice(slash + 1);
+      if (localId11) {
+        wordCounts.set(localId11, (wordCounts.get(localId11) || 0) + 1);
+        const dot = localId11.lastIndexOf(".");
+        if (dot > 0 && dot < localId11.length - 1) {
+          const attrPart = localId11.slice(dot + 1);
           if (attrPart.length >= 2) {
             wordCounts.set(attrPart, (wordCounts.get(attrPart) || 0) + 1);
           }
@@ -83473,24 +83730,24 @@ var init_Hint = __esm({
 import { useEffect as useEffect57, useMemo as useMemo51, useRef as useRef34, useState as useState55 } from "react";
 import { createPortal as createPortal7 } from "react-dom";
 import { Fragment as Fragment30, jsx as jsx82, jsxs as jsxs79 } from "react/jsx-runtime";
-function classifyJumpItem(item, favorites) {
+function classifyJumpItem(item2, favorites) {
   const out = /* @__PURE__ */ new Set();
   out.add("all");
-  if (item.kind === "section-start" || item.kind === "section-end")
+  if (item2.kind === "section-start" || item2.kind === "section-end")
     out.add("section");
-  if (item.kind === "element") {
+  if (item2.kind === "element") {
     out.add("element");
-    const fk = favKey(item);
+    const fk = favKey(item2);
     if (fk && favorites.has(fk))
       out.add("favorite");
   }
-  if (item.kind === "search-hit") {
-    if (item.severity)
+  if (item2.kind === "search-hit") {
+    if (item2.severity)
       out.add("problem");
     else
       out.add("hit");
   }
-  if (item.kind === "line")
+  if (item2.kind === "line")
     out.add("line");
   return out;
 }
@@ -83514,10 +83771,10 @@ function saveFavorites(set3) {
   } catch {
   }
 }
-function favKey(item) {
-  if (!item.sectionKey || !item.rawId)
+function favKey(item2) {
+  if (!item2.sectionKey || !item2.rawId)
     return null;
-  return `${item.sectionKey}:${item.rawId}`;
+  return `${item2.sectionKey}:${item2.rawId}`;
 }
 function buildIndex(lineMap, index, domainId) {
   const items = [];
@@ -83597,14 +83854,14 @@ function buildIndex(lineMap, index, domainId) {
   }
   return items;
 }
-function scoreTerm(item, term) {
+function scoreTerm(item2, term) {
   const q = term.toLowerCase().trim();
   if (!q)
     return 0;
-  const raw = item.rawId.toLowerCase();
-  const label2 = item.label.toLowerCase();
-  const sub = item.sublabel.toLowerCase();
-  const key = item.sectionKey.toLowerCase();
+  const raw = item2.rawId.toLowerCase();
+  const label2 = item2.label.toLowerCase();
+  const sub = item2.sublabel.toLowerCase();
+  const key = item2.sectionKey.toLowerCase();
   let s = 0;
   if (raw === q)
     s = 2e3;
@@ -83641,13 +83898,13 @@ function scoreTerm(item, term) {
   }
   if (s === 0)
     return 0;
-  return Math.max(1, s - item.depth * 5);
+  return Math.max(1, s - item2.depth * 5);
 }
-function scoreItem(item, query) {
+function scoreItem(item2, query) {
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (terms.length === 0)
     return 0;
-  const scores = terms.map((t) => scoreTerm(item, t));
+  const scores = terms.map((t) => scoreTerm(item2, t));
   if (scores.some((s) => s === 0))
     return 0;
   return Math.min(...scores);
@@ -83815,9 +84072,9 @@ function MiniMapPreview({
   lineMap,
   cursorLine
 }) {
-  const { item, rect } = state;
+  const { item: item2, rect } = state;
   const sections = lineMap.sections;
-  const targetLine = item.line;
+  const targetLine = item2.line;
   const mapHeight = 320;
   const previewWidth = 280;
   const margin = 12;
@@ -83847,10 +84104,10 @@ function MiniMapPreview({
         children: [
           /* @__PURE__ */ jsxs79("div", { className: "yaml-quickjump-preview__head", children: [
             /* @__PURE__ */ jsx82(MIcon, { name: "map", size: "sm" }),
-            /* @__PURE__ */ jsx82("span", { className: "yaml-quickjump-preview__title", children: item.kind === "file-start" ? "\u041D\u0430\u0447\u0430\u043B\u043E \u0444\u0430\u0439\u043B\u0430" : "\u041A\u043E\u043D\u0435\u0446 \u0444\u0430\u0439\u043B\u0430" }),
+            /* @__PURE__ */ jsx82("span", { className: "yaml-quickjump-preview__title", children: item2.kind === "file-start" ? "\u041D\u0430\u0447\u0430\u043B\u043E \u0444\u0430\u0439\u043B\u0430" : "\u041A\u043E\u043D\u0435\u0446 \u0444\u0430\u0439\u043B\u0430" }),
             /* @__PURE__ */ jsxs79("span", { className: "yaml-quickjump-preview__line", children: [
               ":",
-              item.line
+              item2.line
             ] })
           ] }),
           /* @__PURE__ */ jsx82(
@@ -83893,9 +84150,9 @@ function JumpPreview({
   if (state.item.kind === "file-start" || state.item.kind === "file-end") {
     return /* @__PURE__ */ jsx82(MiniMapPreview, { state, lineMap, cursorLine });
   }
-  const { item, rect } = state;
+  const { item: item2, rect } = state;
   const totalLines = lines.length;
-  const line = Math.max(1, Math.min(item.line, totalLines));
+  const line = Math.max(1, Math.min(item2.line, totalLines));
   const before = Math.min(3, line - 1);
   const after = Math.min(5, totalLines - line);
   const startLine = line - before;
@@ -83923,16 +84180,16 @@ function JumpPreview({
         children: [
           /* @__PURE__ */ jsxs79("div", { className: "yaml-quickjump-preview__head", children: [
             /* @__PURE__ */ jsx82(MIcon, { name: "description", size: "sm" }),
-            /* @__PURE__ */ jsx82("span", { className: "yaml-quickjump-preview__title", children: item.label }),
+            /* @__PURE__ */ jsx82("span", { className: "yaml-quickjump-preview__title", children: item2.label }),
             /* @__PURE__ */ jsxs79("span", { className: "yaml-quickjump-preview__line", children: [
               ":",
-              item.line,
-              item.column && item.column > 1 ? `:${item.column}` : ""
+              item2.line,
+              item2.column && item2.column > 1 ? `:${item2.column}` : ""
             ] })
           ] }),
           /* @__PURE__ */ jsx82("div", { className: "yaml-quickjump-preview__body", children: fragment.map((text2, i) => {
             const lineNo = startLine + i;
-            const isTarget = lineNo === item.line;
+            const isTarget = lineNo === item2.line;
             return /* @__PURE__ */ jsxs79(
               "div",
               {
@@ -83981,17 +84238,17 @@ function YamlQuickJump({
     if (!helpOpen)
       setHelpOpen(false);
   }, [helpOpen]);
-  const isFavorite = (item) => {
-    const key = favKey(item);
+  const isFavorite = (item2) => {
+    const key = favKey(item2);
     return key != null && favorites.has(key);
   };
-  const copyPath = (item) => {
-    if (!item.sectionKey || !item.rawId)
+  const copyPath = (item2) => {
+    if (!item2.sectionKey || !item2.rawId)
       return "";
-    return `${item.sectionKey}/${item.rawId}`;
+    return `${item2.sectionKey}/${item2.rawId}`;
   };
-  const copyItemPath = async (item) => {
-    const path = copyPath(item);
+  const copyItemPath = async (item2) => {
+    const path = copyPath(item2);
     if (!path)
       return;
     try {
@@ -84004,10 +84261,10 @@ function YamlQuickJump({
     const flat = flatSuggestions;
     if (flat.length === 0)
       return;
-    const text2 = flat.map((item) => {
-      const path = copyPath(item);
-      const extras = [path, `\u0441\u0442\u0440\u043E\u043A\u0430 ${item.line}`].filter(Boolean).join(" \xB7 ");
-      return `- ${item.label}${extras ? ` (${extras})` : ""}`;
+    const text2 = flat.map((item2) => {
+      const path = copyPath(item2);
+      const extras = [path, `\u0441\u0442\u0440\u043E\u043A\u0430 ${item2.line}`].filter(Boolean).join(" \xB7 ");
+      return `- ${item2.label}${extras ? ` (${extras})` : ""}`;
     }).join("\n");
     try {
       await navigator.clipboard.writeText(text2);
@@ -84015,8 +84272,8 @@ function YamlQuickJump({
     } catch {
     }
   };
-  const toggleFavorite = (item) => {
-    const key = favKey(item);
+  const toggleFavorite = (item2) => {
+    const key = favKey(item2);
     if (!key)
       return;
     setFavorites((prev) => {
@@ -84292,14 +84549,14 @@ function YamlQuickJump({
           continue;
         const entityId = entity.entityId;
         const attrEntityFqid = entity.fqid;
-        const pushAttr = (attrId, attrName, dataType, dataTypeKind, description) => {
+        const pushAttr = (attrId, attrName, dataType, dataTypeKind2, description) => {
           const idHay = `${attrId} ${attrName || ""}`.toLowerCase();
           if (attrQuery && !idHay.includes(attrQuery))
             return;
           if (typeFilter) {
             const dtLower = (dataType || "").toLowerCase();
             if (typeFilter === "custom") {
-              if (dataTypeKind !== "custom")
+              if (dataTypeKind2 !== "custom")
                 return;
             } else if (!dtLower.includes(typeFilter)) {
               return;
@@ -84564,11 +84821,11 @@ function YamlQuickJump({
           ];
         }
         const scored2 = [];
-        for (const item of sectionItems) {
-          const s = scoreItem(item, restQuery);
+        for (const item2 of sectionItems) {
+          const s = scoreItem(item2, restQuery);
           if (s === 0)
             continue;
-          scored2.push({ item, score: s });
+          scored2.push({ item: item2, score: s });
         }
         scored2.sort(
           (a, b) => b.score !== a.score ? b.score - a.score : a.item.line - b.item.line
@@ -84712,11 +84969,11 @@ function YamlQuickJump({
       });
     }
     const scored = [];
-    for (const item of indexItems) {
-      const s = scoreItem(item, q);
+    for (const item2 of indexItems) {
+      const s = scoreItem(item2, q);
       if (s === 0)
         continue;
-      scored.push({ item, score: s });
+      scored.push({ item: item2, score: s });
     }
     scored.sort((a, b) => {
       if (b.score !== a.score)
@@ -84796,8 +85053,8 @@ function YamlQuickJump({
       line: 0,
       favorite: 0
     };
-    for (const item of flatSuggestionsRaw) {
-      const classes = classifyJumpItem(item, favorites);
+    for (const item2 of flatSuggestionsRaw) {
+      const classes = classifyJumpItem(item2, favorites);
       classes.forEach((c) => {
         if (c !== "all")
           counts[c]++;
@@ -84817,7 +85074,7 @@ function YamlQuickJump({
     return groupedSuggestions.map((g) => ({
       ...g,
       items: g.items.filter(
-        (item) => classifyJumpItem(item, favorites).has(filterMode)
+        (item2) => classifyJumpItem(item2, favorites).has(filterMode)
       )
     })).filter((g) => g.items.length > 0);
   }, [groupedSuggestions, filterMode, favorites]);
@@ -84826,8 +85083,8 @@ function YamlQuickJump({
     for (const g of filteredGroups) {
       if (collapsedGroups.has(g.label))
         continue;
-      for (const item of g.items)
-        out.push(item);
+      for (const item2 of g.items)
+        out.push(item2);
     }
     return out;
   }, [filteredGroups, collapsedGroups]);
@@ -84881,17 +85138,17 @@ function YamlQuickJump({
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
   }, [onClose, query]);
-  const rememberRecent = (item) => {
-    if (!item.sectionKey || !item.rawId)
+  const rememberRecent = (item2) => {
+    if (!item2.sectionKey || !item2.rawId)
       return;
     const list2 = loadRecent().filter(
-      (r) => !(r.sectionKey === item.sectionKey && r.rawId === item.rawId)
+      (r) => !(r.sectionKey === item2.sectionKey && r.rawId === item2.rawId)
     );
     list2.unshift({
-      sectionKey: item.sectionKey,
-      rawId: item.rawId,
-      label: item.label,
-      line: item.line,
+      sectionKey: item2.sectionKey,
+      rawId: item2.rawId,
+      label: item2.label,
+      line: item2.line,
       usedAt: Date.now()
     });
     saveRecent(list2);
@@ -84904,27 +85161,27 @@ function YamlQuickJump({
     });
     setHistoryIdx((i) => i + 1);
   };
-  const commit = (item) => {
-    rememberRecent(item);
+  const commit = (item2) => {
+    rememberRecent(item2);
     saveQuery(query);
-    pushHistory(item.line, item.column);
-    onSelect(item.line, item.column);
+    pushHistory(item2.line, item2.column);
+    onSelect(item2.line, item2.column);
     onClose();
   };
-  const handleItemClick = (item) => {
-    if (item.kind === "help" && item.helpExample !== void 0) {
-      setQuery(item.helpExample);
+  const handleItemClick = (item2) => {
+    if (item2.kind === "help" && item2.helpExample !== void 0) {
+      setQuery(item2.helpExample);
       setActiveIdx(0);
       setTimeout(() => inputRef.current?.focus(), 0);
       return;
     }
-    if (item.kind === "section-start" && item.key.startsWith("section-pick:")) {
-      setQuery(`#${item.sectionKey} `);
+    if (item2.kind === "section-start" && item2.key.startsWith("section-pick:")) {
+      setQuery(`#${item2.sectionKey} `);
       setActiveIdx(0);
       setTimeout(() => inputRef.current?.focus(), 0);
       return;
     }
-    commit(item);
+    commit(item2);
   };
   const goHistory = (dir) => {
     const next = historyIdx + dir;
@@ -84973,15 +85230,15 @@ function YamlQuickJump({
     } else if (e.key === "Enter") {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        const item2 = flatSuggestions[0];
-        if (item2)
-          handleItemClick(item2);
+        const item3 = flatSuggestions[0];
+        if (item3)
+          handleItemClick(item3);
         return;
       }
       e.preventDefault();
-      const item = flatSuggestions[activeIdx];
-      if (item)
-        handleItemClick(item);
+      const item2 = flatSuggestions[activeIdx];
+      if (item2)
+        handleItemClick(item2);
     } else if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();
       e.stopPropagation();
@@ -85012,16 +85269,16 @@ function YamlQuickJump({
       return;
     }
   };
-  const scheduleHover = (item, target) => {
+  const scheduleHover = (item2, target) => {
     if (hoverTimerRef.current != null) {
       window.clearTimeout(hoverTimerRef.current);
     }
-    if (item.kind === "line" || item.kind === "help") {
+    if (item2.kind === "line" || item2.kind === "help") {
       setHoverPreview(null);
       return;
     }
     hoverTimerRef.current = window.setTimeout(() => {
-      setHoverPreview({ item, rect: target.getBoundingClientRect() });
+      setHoverPreview({ item: item2, rect: target.getBoundingClientRect() });
     }, HOVER_DELAY);
   };
   const clearHover = () => {
@@ -85031,20 +85288,20 @@ function YamlQuickJump({
     }
     setHoverPreview(null);
   };
-  const iconFor = (item) => {
-    if (item.kind === "file-start")
+  const iconFor = (item2) => {
+    if (item2.kind === "file-start")
       return "vertical_align_top";
-    if (item.kind === "file-end")
+    if (item2.kind === "file-end")
       return "vertical_align_bottom";
-    if (item.kind === "line")
+    if (item2.kind === "line")
       return "tag";
-    if (item.kind === "search-hit")
-      return item.icon || "search";
-    if (item.kind === "help")
-      return item.icon || "help";
-    return item.icon || "arrow_right";
+    if (item2.kind === "search-hit")
+      return item2.icon || "search";
+    if (item2.kind === "help")
+      return item2.icon || "help";
+    return item2.icon || "arrow_right";
   };
-  const isSectionPick = (item) => item.key.startsWith("section-pick:");
+  const isSectionPick = (item2) => item2.key.startsWith("section-pick:");
   const previewSearchTerm = previewTerm(query);
   const highlightQuery = previewSearchTerm || query.trim();
   let itemOffset = 0;
@@ -85207,48 +85464,48 @@ function YamlQuickJump({
                         ]
                       }
                     ),
-                    !isCollapsed && group.items.map((item, i) => {
+                    !isCollapsed && group.items.map((item2, i) => {
                       const idx = startOffset + i;
-                      const severityClass = item.severity ? ` yaml-quickjump-item--severity-${item.severity}` : "";
+                      const severityClass = item2.severity ? ` yaml-quickjump-item--severity-${item2.severity}` : "";
                       return /* @__PURE__ */ jsxs79(
                         "button",
                         {
                           type: "button",
-                          className: "yaml-quickjump-item" + (idx === activeIdx ? " yaml-quickjump-item--active" : "") + (isSectionPick(item) ? " yaml-quickjump-item--section-pick" : "") + (item.icon === "history" ? " yaml-quickjump-item--recent" : "") + (item.kind === "help" ? " yaml-quickjump-item--help" : "") + severityClass,
+                          className: "yaml-quickjump-item" + (idx === activeIdx ? " yaml-quickjump-item--active" : "") + (isSectionPick(item2) ? " yaml-quickjump-item--section-pick" : "") + (item2.icon === "history" ? " yaml-quickjump-item--recent" : "") + (item2.kind === "help" ? " yaml-quickjump-item--help" : "") + severityClass,
                           onMouseEnter: (e) => {
                             setActiveIdx(idx);
-                            scheduleHover(item, e.currentTarget);
+                            scheduleHover(item2, e.currentTarget);
                           },
                           onClick: (e) => {
                             if (e.ctrlKey || e.metaKey) {
                               e.preventDefault();
                               e.stopPropagation();
-                              void copyItemPath(item);
+                              void copyItemPath(item2);
                               return;
                             }
-                            handleItemClick(item);
+                            handleItemClick(item2);
                           },
                           children: [
                             /* @__PURE__ */ jsx82(
                               MIcon,
                               {
-                                name: iconFor(item),
+                                name: iconFor(item2),
                                 size: "sm",
                                 className: "yaml-quickjump-item__icon"
                               }
                             ),
                             /* @__PURE__ */ jsxs79("div", { className: "yaml-quickjump-item__main", children: [
-                              /* @__PURE__ */ jsx82("div", { className: "yaml-quickjump-item__label", children: /* @__PURE__ */ jsx82(HighlightedText, { text: item.label, query: highlightQuery }) }),
-                              item.sublabel && /* @__PURE__ */ jsx82("div", { className: "yaml-quickjump-item__sublabel", children: /* @__PURE__ */ jsx82(
+                              /* @__PURE__ */ jsx82("div", { className: "yaml-quickjump-item__label", children: /* @__PURE__ */ jsx82(HighlightedText, { text: item2.label, query: highlightQuery }) }),
+                              item2.sublabel && /* @__PURE__ */ jsx82("div", { className: "yaml-quickjump-item__sublabel", children: /* @__PURE__ */ jsx82(
                                 HighlightedText,
                                 {
-                                  text: item.sublabel,
+                                  text: item2.sublabel,
                                   query: highlightQuery
                                 }
                               ) }),
-                              item.breadcrumbs && item.breadcrumbs.length > 0 && /* @__PURE__ */ jsx82("div", { className: "yaml-quickjump-item__breadcrumbs", children: item.breadcrumbs.join(" \u203A ") })
+                              item2.breadcrumbs && item2.breadcrumbs.length > 0 && /* @__PURE__ */ jsx82("div", { className: "yaml-quickjump-item__breadcrumbs", children: item2.breadcrumbs.join(" \u203A ") })
                             ] }),
-                            cursorLine === item.line && item.kind !== "help" && /* @__PURE__ */ jsx82(
+                            cursorLine === item2.line && item2.kind !== "help" && /* @__PURE__ */ jsx82(
                               "span",
                               {
                                 className: "yaml-quickjump-item__you",
@@ -85256,41 +85513,41 @@ function YamlQuickJump({
                                 children: /* @__PURE__ */ jsx82(MIcon, { name: "my_location", size: "sm" })
                               }
                             ),
-                            item.kind === "element" && favKey(item) && /* @__PURE__ */ jsx82(
+                            item2.kind === "element" && favKey(item2) && /* @__PURE__ */ jsx82(
                               "button",
                               {
                                 type: "button",
-                                className: "yaml-quickjump-item__fav" + (isFavorite(item) ? " yaml-quickjump-item__fav--active" : ""),
+                                className: "yaml-quickjump-item__fav" + (isFavorite(item2) ? " yaml-quickjump-item__fav--active" : ""),
                                 onClick: (e) => {
                                   e.stopPropagation();
                                   e.preventDefault();
-                                  toggleFavorite(item);
+                                  toggleFavorite(item2);
                                 },
-                                title: isFavorite(item) ? "\u0423\u0431\u0440\u0430\u0442\u044C \u0438\u0437 \u0438\u0437\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E" : "\u0412 \u0438\u0437\u0431\u0440\u0430\u043D\u043D\u043E\u0435",
+                                title: isFavorite(item2) ? "\u0423\u0431\u0440\u0430\u0442\u044C \u0438\u0437 \u0438\u0437\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E" : "\u0412 \u0438\u0437\u0431\u0440\u0430\u043D\u043D\u043E\u0435",
                                 children: /* @__PURE__ */ jsx82(
                                   MIcon,
                                   {
-                                    name: isFavorite(item) ? "star" : "star_border",
+                                    name: isFavorite(item2) ? "star" : "star_border",
                                     size: "sm",
-                                    fill: isFavorite(item)
+                                    fill: isFavorite(item2)
                                   }
                                 )
                               }
                             ),
-                            isSectionPick(item) ? /* @__PURE__ */ jsxs79("span", { className: "yaml-quickjump-item__action-hint", children: [
+                            isSectionPick(item2) ? /* @__PURE__ */ jsxs79("span", { className: "yaml-quickjump-item__action-hint", children: [
                               /* @__PURE__ */ jsx82("kbd", { children: "\u2192" }),
                               " \u0444\u0438\u043B\u044C\u0442\u0440"
-                            ] }) : item.kind === "help" ? /* @__PURE__ */ jsxs79("span", { className: "yaml-quickjump-item__action-hint", children: [
+                            ] }) : item2.kind === "help" ? /* @__PURE__ */ jsxs79("span", { className: "yaml-quickjump-item__action-hint", children: [
                               /* @__PURE__ */ jsx82("kbd", { children: "\u2192" }),
                               " \u043F\u0440\u0438\u043C\u0435\u0440"
                             ] }) : /* @__PURE__ */ jsxs79("div", { className: "yaml-quickjump-item__line", children: [
                               ":",
-                              item.line,
-                              item.column && item.column > 1 && `:${item.column}`
+                              item2.line,
+                              item2.column && item2.column > 1 && `:${item2.column}`
                             ] })
                           ]
                         },
-                        item.key
+                        item2.key
                       );
                     })
                   ] }, group.label);
@@ -86326,18 +86583,18 @@ function buildDomainSchemaSummary(domainId, rawData) {
   })).filter((x) => x.id);
   const dtsRaw = asArray(raw.dataTypes);
   const dataTypes2 = dtsRaw.map((d) => {
-    const item = {
+    const item2 = {
       id: asString(d?.id),
       name: asString(d?.name || d?.id),
       kind: asString(d?.dataType || "")
     };
     if (Array.isArray(d?.values))
-      item.valuesCount = d.values.length;
+      item2.valuesCount = d.values.length;
     if (Array.isArray(d?.statuses))
-      item.statusesCount = d.statuses.length;
+      item2.statusesCount = d.statuses.length;
     if (Array.isArray(d?.attributes))
-      item.attributesCount = d.attributes.length;
-    return item;
+      item2.attributesCount = d.attributes.length;
+    return item2;
   }).filter((x) => x.id);
   const seqRaw = asArray(raw.sequences);
   const sequences2 = seqRaw.map((s) => {
@@ -86355,7 +86612,7 @@ function buildDomainSchemaSummary(domainId, rawData) {
   })).filter((x) => x.id);
   const viewsRaw = asArray(raw.views);
   const views2 = viewsRaw.map((v) => {
-    const item = {
+    const item2 = {
       id: asString(v?.id),
       type: asString(v?.type || ""),
       entity: v?.entity ? String(v.entity) : void 0,
@@ -86364,34 +86621,34 @@ function buildDomainSchemaSummary(domainId, rawData) {
     };
     if (v?.type === "list") {
       if (!v?.source || typeof v.source !== "object") {
-        item.sourceMissing = true;
+        item2.sourceMissing = true;
       } else {
         if (v.source.entity) {
-          item.sourceEntity = String(v.source.entity);
+          item2.sourceEntity = String(v.source.entity);
         } else {
-          item.sourceEntityMissing = true;
+          item2.sourceEntityMissing = true;
         }
         if (v.source.type) {
-          item.sourceType = String(v.source.type);
+          item2.sourceType = String(v.source.type);
         } else {
-          item.sourceTypeMissing = true;
+          item2.sourceTypeMissing = true;
         }
       }
     }
     if (v?.label)
-      item.label = String(v.label);
+      item2.label = String(v.label);
     if (v?.type === "tree" && typeof v?.tree === "string" && v.tree) {
-      item.tree = String(v.tree);
+      item2.tree = String(v.tree);
     }
     if (v?.type === "tree") {
       if (typeof v.nodeChunkSize === "number") {
-        item.nodeChunkSize = v.nodeChunkSize;
+        item2.nodeChunkSize = v.nodeChunkSize;
       }
       if (typeof v.ordering === "boolean") {
-        item.ordering = v.ordering;
+        item2.ordering = v.ordering;
       }
       if (typeof v.variant === "string" && v.variant) {
-        item.variant = v.variant;
+        item2.variant = v.variant;
       }
     }
     if (v?.type === "tabs_list") {
@@ -86405,10 +86662,10 @@ function buildDomainSchemaSummary(domainId, rawData) {
           }
         }
         if (tabs.length > 0)
-          item.tabs = tabs;
+          item2.tabs = tabs;
       }
       if (typeof v.defaultTab === "string" && v.defaultTab) {
-        item.defaultTab = v.defaultTab;
+        item2.defaultTab = v.defaultTab;
       }
     }
     if (v?.type === "dashboard") {
@@ -86427,7 +86684,7 @@ function buildDomainSchemaSummary(domainId, rawData) {
           }
         }
         if (ws.length > 0)
-          item.dashboardWidgets = ws;
+          item2.dashboardWidgets = ws;
       }
       if (v.layout && typeof v.layout === "object") {
         const layout = {
@@ -86436,7 +86693,7 @@ function buildDomainSchemaSummary(domainId, rawData) {
         if (typeof v.layout.columns === "number") {
           layout.columns = v.layout.columns;
         }
-        item.layout = layout;
+        item2.layout = layout;
       }
     }
     if (v?.type === "dashboard_tree") {
@@ -86476,20 +86733,20 @@ function buildDomainSchemaSummary(domainId, rawData) {
           hasChildren
         } = collectTree(v.tree);
         if (treeViews.length > 0)
-          item.dashboardTreeViews = treeViews;
+          item2.dashboardTreeViews = treeViews;
         if (autoTrees.length > 0) {
-          item.dashboardTreeAutoTreeEntities = autoTrees;
+          item2.dashboardTreeAutoTreeEntities = autoTrees;
         }
         if (hasAutoTree)
-          item.dashboardTreeHasAutoTree = true;
+          item2.dashboardTreeHasAutoTree = true;
         if (hasChildren)
-          item.dashboardTreeHasChildren = true;
+          item2.dashboardTreeHasChildren = true;
       }
       if (typeof v.defaultItem === "string" && v.defaultItem) {
-        item.defaultItem = v.defaultItem;
+        item2.defaultItem = v.defaultItem;
       }
     }
-    return item;
+    return item2;
   }).filter((x) => x.id);
   const menusRaw = asArray(raw.menus);
   const menus2 = [];
@@ -86539,16 +86796,16 @@ function buildDomainSchemaSummary(domainId, rawData) {
   })).filter((x) => x.id);
   const treesRaw = asArray(raw.trees);
   const trees2 = treesRaw.map((t) => {
-    const item = {
+    const item2 = {
       id: asString(t?.id),
       name: asString(t?.name || t?.id),
       type: asString(t?.type || "ordinary")
     };
     if (t?.maxDepth != null)
-      item.maxDepth = Number(t.maxDepth);
+      item2.maxDepth = Number(t.maxDepth);
     if (t?.hierarchy?.entity)
-      item.rootEntity = String(t.hierarchy.entity);
-    return item;
+      item2.rootEntity = String(t.hierarchy.entity);
+    return item2;
   }).filter((x) => x.id);
   const transitiveRaw = asArray(raw.transitiveLinkages);
   const transitiveLinkages2 = transitiveRaw.map((t) => ({
@@ -86559,7 +86816,7 @@ function buildDomainSchemaSummary(domainId, rawData) {
   })).filter((x) => x.id);
   const uiRulesRaw = asArray(raw.uiRules);
   const uiRules2 = uiRulesRaw.map((r) => {
-    const item = {
+    const item2 = {
       id: asString(r?.id),
       name: asString(r?.name || r?.id),
       target: asString(r?.target || ""),
@@ -86567,9 +86824,9 @@ function buildDomainSchemaSummary(domainId, rawData) {
       effect: r?.rule?.effect ? String(r.rule.effect) : void 0
     };
     if (Array.isArray(r?.operations) && r.operations.length > 0) {
-      item.operations = r.operations.map(String);
+      item2.operations = r.operations.map(String);
     }
-    return item;
+    return item2;
   }).filter((x) => x.id);
   const uiPresetsRaw = asArray(raw.uiPresets);
   const uiPresets2 = uiPresetsRaw.map((p) => ({
@@ -86587,27 +86844,27 @@ function buildDomainSchemaSummary(domainId, rawData) {
   })).filter((x) => x.id);
   const permissionsRaw = asArray(raw.permissions);
   const permissions2 = permissionsRaw.map((p) => {
-    const item = { id: asString(p?.id) };
+    const item2 = { id: asString(p?.id) };
     if (p?.name)
-      item.name = String(p.name);
+      item2.name = String(p.name);
     if (p?.description)
-      item.description = String(p.description);
-    return item;
+      item2.description = String(p.description);
+    return item2;
   }).filter((x) => x.id);
   const accessRulesRaw = asArray(raw.accessRules);
   const accessRules2 = accessRulesRaw.map(
     (r, idx) => {
-      const item = {
+      const item2 = {
         id: `accessRules[${idx}]`,
         target: asString(r?.target || "")
       };
       if (r?.entity)
-        item.entity = String(r.entity);
+        item2.entity = String(r.entity);
       if (r?.linkage)
-        item.linkage = String(r.linkage);
+        item2.linkage = String(r.linkage);
       if (r?.id)
-        item.actionId = String(r.id);
-      return item;
+        item2.actionId = String(r.id);
+      return item2;
     }
   );
   const localizationsRaw = asArray(raw.localizations);
@@ -86638,14 +86895,14 @@ function buildDomainSchemaSummary(domainId, rawData) {
         actions: []
       });
     }
-    const item = scenarioMap.get(id);
-    item.actions.push({
+    const item2 = scenarioMap.get(id);
+    item2.actions.push({
       domainId,
       actionId: String(a.id || ""),
       actionName: String(a.name || a.id || ""),
       workerTag: a.workerTag ? String(a.workerTag) : void 0
     });
-    item.actionsCount++;
+    item2.actionsCount++;
   });
   const scenarios = Array.from(
     scenarioMap.values()
@@ -86662,13 +86919,13 @@ function buildDomainSchemaSummary(domainId, rawData) {
   if (esRaw && typeof esRaw === "object") {
     const entitiesRaw2 = esRaw.entities;
     const entitiesCount = entitiesRaw2 && typeof entitiesRaw2 === "object" ? Object.keys(entitiesRaw2).length : 0;
-    const item = {
+    const item2 = {
       enable: esRaw.enable !== false,
       entitiesCount,
       noCmsSync: esRaw.noCmsSync === true
     };
     if (typeof esRaw.label === "string" && esRaw.label) {
-      item.label = esRaw.label;
+      item2.label = esRaw.label;
     }
     if (esRaw.attributeFormats && typeof esRaw.attributeFormats === "object") {
       const af = {};
@@ -86678,10 +86935,10 @@ function buildDomainSchemaSummary(domainId, rawData) {
           af[k] = v;
       }
       if (Object.keys(af).length > 0) {
-        item.attributeFormats = af;
+        item2.attributeFormats = af;
       }
     }
-    exchangeSettingsItems.push(item);
+    exchangeSettingsItems.push(item2);
   }
   const allViews = [];
   const extractActionPanelWidgets = (view) => {
@@ -86705,25 +86962,25 @@ function buildDomainSchemaSummary(domainId, rawData) {
     for (const nv of parent.views) {
       if (!nv?.id)
         continue;
-      const item = {
+      const item2 = {
         id: String(nv.id),
         type: String(nv.type || ""),
         parentViewId,
         entity: nv.entity ? String(nv.entity) : void 0
       };
       if (nv.type === "modal" && typeof nv.form === "string" && nv.form) {
-        item.form = nv.form;
+        item2.form = nv.form;
       }
       if (nv.label)
-        item.label = String(nv.label);
+        item2.label = String(nv.label);
       if (nv.type === "page" && typeof nv.menuItem === "string" && nv.menuItem) {
-        item.menuItem = nv.menuItem;
+        item2.menuItem = nv.menuItem;
       }
       if (nv.type === "page") {
         if (typeof nv.block === "string" && nv.block)
-          item.block = nv.block;
+          item2.block = nv.block;
         if (nv.pinnedView?.block)
-          item.pinnedBlock = String(nv.pinnedView.block);
+          item2.pinnedBlock = String(nv.pinnedView.block);
       }
       if (nv.type === "page" || nv.type === "panel") {
         if (Array.isArray(nv.tabs)) {
@@ -86736,31 +86993,31 @@ function buildDomainSchemaSummary(domainId, rawData) {
             return null;
           }).filter((x) => !!x);
           if (tabs.length > 0)
-            item.tabs = tabs;
+            item2.tabs = tabs;
         }
       }
       const apWidgets = extractActionPanelWidgets(nv);
       if (apWidgets.length > 0)
-        item.actionPanelWidgets = apWidgets;
-      allViews.push(item);
+        item2.actionPanelWidgets = apWidgets;
+      allViews.push(item2);
       visitNested(nv, String(nv.id));
     }
   };
   (viewsRaw || []).forEach((v) => {
     if (!v?.id)
       return;
-    const item = {
+    const item2 = {
       id: String(v.id),
       type: String(v.type || ""),
       entity: v.entity ? String(v.entity) : void 0
     };
     if (v.type === "list" && v?.source?.entity) {
-      item.sourceEntity = String(v.source.entity);
+      item2.sourceEntity = String(v.source.entity);
     }
     const apWidgets = extractActionPanelWidgets(v);
     if (apWidgets.length > 0)
-      item.actionPanelWidgets = apWidgets;
-    allViews.push(item);
+      item2.actionPanelWidgets = apWidgets;
+    allViews.push(item2);
     visitNested(v, String(v.id));
   });
   return {
@@ -86847,7 +87104,7 @@ function collectUsage(domains) {
       if (!node || typeof node !== "object")
         return;
       if (Array.isArray(node)) {
-        node.forEach((item) => walk(item, parentKey));
+        node.forEach((item2) => walk(item2, parentKey));
         return;
       }
       for (const [key, value] of Object.entries(node)) {
@@ -87500,42 +87757,42 @@ function hashJsonSafe(value) {
     return "0";
   }
 }
-function pickGenericId(sectionKey, item, index) {
-  if (!item || typeof item !== "object")
+function pickGenericId(sectionKey, item2, index) {
+  if (!item2 || typeof item2 !== "object")
     return null;
-  if (typeof item.id === "string" && item.id)
-    return item.id;
-  if (sectionKey === "localizations" && typeof item.language === "string") {
-    return item.language;
+  if (typeof item2.id === "string" && item2.id)
+    return item2.id;
+  if (sectionKey === "localizations" && typeof item2.language === "string") {
+    return item2.language;
   }
   if (sectionKey === "accessRules") {
-    const target = typeof item.target === "string" ? item.target : "?";
-    const entity = item.entity ? `@${item.entity}` : "";
-    const linkage = item.linkage ? `@${item.linkage}` : "";
+    const target = typeof item2.target === "string" ? item2.target : "?";
+    const entity = item2.entity ? `@${item2.entity}` : "";
+    const linkage = item2.linkage ? `@${item2.linkage}` : "";
     return `accessRule[${index}]:${target}${entity}${linkage}`;
   }
   return null;
 }
-function pickGenericLabel(sectionKey, item) {
-  if (!item || typeof item !== "object")
+function pickGenericLabel(sectionKey, item2) {
+  if (!item2 || typeof item2 !== "object")
     return void 0;
-  if (typeof item.name === "string" && item.name && item.name !== item.id)
-    return item.name;
-  if (typeof item.label === "string" && item.label && item.label !== item.id)
-    return item.label;
-  if (typeof item.description === "string" && item.description)
-    return item.description;
+  if (typeof item2.name === "string" && item2.name && item2.name !== item2.id)
+    return item2.name;
+  if (typeof item2.label === "string" && item2.label && item2.label !== item2.id)
+    return item2.label;
+  if (typeof item2.description === "string" && item2.description)
+    return item2.description;
   return void 0;
 }
-function pickGenericType(sectionKey, item) {
-  if (!item || typeof item !== "object")
+function pickGenericType(sectionKey, item2) {
+  if (!item2 || typeof item2 !== "object")
     return void 0;
-  if (typeof item.type === "string" && item.type)
-    return item.type;
-  if (typeof item.kind === "string" && item.kind)
-    return item.kind;
-  if (typeof item.target === "string" && item.target)
-    return item.target;
+  if (typeof item2.type === "string" && item2.type)
+    return item2.type;
+  if (typeof item2.kind === "string" && item2.kind)
+    return item2.kind;
+  if (typeof item2.target === "string" && item2.target)
+    return item2.target;
   return void 0;
 }
 function collectGenericSections(rawDomains) {
@@ -87548,16 +87805,16 @@ function collectGenericSections(rawDomains) {
       const arr35 = raw[key];
       if (!Array.isArray(arr35))
         continue;
-      arr35.forEach((item, index) => {
-        const id = pickGenericId(key, item, index);
+      arr35.forEach((item2, index) => {
+        const id = pickGenericId(key, item2, index);
         if (!id)
           return;
         result[key].push({
           id,
           domainId: d.id,
-          hash: hashJsonSafe(item),
-          label: pickGenericLabel(key, item),
-          type: pickGenericType(key, item)
+          hash: hashJsonSafe(item2),
+          label: pickGenericLabel(key, item2),
+          type: pickGenericType(key, item2)
         });
       });
     }
@@ -87599,11 +87856,11 @@ function parseAttribute(raw, entityFqid2, domainId, customDataTypeIds) {
   if (!raw || !raw.id)
     return null;
   const dataType = String(raw.dataType || "String");
-  let dataTypeKind = "unknown";
+  let dataTypeKind2 = "unknown";
   if (BASE_DATA_TYPES.has(dataType))
-    dataTypeKind = "base";
+    dataTypeKind2 = "base";
   else if (customDataTypeIds.has(dataType))
-    dataTypeKind = "custom";
+    dataTypeKind2 = "custom";
   const constraintDetails = parseConstraints(raw.constraints);
   const record = {
     id: String(raw.id),
@@ -87611,7 +87868,7 @@ function parseAttribute(raw, entityFqid2, domainId, customDataTypeIds) {
     name: String(raw.name || raw.id),
     description: String(raw.description || ""),
     dataType,
-    dataTypeKind,
+    dataTypeKind: dataTypeKind2,
     constraints: constraintDetails.map((c) => c.kind),
     constraintDetails: constraintDetails.length > 0 ? constraintDetails : void 0,
     usedInViews: 0,
@@ -87905,10 +88162,10 @@ function parseDataType(raw, domainId) {
         continue;
       if (typeof v.value !== "string" || !v.value)
         continue;
-      const item = { value: v.value };
+      const item2 = { value: v.value };
       if (typeof v.color === "string" && v.color)
-        item.color = v.color;
-      enumView.push(item);
+        item2.color = v.color;
+      enumView.push(item2);
     }
     if (enumView.length > 0)
       record.enumView = enumView;
@@ -87919,10 +88176,10 @@ function parseDataType(raw, domainId) {
         continue;
       if (typeof v.status !== "string" || !v.status)
         continue;
-      const item = { status: v.status };
+      const item2 = { status: v.status };
       if (typeof v.color === "string" && v.color)
-        item.color = v.color;
-      workflowView.push(item);
+        item2.color = v.color;
+      workflowView.push(item2);
     }
     if (workflowView.length > 0)
       record.workflowView = workflowView;
@@ -89000,10 +89257,10 @@ function parseDataRuleNestedAttribute(raw) {
 function parseDataRuleNestedItem(raw) {
   if (!raw || typeof raw !== "object")
     return null;
-  const item = raw.item;
-  if (item !== "*" && typeof item !== "number")
+  const item2 = raw.item;
+  if (item2 !== "*" && typeof item2 !== "number")
     return null;
-  const out = { item };
+  const out = { item: item2 };
   if (typeof raw.constraint === "string")
     out.constraint = raw.constraint;
   if (typeof raw.expression === "string")
@@ -89971,8 +90228,8 @@ function collectViewElements(rawViews, raw) {
             desc = info ? `\u0441\u0432\u044F\u0437\u044C: ${info.name}${info.type ? ` (${info.type})` : ""}` : `\u0441\u0432\u044F\u0437\u044C: ${c.widget.linkageId}`;
           } else if (!desc && c.widget.referenceId) {
             const refId = String(c.widget.referenceId);
-            const localId6 = refId.includes("/") ? refId.split("/").pop() : refId;
-            const nm = entityNameById.get(localId6);
+            const localId11 = refId.includes("/") ? refId.split("/").pop() : refId;
+            const nm = entityNameById.get(localId11);
             desc = nm ? `\u0441\u0441\u044B\u043B\u043A\u0430: ${nm}` : `\u0441\u0441\u044B\u043B\u043A\u0430: ${refId}`;
           }
           addWidget2(wid, "", desc);
@@ -90069,8 +90326,8 @@ function collectViewElements(rawViews, raw) {
               desc = info ? `\u0441\u0432\u044F\u0437\u044C: ${info.name}${info.type ? ` (${info.type})` : ""}` : `\u0441\u0432\u044F\u0437\u044C: ${ap.widget.linkageId}`;
             } else if (!desc && ap.widget.referenceId) {
               const refId = String(ap.widget.referenceId);
-              const localId6 = refId.includes("/") ? refId.split("/").pop() : refId;
-              const nm = entityNameById.get(localId6);
+              const localId11 = refId.includes("/") ? refId.split("/").pop() : refId;
+              const nm = entityNameById.get(localId11);
               desc = nm ? `\u0441\u0441\u044B\u043B\u043A\u0430: ${nm}` : `\u0441\u0441\u044B\u043B\u043A\u0430: ${refId}`;
             }
             addWidget2(wid, "action", desc);
@@ -90411,17 +90668,17 @@ function collectViewMeta(raw, domainId) {
     }
     if (view.type === "panel" && Array.isArray(view.menu)) {
       for (let mi = 0; mi < view.menu.length; mi++) {
-        const item = view.menu[mi];
-        if (!item || typeof item !== "object")
+        const item2 = view.menu[mi];
+        if (!item2 || typeof item2 !== "object")
           continue;
-        if ("inherit" in item)
+        if ("inherit" in item2)
           continue;
-        if (typeof item.action === "string" && item.action) {
+        if (typeof item2.action === "string" && item2.action) {
           menuActions.push({
             domainId,
             viewId: topViewId,
             panelViewId: String(view.id),
-            action: item.action,
+            action: item2.action,
             index: mi
           });
         }
@@ -90649,12 +90906,12 @@ function collectViewMeta(raw, domainId) {
             continue;
           if (typeof it.action !== "string" || !it.action)
             continue;
-          const item = { action: it.action };
+          const item2 = { action: it.action };
           if (typeof it.label === "string")
-            item.label = it.label;
+            item2.label = it.label;
           if (typeof it.icon === "string")
-            item.icon = it.icon;
-          rec.items.push(item);
+            item2.icon = it.icon;
+          rec.items.push(item2);
         }
         tableActions.push(rec);
       }
@@ -90921,10 +91178,17 @@ function buildModelIndex(rawDomains) {
     rawDomainsById
   );
   const seqMap = /* @__PURE__ */ new Map();
-  sequences2.forEach((s) => seqMap.set(`${s.domainId}/${s.id}`, s));
+  sequences2.forEach((s) => seqMap.set(`${s.domainId}/${s.id}`.toLowerCase(), s));
   entities2.forEach((e) => {
-    e.attributes.forEach((a) => {
-    });
+    const visit3 = (a) => {
+      if (a.sequence) {
+        const rec = seqMap.get(a.sequence.toLowerCase());
+        if (rec)
+          rec.usedByAttributes.push(`${e.fqid}#${a.id}`);
+      }
+      (a.nestedAttributes ?? []).forEach(visit3);
+    };
+    e.attributes.forEach(visit3);
   });
   countAttributeUsage(entities2, rawDomainsById);
   const uiRulesById = {};
@@ -106018,9 +106282,9 @@ function setupQuickInsertWidget(editor, monaco) {
       currentLine = position.lineNumber;
       menuNode.innerHTML = "";
       available.forEach((sn) => {
-        const item = document.createElement("div");
-        item.textContent = sn.description;
-        Object.assign(item.style, {
+        const item2 = document.createElement("div");
+        item2.textContent = sn.description;
+        Object.assign(item2.style, {
           padding: "6px 10px",
           cursor: "pointer",
           borderRadius: "4px",
@@ -106028,17 +106292,17 @@ function setupQuickInsertWidget(editor, monaco) {
           overflow: "hidden",
           textOverflow: "ellipsis"
         });
-        item.addEventListener("mouseenter", () => {
-          item.style.background = "var(--bg-700, #334155)";
+        item2.addEventListener("mouseenter", () => {
+          item2.style.background = "var(--bg-700, #334155)";
         });
-        item.addEventListener("mouseleave", () => {
-          item.style.background = "transparent";
+        item2.addEventListener("mouseleave", () => {
+          item2.style.background = "transparent";
         });
-        item.addEventListener("click", (e) => {
+        item2.addEventListener("click", (e) => {
           e.stopPropagation();
           insertSnippet(sn);
         });
-        menuNode.appendChild(item);
+        menuNode.appendChild(item2);
       });
       editor.layoutContentWidget(widget);
     } catch (err) {
@@ -106350,7 +106614,13 @@ function setupWidgetHost(editor, monaco, defs, opts) {
         render();
         return;
       }
-      currentActions = ranked[0].acts;
+      const seenIds = /* @__PURE__ */ new Set();
+      currentActions = ranked.flatMap((r) => r.acts).filter((a) => {
+        if (seenIds.has(a.id))
+          return false;
+        seenIds.add(a.id);
+        return true;
+      });
       currentCtx = ctx2;
       currentLine = position.lineNumber;
       render();
@@ -106936,6 +107206,19 @@ function findOwnerField(model, line) {
     return { line, name: self[2], indent: self[1], value: self[3] };
   }
   const curIndent = indentOf3(lineText);
+  if (self && !self[3]) {
+    for (let i = line + 1; i <= model.getLineCount(); i++) {
+      const t = model.getLineContent(i);
+      if (!t.trim() || t.trim().startsWith("#"))
+        continue;
+      if (indentOf3(t) <= curIndent)
+        break;
+      const m = t.match(/^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:\s*(.*?)\s*$/);
+      if (m && RQL_FIELDS4.has(m[2])) {
+        return { line: i, name: m[2], indent: m[1], value: m[3] };
+      }
+    }
+  }
   for (let i = line - 1; i >= 1; i--) {
     const t = model.getLineContent(i);
     if (!t.trim() || t.trim().startsWith("#"))
@@ -107236,9 +107519,9 @@ function collectItems(lines, sec, startIdx, endIdx) {
   close(to);
   return items;
 }
-function findContainerIdx(lines, item, key) {
-  const fieldIndent = item.fieldIndent ?? item.dashIndent + 2;
-  for (let i = item.startIdx; i < item.endIdx; i++) {
+function findContainerIdx(lines, item2, key) {
+  const fieldIndent = item2.fieldIndent ?? item2.dashIndent + 2;
+  for (let i = item2.startIdx; i < item2.endIdx; i++) {
     const ind = (lines[i].match(/^(\s*)/) || ["", ""])[1].length;
     if (ind !== fieldIndent)
       continue;
@@ -108431,8 +108714,8 @@ function getAliasCount(doc2, node, anchors) {
     return anchor ? anchor.count * anchor.aliasCount : 0;
   } else if (isCollection(node)) {
     let count = 0;
-    for (const item of node.items) {
-      const c = getAliasCount(doc2, item, anchors);
+    for (const item2 of node.items) {
+      const c = getAliasCount(doc2, item2, anchors);
       if (c > count)
         count = c;
     }
@@ -109127,22 +109410,22 @@ ${indent}${body}`;
   return `|${header}
 ${indent}${start}${value}${end}`;
 }
-function plainString(item, ctx2, onComment, onChompKeep) {
-  const { type: type2, value } = item;
+function plainString(item2, ctx2, onComment, onChompKeep) {
+  const { type: type2, value } = item2;
   const { actualString, implicitKey, indent, indentStep, inFlow } = ctx2;
   if (implicitKey && value.includes("\n") || inFlow && /[[\]{},]/.test(value)) {
     return quotedString(value, ctx2);
   }
   if (/^[\n\t ,[\]{}#&*!|>'"%@`]|^[?-]$|^[?-][ \t]|[\n:][ \t]|[ \t]\n|[\n\t ]#|[\n\t :]$/.test(value)) {
-    return implicitKey || inFlow || !value.includes("\n") ? quotedString(value, ctx2) : blockString(item, ctx2, onComment, onChompKeep);
+    return implicitKey || inFlow || !value.includes("\n") ? quotedString(value, ctx2) : blockString(item2, ctx2, onComment, onChompKeep);
   }
   if (!implicitKey && !inFlow && type2 !== Scalar.PLAIN && value.includes("\n")) {
-    return blockString(item, ctx2, onComment, onChompKeep);
+    return blockString(item2, ctx2, onComment, onChompKeep);
   }
   if (containsDocumentMarker(value)) {
     if (indent === "") {
       ctx2.forceBlockIndent = true;
-      return blockString(item, ctx2, onComment, onChompKeep);
+      return blockString(item2, ctx2, onComment, onChompKeep);
     } else if (implicitKey && indent === indentStep) {
       return quotedString(value, ctx2);
     }
@@ -109157,10 +109440,10 @@ ${indent}`);
   }
   return implicitKey ? str26 : foldFlowLines(str26, indent, FOLD_FLOW, getFoldOptions(ctx2, false));
 }
-function stringifyString(item, ctx2, onComment, onChompKeep) {
+function stringifyString(item2, ctx2, onComment, onChompKeep) {
   const { implicitKey, inFlow } = ctx2;
-  const ss = typeof item.value === "string" ? item : Object.assign({}, item, { value: String(item.value) });
-  let { type: type2 } = item;
+  const ss = typeof item2.value === "string" ? item2 : Object.assign({}, item2, { value: String(item2.value) });
+  let { type: type2 } = item2;
   if (type2 !== Scalar.QUOTE_DOUBLE) {
     if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}]/u.test(ss.value))
       type2 = Scalar.QUOTE_DOUBLE;
@@ -109252,25 +109535,25 @@ function createStringifyContext(doc2, options) {
     options: opt
   };
 }
-function getTagObject(tags, item) {
-  if (item.tag) {
-    const match = tags.filter((t) => t.tag === item.tag);
+function getTagObject(tags, item2) {
+  if (item2.tag) {
+    const match = tags.filter((t) => t.tag === item2.tag);
     if (match.length > 0)
-      return match.find((t) => t.format === item.format) ?? match[0];
+      return match.find((t) => t.format === item2.format) ?? match[0];
   }
   let tagObj = void 0;
   let obj;
-  if (isScalar(item)) {
-    obj = item.value;
+  if (isScalar(item2)) {
+    obj = item2.value;
     let match = tags.filter((t) => t.identify?.(obj));
     if (match.length > 1) {
       const testMatch = match.filter((t) => t.test);
       if (testMatch.length > 0)
         match = testMatch;
     }
-    tagObj = match.find((t) => t.format === item.format) ?? match.find((t) => !t.format);
+    tagObj = match.find((t) => t.format === item2.format) ?? match.find((t) => !t.format);
   } else {
-    obj = item;
+    obj = item2;
     tagObj = tags.find((t) => t.nodeClass && obj instanceof t.nodeClass);
   }
   if (!tagObj) {
@@ -109293,24 +109576,24 @@ function stringifyProps(node, tagObj, { anchors, doc: doc2 }) {
     props.push(doc2.directives.tagString(tag));
   return props.join(" ");
 }
-function stringify(item, ctx2, onComment, onChompKeep) {
-  if (isPair(item))
-    return item.toString(ctx2, onComment, onChompKeep);
-  if (isAlias(item)) {
+function stringify(item2, ctx2, onComment, onChompKeep) {
+  if (isPair(item2))
+    return item2.toString(ctx2, onComment, onChompKeep);
+  if (isAlias(item2)) {
     if (ctx2.doc.directives)
-      return item.toString(ctx2);
-    if (ctx2.resolvedAliases?.has(item)) {
+      return item2.toString(ctx2);
+    if (ctx2.resolvedAliases?.has(item2)) {
       throw new TypeError(`Cannot stringify circular structure without alias nodes`);
     } else {
       if (ctx2.resolvedAliases)
-        ctx2.resolvedAliases.add(item);
+        ctx2.resolvedAliases.add(item2);
       else
-        ctx2.resolvedAliases = /* @__PURE__ */ new Set([item]);
-      item = item.resolve(ctx2.doc);
+        ctx2.resolvedAliases = /* @__PURE__ */ new Set([item2]);
+      item2 = item2.resolve(ctx2.doc);
     }
   }
   let tagObj = void 0;
-  const node = isNode(item) ? item : ctx2.doc.createNode(item, { onTagObj: (o) => tagObj = o });
+  const node = isNode(item2) ? item2 : ctx2.doc.createNode(item2, { onTagObj: (o) => tagObj = o });
   tagObj ?? (tagObj = getTagObject(ctx2.doc.schema.tags, node));
   const props = stringifyProps(node, tagObj, ctx2);
   if (props.length > 0)
@@ -109641,16 +109924,16 @@ function stringifyBlockCollection({ comment, items }, ctx2, { blockItemPrefix, f
   let chompKeep = false;
   const lines = [];
   for (let i = 0; i < items.length; ++i) {
-    const item = items[i];
+    const item2 = items[i];
     let comment2 = null;
-    if (isNode(item)) {
-      if (!chompKeep && item.spaceBefore)
+    if (isNode(item2)) {
+      if (!chompKeep && item2.spaceBefore)
         lines.push("");
-      addCommentBefore(ctx2, lines, item.commentBefore, chompKeep);
-      if (item.comment)
-        comment2 = item.comment;
-    } else if (isPair(item)) {
-      const ik = isNode(item.key) ? item.key : null;
+      addCommentBefore(ctx2, lines, item2.commentBefore, chompKeep);
+      if (item2.comment)
+        comment2 = item2.comment;
+    } else if (isPair(item2)) {
+      const ik = isNode(item2.key) ? item2.key : null;
       if (ik) {
         if (!chompKeep && ik.spaceBefore)
           lines.push("");
@@ -109658,7 +109941,7 @@ function stringifyBlockCollection({ comment, items }, ctx2, { blockItemPrefix, f
       }
     }
     chompKeep = false;
-    let str27 = stringify(item, itemCtx, () => comment2 = null, () => chompKeep = true);
+    let str27 = stringify(item2, itemCtx, () => comment2 = null, () => chompKeep = true);
     if (comment2)
       str27 += lineComment(str27, itemIndent, commentString(comment2));
     if (chompKeep && comment2)
@@ -109696,16 +109979,16 @@ function stringifyFlowCollection({ items }, ctx2, { flowChars, itemIndent }) {
   let linesAtValue = 0;
   const lines = [];
   for (let i = 0; i < items.length; ++i) {
-    const item = items[i];
+    const item2 = items[i];
     let comment = null;
-    if (isNode(item)) {
-      if (item.spaceBefore)
+    if (isNode(item2)) {
+      if (item2.spaceBefore)
         lines.push("");
-      addCommentBefore(ctx2, lines, item.commentBefore, false);
-      if (item.comment)
-        comment = item.comment;
-    } else if (isPair(item)) {
-      const ik = isNode(item.key) ? item.key : null;
+      addCommentBefore(ctx2, lines, item2.commentBefore, false);
+      if (item2.comment)
+        comment = item2.comment;
+    } else if (isPair(item2)) {
+      const ik = isNode(item2.key) ? item2.key : null;
       if (ik) {
         if (ik.spaceBefore)
           lines.push("");
@@ -109713,19 +109996,19 @@ function stringifyFlowCollection({ items }, ctx2, { flowChars, itemIndent }) {
         if (ik.comment)
           reqNewline = true;
       }
-      const iv = isNode(item.value) ? item.value : null;
+      const iv = isNode(item2.value) ? item2.value : null;
       if (iv) {
         if (iv.comment)
           comment = iv.comment;
         if (iv.commentBefore)
           reqNewline = true;
-      } else if (item.value == null && ik?.comment) {
+      } else if (item2.value == null && ik?.comment) {
         comment = ik.comment;
       }
     }
     if (comment)
       reqNewline = true;
-    let str26 = stringify(item, itemCtx, () => comment = null);
+    let str26 = stringify(item2, itemCtx, () => comment = null);
     reqNewline || (reqNewline = lines.length > linesAtValue || str26.includes("\n"));
     if (i < items.length - 1) {
       str26 += ",";
@@ -109859,7 +110142,7 @@ var init_YAMLMap = __esm({
           else
             prev.value = _pair.value;
         } else if (sortEntries) {
-          const i = this.items.findIndex((item) => sortEntries(_pair, item) < 0);
+          const i = this.items.findIndex((item2) => sortEntries(_pair, item2) < 0);
           if (i === -1)
             this.items.push(_pair);
           else
@@ -109895,16 +110178,16 @@ var init_YAMLMap = __esm({
         const map3 = Type2 ? new Type2() : ctx2?.mapAsMap ? /* @__PURE__ */ new Map() : {};
         if (ctx2?.onCreate)
           ctx2.onCreate(map3);
-        for (const item of this.items)
-          addPairToJSMap(ctx2, map3, item);
+        for (const item2 of this.items)
+          addPairToJSMap(ctx2, map3, item2);
         return map3;
       }
       toString(ctx2, onComment, onChompKeep) {
         if (!ctx2)
           return JSON.stringify(this);
-        for (const item of this.items) {
-          if (!isPair(item))
-            throw new Error(`Map items must all be pairs; found ${JSON.stringify(item)} instead`);
+        for (const item2 of this.items) {
+          if (!isPair(item2))
+            throw new Error(`Map items must all be pairs; found ${JSON.stringify(item2)} instead`);
         }
         if (!ctx2.allNullValues && this.hasAllNullValues(false))
           ctx2 = Object.assign({}, ctx2, { allNullValues: true });
@@ -110022,8 +110305,8 @@ var init_YAMLSeq = __esm({
         if (ctx2?.onCreate)
           ctx2.onCreate(seq3);
         let i = 0;
-        for (const item of this.items)
-          seq3.push(toJS(item, String(i++), ctx2));
+        for (const item2 of this.items)
+          seq3.push(toJS(item2, String(i++), ctx2));
         return seq3;
       }
       toString(ctx2, onComment, onChompKeep) {
@@ -110087,9 +110370,9 @@ var init_string = __esm({
       default: true,
       tag: "tag:yaml.org,2002:str",
       resolve: (str26) => str26,
-      stringify(item, ctx2, onComment, onChompKeep) {
+      stringify(item2, ctx2, onComment, onChompKeep) {
         ctx2 = Object.assign({ actualString: true }, ctx2);
-        return stringifyString(item, ctx2, onComment, onChompKeep);
+        return stringifyString(item2, ctx2, onComment, onChompKeep);
       }
     };
   }
@@ -110402,24 +110685,24 @@ var init_binary2 = __esm({
 function resolvePairs(seq3, onError) {
   if (isSeq(seq3)) {
     for (let i = 0; i < seq3.items.length; ++i) {
-      let item = seq3.items[i];
-      if (isPair(item))
+      let item2 = seq3.items[i];
+      if (isPair(item2))
         continue;
-      else if (isMap(item)) {
-        if (item.items.length > 1)
+      else if (isMap(item2)) {
+        if (item2.items.length > 1)
           onError("Each pair must have its own sequence indicator");
-        const pair = item.items[0] || new Pair(new Scalar(null));
-        if (item.commentBefore)
-          pair.key.commentBefore = pair.key.commentBefore ? `${item.commentBefore}
-${pair.key.commentBefore}` : item.commentBefore;
-        if (item.comment) {
+        const pair = item2.items[0] || new Pair(new Scalar(null));
+        if (item2.commentBefore)
+          pair.key.commentBefore = pair.key.commentBefore ? `${item2.commentBefore}
+${pair.key.commentBefore}` : item2.commentBefore;
+        if (item2.comment) {
           const cn = pair.value ?? pair.key;
-          cn.comment = cn.comment ? `${item.comment}
-${cn.comment}` : item.comment;
+          cn.comment = cn.comment ? `${item2.comment}
+${cn.comment}` : item2.comment;
         }
-        item = pair;
+        item2 = pair;
       }
-      seq3.items[i] = isPair(item) ? item : new Pair(item);
+      seq3.items[i] = isPair(item2) ? item2 : new Pair(item2);
     }
   } else
     onError("Expected a sequence for this tag");
@@ -113015,12 +113298,12 @@ function visit2(cst, visitor) {
     cst = { start: cst.start, value: cst.value };
   _visit(Object.freeze([]), cst, visitor);
 }
-function _visit(path, item, visitor) {
-  let ctrl = visitor(item, path);
+function _visit(path, item2, visitor) {
+  let ctrl = visitor(item2, path);
   if (typeof ctrl === "symbol")
     return ctrl;
   for (const field of ["key", "value"]) {
-    const token = item[field];
+    const token = item2[field];
     if (token && "items" in token) {
       for (let i = 0; i < token.items.length; ++i) {
         const ci = _visit(Object.freeze(path.concat([[field, i]])), token.items[i], visitor);
@@ -113034,10 +113317,10 @@ function _visit(path, item, visitor) {
         }
       }
       if (typeof ctrl === "function" && field === "key")
-        ctrl = ctrl(item, path);
+        ctrl = ctrl(item2, path);
     }
   }
-  return typeof ctrl === "function" ? ctrl(item, path) : ctrl;
+  return typeof ctrl === "function" ? ctrl(item2, path) : ctrl;
 }
 var BREAK2, SKIP2, REMOVE2;
 var init_cst_visit = __esm({
@@ -113049,15 +113332,15 @@ var init_cst_visit = __esm({
     visit2.SKIP = SKIP2;
     visit2.REMOVE = REMOVE2;
     visit2.itemAtPath = (cst, path) => {
-      let item = cst;
+      let item2 = cst;
       for (const [field, index] of path) {
-        const tok = item?.[field];
+        const tok = item2?.[field];
         if (tok && "items" in tok) {
-          item = tok.items[index];
+          item2 = tok.items[index];
         } else
           return void 0;
       }
-      return item;
+      return item2;
     };
     visit2.parentCollection = (cst, path) => {
       const parent = visit2.itemAtPath(cst, path.slice(0, -1));
@@ -115105,7 +115388,7 @@ var init_document = __esm({
        * - item — значение или фабрика (index) => value;
        * - возвращает индекс вставленного элемента.
        */
-      appendToArray(path, item) {
+      appendToArray(path, item2) {
         let seq3 = this.doc.getIn(path, true);
         if (!isSeq(seq3)) {
           try {
@@ -115121,7 +115404,7 @@ var init_document = __esm({
         }
         const target = seq3;
         const i = target.items.length;
-        const value = typeof item === "function" ? item(i) : item;
+        const value = typeof item2 === "function" ? item2(i) : item2;
         const node = isNode(value) ? value : this.doc.createNode(value);
         target.add(node);
         this.restoreRqlTypes();
@@ -116736,7 +117019,7 @@ function createCommitPipeline(opts) {
       if (v === void 0 || v === null)
         return Array.isArray(prev) ? [] : prev ?? [];
       if (Array.isArray(v))
-        return v.map((item, i) => parseItem(sec, item, i));
+        return v.map((item2, i) => parseItem(sec, item2, i));
       return v;
     };
     if (structural.has("*")) {
@@ -117273,6 +117556,43 @@ var init_editor_store = __esm({
       canRedo: () => get().redoStack.length > 0,
       select: (key) => set3({ selectionKey: key }),
       setActiveTab: (tab) => set3({ activeTab: tab }),
+      navBack: [],
+      navForward: [],
+      navigate: (tab, key) => {
+        const cur = { tab: get().activeTab, key: get().selectionKey };
+        set3((s) => ({
+          navBack: [...s.navBack, cur].slice(-50),
+          navForward: [],
+          activeTab: tab,
+          selectionKey: key
+        }));
+      },
+      goBack: () => {
+        const back = get().navBack;
+        if (!back.length)
+          return;
+        const prev = back[back.length - 1];
+        const cur = { tab: get().activeTab, key: get().selectionKey };
+        set3((s) => ({
+          navBack: s.navBack.slice(0, -1),
+          navForward: [...s.navForward, cur],
+          activeTab: prev.tab,
+          selectionKey: prev.key
+        }));
+      },
+      goForward: () => {
+        const fwd = get().navForward;
+        if (!fwd.length)
+          return;
+        const next = fwd[fwd.length - 1];
+        const cur = { tab: get().activeTab, key: get().selectionKey };
+        set3((s) => ({
+          navForward: s.navForward.slice(0, -1),
+          navBack: [...s.navBack, cur],
+          activeTab: next.tab,
+          selectionKey: next.key
+        }));
+      },
       refreshModelIndex: (modelIndex) => set3({ modelIndex: normalizeModelIndex(modelIndex) }),
       pendingUiRulesView: null,
       requestUiRulesForView: (viewId) => set3({ pendingUiRulesView: viewId, activeTab: "uiRules" }),
@@ -118692,15 +119012,15 @@ function parseAttributesText(text2, existingIds2) {
     try {
       const data = JSON.parse(trimmed);
       const arr35 = Array.isArray(data) ? data : [data];
-      const rows2 = arr35.map((item, i) => {
-        if (typeof item === "string")
-          return makeRow(item, void 0, void 0, void 0, void 0, i);
+      const rows2 = arr35.map((item2, i) => {
+        if (typeof item2 === "string")
+          return makeRow(item2, void 0, void 0, void 0, void 0, i);
         return makeRow(
-          item.name ?? item["\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435"] ?? item["\u0438\u043C\u044F"] ?? item.label ?? item.title,
-          item.id,
-          item.dataType ?? item.type ?? item["\u0442\u0438\u043F"],
-          item.required ?? item["\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0435"],
-          item.readonly ?? item["\u0442\u043E\u043B\u044C\u043A\u043E \u0447\u0442\u0435\u043D\u0438\u0435"],
+          item2.name ?? item2["\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435"] ?? item2["\u0438\u043C\u044F"] ?? item2.label ?? item2.title,
+          item2.id,
+          item2.dataType ?? item2.type ?? item2["\u0442\u0438\u043F"],
+          item2.required ?? item2["\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0435"],
+          item2.readonly ?? item2["\u0442\u043E\u043B\u044C\u043A\u043E \u0447\u0442\u0435\u043D\u0438\u0435"],
           i
         );
       });
@@ -119476,14 +119796,14 @@ var init_compat_tables = __esm({
 });
 
 // src/web/components/domain-constructor/sections/entities/entity-handlers.ts
-function push2(doc2, path, item) {
+function push2(doc2, path, item2) {
   let node = doc2.getNode(path);
   if (node !== void 0 && !isSeq(node)) {
     doc2.set(path, []);
     node = doc2.getNode(path);
   }
   const i = isSeq(node) ? node.items.length : 0;
-  doc2.set([...path, i], item);
+  doc2.set([...path, i], item2);
   return i;
 }
 function moveNode(doc2, path, from, to) {
@@ -119493,8 +119813,8 @@ function moveNode(doc2, path, from, to) {
   const len = node.items.length;
   if (from < 0 || from >= len || to < 0 || to >= len || from === to)
     return;
-  const [item] = node.items.splice(from, 1);
-  node.items.splice(to, 0, item);
+  const [item2] = node.items.splice(from, 1);
+  node.items.splice(to, 0, item2);
 }
 function findIndexById(doc2, section, id) {
   if (!id)
@@ -119503,10 +119823,10 @@ function findIndexById(doc2, section, id) {
   if (!isSeq(node))
     return -1;
   for (let i = 0; i < node.items.length; i++) {
-    const item = node.items[i];
-    if (!isMap(item))
+    const item2 = node.items[i];
+    if (!isMap(item2))
       continue;
-    const idNode = item.get("id", true);
+    const idNode = item2.get("id", true);
     if (isScalar(idNode) && idNode.value === id)
       return i;
   }
@@ -119529,10 +119849,10 @@ function findOwnerAttrLocation(doc2, ownerType, ownerId, attrId) {
   if (!isSeq(attrs))
     return null;
   for (let i = 0; i < attrs.items.length; i++) {
-    const item = attrs.items[i];
-    if (!isMap(item))
+    const item2 = attrs.items[i];
+    if (!isMap(item2))
       continue;
-    const idNode = item.get("id", true);
+    const idNode = item2.get("id", true);
     if (isScalar(idNode) && idNode.value === attrId) {
       return [section, idx, "attributes", i];
     }
@@ -119711,10 +120031,10 @@ function deleteAttributesBatch(doc2, ownerType, ownerId, attrIds) {
   if (!isSeq(node))
     return;
   const indexes = [];
-  node.items.forEach((item, i) => {
-    if (!isMap(item))
+  node.items.forEach((item2, i) => {
+    if (!isMap(item2))
       return;
-    const idNode = item.get("id", true);
+    const idNode = item2.get("id", true);
     if (isScalar(idNode) && attrIds.includes(String(idNode.value)))
       indexes.push(i);
   });
@@ -120138,19 +120458,19 @@ function validateAttribute(attr, ctx2) {
     }
   }
   if (attr.dataType === "Array") {
-    const item = attr.item;
-    if (!item?.dataType)
+    const item2 = attr.item;
+    if (!item2?.dataType)
       err("\u041D\u0435 \u0437\u0430\u0434\u0430\u043D \u0442\u0438\u043F \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432 \u043C\u0430\u0441\u0441\u0438\u0432\u0430", "type");
     else {
-      const itemKind = customKindOf(ctx2.schema, item.dataType);
-      const builtin = ARRAY_ITEM_TYPES.includes(item.dataType);
+      const itemKind = customKindOf(ctx2.schema, item2.dataType);
+      const builtin = ARRAY_ITEM_TYPES.includes(item2.dataType);
       if (!builtin && !itemKind)
-        err(`\u0422\u0438\u043F \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432 \xAB${item.dataType}\xBB \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0434\u043B\u044F \u043C\u0430\u0441\u0441\u0438\u0432\u0430`, "type");
+        err(`\u0422\u0438\u043F \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432 \xAB${item2.dataType}\xBB \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0434\u043B\u044F \u043C\u0430\u0441\u0441\u0438\u0432\u0430`, "type");
       if (itemKind === "Table")
         err("\u0422\u0430\u0431\u043B\u0438\u0446\u0430 \u043D\u0435 \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u043C \u043C\u0430\u0441\u0441\u0438\u0432\u0430", "type");
-      if (item.dataType === "Reference" && !item.entity)
+      if (item2.dataType === "Reference" && !item2.entity)
         err("\u0414\u043B\u044F \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432-\u0441\u0441\u044B\u043B\u043E\u043A \u043D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D\u0430 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C", "type");
-      if (itemKind === "Workflow" && (item.constraints ?? []).some((c) => c.kind === "required")) {
+      if (itemKind === "Workflow" && (item2.constraints ?? []).some((c) => c.kind === "required")) {
         err("\u041E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u0438\u0435 required \u0437\u0430\u043F\u0440\u0435\u0449\u0435\u043D\u043E \u0434\u043B\u044F \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432-\u0441\u0442\u0430\u0442\u0443\u0441\u043E\u0432", "type");
       }
     }
@@ -120802,14 +121122,14 @@ var init_linkage_model = __esm({
 });
 
 // src/web/components/domain-constructor/sections/linkages/linkages-handlers.ts
-function push3(doc2, path, item) {
+function push3(doc2, path, item2) {
   let node = doc2.getNode(path);
   if (node !== void 0 && !isSeq(node)) {
     doc2.set(path, []);
     node = doc2.getNode(path);
   }
   const i = isSeq(node) ? node.items.length : 0;
-  doc2.set([...path, i], item);
+  doc2.set([...path, i], item2);
   return i;
 }
 function moveNode2(doc2, path, from, to) {
@@ -120819,8 +121139,8 @@ function moveNode2(doc2, path, from, to) {
   const len = node.items.length;
   if (from < 0 || from >= len || to < 0 || to >= len || from === to)
     return;
-  const [item] = node.items.splice(from, 1);
-  node.items.splice(to, 0, item);
+  const [item2] = node.items.splice(from, 1);
+  node.items.splice(to, 0, item2);
 }
 function setOrDelete(doc2, path, value) {
   if (value === void 0 || value === null || value === "" || Array.isArray(value) && value.length === 0) {
@@ -122064,8 +122384,8 @@ function useParentChain(entity, modelIndex) {
       if (visited.has(fqid))
         break;
       visited.add(fqid);
-      const localId6 = fqid.split("/").slice(1).join("/");
-      const draft = fqid.startsWith(`${domainId}/`) ? schema5.entities.find((e) => e.id.toLowerCase() === localId6) : void 0;
+      const localId11 = fqid.split("/").slice(1).join("/");
+      const draft = fqid.startsWith(`${domainId}/`) ? schema5.entities.find((e) => e.id.toLowerCase() === localId11) : void 0;
       if (draft) {
         out.push({
           fqid,
@@ -122083,8 +122403,8 @@ function useParentChain(entity, modelIndex) {
         break;
       out.push({
         fqid,
-        id: model.id ?? localId6,
-        name: model.name || model.id || localId6,
+        id: model.id ?? localId11,
+        name: model.name || model.id || localId11,
         local: false,
         source: "model",
         attributes: (model.attributes ?? []).filter((a) => a?.id).map(asAttr)
@@ -122112,8 +122432,8 @@ function useParentAttributeIndex(entity, modelIndex) {
       if (m?.type !== "linkage" || !m.sourceEntityFqid)
         continue;
       const srcFqid = String(m.sourceEntityFqid).toLowerCase();
-      const localId6 = srcFqid.split("/").slice(1).join("/");
-      const draft = srcFqid.startsWith(`${schema5.metadata.id.toLowerCase()}/`) ? schema5.entities.find((e) => e.id.toLowerCase() === localId6) : void 0;
+      const localId11 = srcFqid.split("/").slice(1).join("/");
+      const draft = srcFqid.startsWith(`${schema5.metadata.id.toLowerCase()}/`) ? schema5.entities.find((e) => e.id.toLowerCase() === localId11) : void 0;
       const raw = draft?.attributes ?? modelIndex.entitiesByFqid?.[srcFqid]?.attributes ?? [];
       for (const r of raw) {
         const attr = draft ? r : asAttr(r);
@@ -122122,7 +122442,7 @@ function useParentAttributeIndex(entity, modelIndex) {
         map3.set(attr.id, {
           attr,
           from: String(m.id ?? srcFqid),
-          fromName: String(m.id ?? localId6)
+          fromName: String(m.id ?? localId11)
         });
       }
     }
@@ -122214,15 +122534,15 @@ function buildAttributeOptions(entity, schema5, modelIndex) {
     const parent = modelIndex.entitiesByFqid[fqid];
     if (!parent)
       break;
-    const localId6 = fqid.split("/")[1] ?? fqid;
-    const prefix = fqid.startsWith(`${domainId}/`) ? localId6 : fqid;
+    const localId11 = fqid.split("/")[1] ?? fqid;
+    const prefix = fqid.startsWith(`${domainId}/`) ? localId11 : fqid;
     for (const a of parent.attributes ?? []) {
       if (!a?.id || seen.has(a.id))
         continue;
       seen.add(a.id);
       out.push({
         value: `${prefix}.${a.id}`,
-        label: `${a.name || a.id} \xB7 ${a.dataType} \xB7 ${localId6}`,
+        label: `${a.name || a.id} \xB7 ${a.dataType} \xB7 ${localId11}`,
         dataType: String(a.dataType ?? "String"),
         inherited: true
       });
@@ -123467,11 +123787,11 @@ function exportAttributeAsYaml(doc2, ownerType, ownerId, attrId) {
   let ref = doc2.get([...base6, "inherits"]);
   const visited = /* @__PURE__ */ new Set();
   for (let depth = 0; depth < 8 && typeof ref === "string" && ref; depth++) {
-    const localId6 = ref.includes("/") ? ref.split("/").slice(1).join("/") : ref;
-    if (visited.has(localId6.toLowerCase()))
+    const localId11 = ref.includes("/") ? ref.split("/").slice(1).join("/") : ref;
+    if (visited.has(localId11.toLowerCase()))
       break;
-    visited.add(localId6.toLowerCase());
-    const pi = ownerIndex(doc2, "entities", localId6);
+    visited.add(localId11.toLowerCase());
+    const pi = ownerIndex(doc2, "entities", localId11);
     if (pi < 0)
       break;
     const pBase = ["entities", pi];
@@ -124533,8 +124853,8 @@ var init_AttributeForm = __esm({
       const sourceAttrs = (entityRef) => {
         if (!entityRef)
           return [];
-        const localId6 = entityRef.split("/").pop() ?? entityRef;
-        const local = schema5.entities.find((e) => e.id.toLowerCase() === localId6.toLowerCase());
+        const localId11 = entityRef.split("/").pop() ?? entityRef;
+        const local = schema5.entities.find((e) => e.id.toLowerCase() === localId11.toLowerCase());
         if (local)
           return local.attributes;
         const fromModel2 = modelIndex.entitiesByFqid[entityRef.toLowerCase()];
@@ -125702,9 +126022,9 @@ function emitYaml2(node, indent = 0) {
   const pad = " ".repeat(indent);
   const lines = [];
   if (Array.isArray(node)) {
-    for (const item of node) {
-      if (isObj(item)) {
-        const entries = Object.entries(item).filter(([, v]) => v !== void 0);
+    for (const item2 of node) {
+      if (isObj(item2)) {
+        const entries = Object.entries(item2).filter(([, v]) => v !== void 0);
         if (!entries.length) {
           lines.push(`${pad}- {}`);
           continue;
@@ -125721,7 +126041,7 @@ function emitYaml2(node, indent = 0) {
             lines.push(`${head}${k}: ${scalar(v)}`);
         });
       } else
-        lines.push(`${pad}- ${scalar(item)}`);
+        lines.push(`${pad}- ${scalar(item2)}`);
     }
     return lines.join("\n");
   }
@@ -128840,8 +129160,8 @@ function list(doc2, path) {
   const v = doc2.get(path);
   return Array.isArray(v) ? v : [];
 }
-function push4(doc2, path, item) {
-  return doc2.appendToArray(path, item);
+function push4(doc2, path, item2) {
+  return doc2.appendToArray(path, item2);
 }
 function removeAt(doc2, path, i) {
   doc2.doc.deleteIn([...path, i]);
@@ -128853,8 +129173,8 @@ function move(doc2, path, from, to) {
   const len = node.items.length;
   if (from < 0 || from >= len || to < 0 || to >= len || from === to)
     return;
-  const [item] = node.items.splice(from, 1);
-  node.items.splice(to, 0, item);
+  const [item2] = node.items.splice(from, 1);
+  node.items.splice(to, 0, item2);
 }
 function setOrDelete2(doc2, path, value) {
   if (value === void 0 || value === null || value === "")
@@ -128972,14 +129292,14 @@ function addReconciliationRule(doc2, entityId, attribute) {
   if (!p)
     return;
   const di = defaultIndex(doc2, p);
-  const item = { attribute, sourcePriority: [{ source: "*" }] };
+  const item2 = { attribute, sourcePriority: [{ source: "*" }] };
   if (di < 0) {
-    push4(doc2, p, item);
+    push4(doc2, p, item2);
     return;
   }
   const node = doc2.getNode(p);
   if (isSeq(node))
-    node.items.splice(di, 0, doc2.doc.createNode(item));
+    node.items.splice(di, 0, doc2.doc.createNode(item2));
 }
 function removeReconciliationRule(doc2, entityId, i) {
   const p = reconPath(doc2, entityId);
@@ -131255,8 +131575,8 @@ function attributeOptions(schema5, modelIndex, entityRef, filter) {
   );
   const out = [];
   for (const a of entityAttributes(schema5, modelIndex, fqid)) {
-    const item = { id: a.id, dataType: a.dataType, system: false };
-    if (filter && !filter(item))
+    const item2 = { id: a.id, dataType: a.dataType, system: false };
+    if (filter && !filter(item2))
       continue;
     out.push({
       value: a.id,
@@ -131275,12 +131595,12 @@ function attributeOptions(schema5, modelIndex, entityRef, filter) {
     "entityName",
     "organizationId"
   ]) {
-    const item = {
+    const item2 = {
       id,
       dataType: id.endsWith("At") ? "Timestamp" : "String",
       system: true
     };
-    if (filter && !filter(item))
+    if (filter && !filter(item2))
       continue;
     out.push({
       value: id,
@@ -133361,24 +133681,24 @@ var init_action_kit = __esm({
       "Variable",
       "Counter"
     ]);
-    panelRef = (item) => {
-      if (typeof item === "string")
-        return item;
-      const w = item?.widget;
+    panelRef = (item2) => {
+      if (typeof item2 === "string")
+        return item2;
+      const w = item2?.widget;
       return typeof w === "string" ? w : str6(w?.id);
     };
   }
 });
 
 // src/web/components/domain-constructor/sections/actions/actions-handlers.ts
-function push5(doc2, path, item) {
+function push5(doc2, path, item2) {
   let node = doc2.getNode(path);
   if (node !== void 0 && !isSeq(node)) {
     doc2.set(path, []);
     node = doc2.getNode(path);
   }
   const i = isSeq(node) ? node.items.length : 0;
-  doc2.set([...path, i], item);
+  doc2.set([...path, i], item2);
   return i;
 }
 function moveInSeq(doc2, path, from, to) {
@@ -133388,8 +133708,8 @@ function moveInSeq(doc2, path, from, to) {
   const len = node.items.length;
   if (from < 0 || from >= len || to < 0 || to >= len || from === to)
     return;
-  const [item] = node.items.splice(from, 1);
-  node.items.splice(to, 0, item);
+  const [item2] = node.items.splice(from, 1);
+  node.items.splice(to, 0, item2);
 }
 function removeFromSeq(doc2, path, index) {
   const list2 = arr5(doc2, path);
@@ -137120,8 +137440,8 @@ function validateView(schema5, modelIndex, raw, doc2) {
         add("error", `\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u0441\u0442\u0440\u043E\u043A\u0438 \xAB${a.action}\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E`, "table");
       }
     }
-    for (const item of arr8(raw.actionPanel)) {
-      if (item && typeof item === "object" && "inherit" in item) {
+    for (const item2 of arr8(raw.actionPanel)) {
+      if (item2 && typeof item2 === "object" && "inherit" in item2) {
         if (!inherits)
           add(
             "error",
@@ -137130,7 +137450,7 @@ function validateView(schema5, modelIndex, raw, doc2) {
           );
         continue;
       }
-      const ref = panelRef2(item);
+      const ref = panelRef2(item2);
       if (!ref) {
         add("error", "\u041F\u0430\u043D\u0435\u043B\u044C \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439: \u043F\u0443\u0441\u0442\u0430\u044F \u0441\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u0432\u0438\u0434\u0436\u0435\u0442", "main");
         continue;
@@ -138597,10 +138917,10 @@ var init_view_model = __esm({
       ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
       ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`)
     ]);
-    panelRef2 = (item) => {
-      if (typeof item === "string")
-        return item;
-      const w = item?.widget;
+    panelRef2 = (item2) => {
+      if (typeof item2 === "string")
+        return item2;
+      const w = item2?.widget;
       return typeof w === "string" ? w : str9(w?.id);
     };
     TAB_LABELS = {
@@ -138631,14 +138951,14 @@ var init_view_model = __esm({
 });
 
 // src/web/components/domain-constructor/sections/views/view-handlers.ts
-function push6(doc2, p, item) {
+function push6(doc2, p, item2) {
   let node = doc2.getNode(p);
   if (node !== void 0 && !isSeq(node)) {
     doc2.set(p, []);
     node = doc2.getNode(p);
   }
   const i = isSeq(node) ? node.items.length : 0;
-  doc2.set([...p, i], item);
+  doc2.set([...p, i], item2);
   return i;
 }
 function moveSeq(doc2, p, from, to) {
@@ -138884,9 +139204,9 @@ function normalizeViewSchema(doc2) {
   });
   return n;
 }
-function listAdd(doc2, id, path, item) {
+function listAdd(doc2, id, path, item2) {
   const b = viewBase2(doc2, id);
-  return b ? push6(doc2, [...b, ...path], item) : -1;
+  return b ? push6(doc2, [...b, ...path], item2) : -1;
 }
 function listRemove(doc2, id, path, i) {
   const b = viewBase2(doc2, id);
@@ -150523,6 +150843,7 @@ var init_LinkageDetail = __esm({
   "src/web/components/domain-constructor/sections/linkages/LinkageDetail.tsx"() {
     "use strict";
     init_editor_store();
+    init_useGraphStore();
     init_ConfirmDialog();
     init_toast();
     init_YamlView();
@@ -150650,6 +150971,22 @@ var init_LinkageDetail = __esm({
               ] })
             ] }),
             /* @__PURE__ */ jsxs261("div", { className: "ent-header__actions", children: [
+              /* @__PURE__ */ jsx457(
+                "button",
+                {
+                  className: "ent-btn ent-btn--sm",
+                  title: "\u041D\u0430\u0439\u0442\u0438 \u0446\u0435\u043F\u043E\u0447\u043A\u0438 \u0441\u0432\u044F\u0437\u0435\u0439 \u043E\u0442 \u0441\u0442\u043E\u0440\u043E\u043D\u044B 1 \u044D\u0442\u043E\u0439 \u0441\u0432\u044F\u0437\u0438 (\u041F\u043E\u0438\u0441\u043A \u0441\u0432\u044F\u0437\u0435\u0439)",
+                  onClick: () => {
+                    const domain = schema5.metadata.id.toLowerCase();
+                    const s1 = (linkage.side1 || "").toLowerCase();
+                    const fqid = s1.includes("/") ? s1 : `${domain}/${s1}`;
+                    const st = useGraphStore.getState();
+                    st.setLinkageFinderInitial({ tab: "chains", chainFrom: fqid });
+                    st.setLinkageFinderOpen(true);
+                  },
+                  children: "\u21C4 \u0426\u0435\u043F\u043E\u0447\u043A\u0438"
+                }
+              ),
               /* @__PURE__ */ jsx457(
                 "button",
                 {
@@ -155618,8 +155955,8 @@ function moveItemAcrossMenus(doc2, fromMenuId, itemIndex, toMenuId, atIndex) {
   if (str10(target?.type) !== "root_group")
     return { ok: false, reason: "\u0426\u0435\u043B\u044C \u2014 \u043D\u0435 \u0433\u0440\u0443\u043F\u043F\u0430 \u0440\u0430\u0437\u0434\u0435\u043B\u043E\u0432" };
   const items = arr10(source?.items);
-  const item = items[itemIndex];
-  if (!item)
+  const item2 = items[itemIndex];
+  if (!item2)
     return { ok: false, reason: "\u041F\u0443\u043D\u043A\u0442 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D" };
   const targetItems = arr10(target?.items);
   const usedIds2 = new Set(
@@ -155627,17 +155964,17 @@ function moveItemAcrossMenus(doc2, fromMenuId, itemIndex, toMenuId, atIndex) {
       Boolean
     )
   );
-  const newId = usedIds2.has(str10(item.id)) ? uniqueId3(str10(item.id), usedIds2) : str10(item.id);
+  const newId = usedIds2.has(str10(item2.id)) ? uniqueId3(str10(item2.id), usedIds2) : str10(item2.id);
   const routes = usedRoutes(doc2);
-  routes.delete(low4(item.route));
-  const leaf = routeLeaf(str10(item.route)) || slugify2(str10(item.label) || newId);
+  routes.delete(low4(item2.route));
+  const leaf = routeLeaf(str10(item2.route)) || slugify2(str10(item2.label) || newId);
   const newRoute = freeRoute(joinRoute(str10(target?.route), leaf), routes);
   writeItems2(
     doc2,
     fromMenuId,
     items.filter((_, i) => i !== itemIndex)
   );
-  const moved = { ...item, id: newId, route: newRoute };
+  const moved = { ...item2, id: newId, route: newRoute };
   const next = arr10(doc2.get(["menus", ti, "items"])).slice();
   const at = atIndex ?? next.length;
   next.splice(Math.max(0, Math.min(at, next.length)), 0, moved);
@@ -157933,7 +158270,7 @@ function buildPlacementIndex(schema5, doc2) {
     const prefix = `${domainId}/`;
     return s.toLowerCase().startsWith(prefix) ? s.slice(prefix.length) : s;
   };
-  const actionKey = (ref) => local(ref).toLowerCase();
+  const actionKey2 = (ref) => local(ref).toLowerCase();
   const views2 = read("views");
   const actions2 = read("actions");
   const domainWidgets = read("widgets");
@@ -158000,12 +158337,12 @@ function buildPlacementIndex(schema5, doc2) {
         tab: "menus"
       });
     }
-    for (const item of arr16(m.items)) {
-      if (!item?.view)
+    for (const item2 of arr16(m.items)) {
+      if (!item2?.view)
         continue;
-      addEntry(local(item.view), {
+      addEntry(local(item2.view), {
         kind: "menu",
-        label: `${menuLabel} \u2192 ${str14(item.label) || item.id || "\u2014"}`,
+        label: `${menuLabel} \u2192 ${str14(item2.label) || item2.id || "\u2014"}`,
         selectKey: `menu:${m.id}`,
         tab: "menus"
       });
@@ -158180,7 +158517,7 @@ function buildPlacementIndex(schema5, doc2) {
   const placements = /* @__PURE__ */ new Map();
   const danglingWidgets = /* @__PURE__ */ new Map();
   const push10 = (actionRef, p) => {
-    const k = actionKey(actionRef);
+    const k = actionKey2(actionRef);
     if (!k)
       return;
     const list2 = placements.get(k) ?? [];
@@ -158235,10 +158572,10 @@ function buildPlacementIndex(schema5, doc2) {
       }
       return null;
     };
-    for (const item of arr16(v.actionPanel)) {
-      if (item && typeof item === "object" && "inherit" in item)
+    for (const item2 of arr16(v.actionPanel)) {
+      if (item2 && typeof item2 === "object" && "inherit" in item2)
         continue;
-      const ref = refOf(item?.widget ?? item);
+      const ref = refOf(item2?.widget ?? item2);
       const hit = resolveWidgetActions(ref);
       if (!hit)
         continue;
@@ -158247,7 +158584,7 @@ function buildPlacementIndex(schema5, doc2) {
           ...base6,
           kind: isTree ? "tree-toolbar" : "list-toolbar",
           widgetId: hit.widgetId,
-          detail: str14(item?.label) || void 0
+          detail: str14(item2?.label) || void 0
         });
       }
     }
@@ -158283,8 +158620,8 @@ function buildPlacementIndex(schema5, doc2) {
       }
     }
     if (v.type === "dashboard") {
-      for (const item of arr16(v.widgets)) {
-        const ref = refOf(item?.widget ?? item);
+      for (const item2 of arr16(v.widgets)) {
+        const ref = refOf(item2?.widget ?? item2);
         const dw = domainWidgets.find(
           (w) => low6(w?.id) === low6(local(ref))
         );
@@ -158345,10 +158682,10 @@ function buildPlacementIndex(schema5, doc2) {
       }
       for (const o of arr16(c.onView))
         push10(o?.action, { ...cardPatch, kind: "card-open" });
-      for (const item of arr16(c.actionPanel)) {
-        if (item && typeof item === "object" && "inherit" in item)
+      for (const item2 of arr16(c.actionPanel)) {
+        if (item2 && typeof item2 === "object" && "inherit" in item2)
           continue;
-        const hit = resolveWidgetActions(refOf(item?.widget ?? item));
+        const hit = resolveWidgetActions(refOf(item2?.widget ?? item2));
         if (!hit)
           continue;
         for (const id of hit.ids) {
@@ -158451,7 +158788,7 @@ function buildPlacementIndex(schema5, doc2) {
   for (const dw of domainWidgets) {
     if (dw?.type !== "card" || !dw.action)
       continue;
-    const k = actionKey(dw.action);
+    const k = actionKey2(dw.action);
     if (!(placements.get(k) ?? []).length) {
       const list2 = danglingWidgets.get(k) ?? [];
       danglingWidgets.set(k, [
@@ -159287,10 +159624,10 @@ function isDestructive(type2, operation) {
     return true;
   return false;
 }
-function panelWidgetRef(item) {
-  if (typeof item === "string")
-    return { ref: item, isDomain: false };
-  const w = item?.widget;
+function panelWidgetRef(item2) {
+  if (typeof item2 === "string")
+    return { ref: item2, isDomain: false };
+  const w = item2?.widget;
   if (typeof w === "string")
     return { ref: w, isDomain: false };
   if (w && typeof w === "object")
@@ -159324,18 +159661,18 @@ function resolveWidget(ctx2, ref, isDomain, location) {
 }
 function resolveAction(ctx2, ref, fallbackLabel) {
   const raw = str15(ref);
-  const localId6 = raw.includes("/") ? raw.split("/").slice(1).join("/") : raw;
-  const a = ctx2.actions.get(localId6.toLowerCase());
+  const localId11 = raw.includes("/") ? raw.split("/").slice(1).join("/") : raw;
+  const a = ctx2.actions.get(localId11.toLowerCase());
   const type2 = normalizeActionType(str15(a?.type));
   const meta = typeMeta3(type2);
   const operation = str15(a?.operation);
   const hasContext = !!(a?.attribute || a?.linkage || a?.join);
   return {
-    actionId: localId6 || raw,
-    actionName: str15(a?.name) || localId6 || raw,
+    actionId: localId11 || raw,
+    actionName: str15(a?.name) || localId11 || raw,
     type: type2,
     operation,
-    label: fallbackLabel || str15(a?.name) || localId6 || raw,
+    label: fallbackLabel || str15(a?.name) || localId11 || raw,
     glyph: meta.glyph,
     hue: meta.hue,
     destructive: isDestructive(type2, operation),
@@ -159570,8 +159907,8 @@ function reorderPanelItem(doc2, path, from, to) {
   const len = node.items.length;
   if (from < 0 || from >= len || to < 0 || to >= len || from === to)
     return;
-  const [item] = node.items.splice(from, 1);
-  node.items.splice(to, 0, item);
+  const [item2] = node.items.splice(from, 1);
+  node.items.splice(to, 0, item2);
 }
 function applyPanelOrder(doc2, path, order) {
   const node = doc2.getNode(path);
@@ -159596,14 +159933,14 @@ function addPanelItem(doc2, path, widgetRef) {
   ensureSeq(doc2, path);
   doc2.appendToArray(path, { widget: widgetRef });
 }
-function setWidgetLabel(ctx2, location, item, label2) {
-  if (!item.widgetId || item.isDomain || !item.widgetViewId)
+function setWidgetLabel(ctx2, location, item2, label2) {
+  if (!item2.widgetId || item2.isDomain || !item2.widgetViewId)
     return false;
-  const vi = ctx2.views.findIndex((v) => v?.id === item.widgetViewId);
+  const vi = ctx2.views.findIndex((v) => v?.id === item2.widgetViewId);
   if (vi < 0)
     return false;
   const wi = arr17(ctx2.doc.get(["views", vi, "widgets"])).findIndex(
-    (w) => w?.id === item.widgetId
+    (w) => w?.id === item2.widgetId
   );
   if (wi < 0)
     return false;
@@ -159666,8 +160003,8 @@ function groupPanelItems(ctx2, location, indices, label2) {
 }
 function ungroupPanelItem(ctx2, location, index) {
   const panel = resolvePanel(ctx2, location);
-  const item = panel.items[index];
-  if (!item || item.actions.length < 2)
+  const item2 = panel.items[index];
+  if (!item2 || item2.actions.length < 2)
     return { created: 0, inserted: 0 };
   const evIdx = entityViewIndex(ctx2, location);
   if (evIdx < 0)
@@ -159676,7 +160013,7 @@ function ungroupPanelItem(ctx2, location, index) {
   const used = new Set(widgets2.map((w) => str15(w?.id)).filter(Boolean));
   const refs = [];
   let created = 0;
-  for (const a of item.actions) {
+  for (const a of item2.actions) {
     const existing = widgets2.find(
       (w) => w?.type === "action" && low7(w?.action) === a.actionId.toLowerCase() && !arr17(w?.actions).length
     );
@@ -159723,9 +160060,9 @@ function addableWidgets(ctx2, location) {
       return;
     const acts = w.action ? [w.action] : arr17(w.actions).map((a) => a?.action);
     const names = acts.filter(Boolean).map((r) => {
-      const localId6 = r.includes("/") ? r.split("/").slice(1).join("/") : r;
-      const a = ctx2.actions.get(localId6.toLowerCase());
-      return str15(a?.name) || localId6;
+      const localId11 = r.includes("/") ? r.split("/").slice(1).join("/") : r;
+      const a = ctx2.actions.get(localId11.toLowerCase());
+      return str15(a?.name) || localId11;
     });
     out.push({
       value: qualified,
@@ -160430,29 +160767,29 @@ var init_ActionPanelEditor = __esm({
         }
       );
     };
-    PreviewButton = ({ item, enabled, labels, inMenu }) => {
+    PreviewButton = ({ item: item2, enabled, labels, inMenu }) => {
       const [open, setOpen] = useState113(false);
       const ref = useRef64(null);
-      const primary = item.rank <= 16;
+      const primary = item2.rank <= 16;
       const cls = cx6(
         "apn-btn",
         primary && "apn-btn--primary",
-        item.destructive && "apn-btn--danger",
+        item2.destructive && "apn-btn--danger",
         !enabled && "apn-btn--off",
         inMenu && "apn-btn--menu"
       );
-      if (!item.isGroup) {
+      if (!item2.isGroup) {
         return /* @__PURE__ */ jsxs276(
           "button",
           {
             type: "button",
             className: cls,
-            style: { ["--b-hue"]: `var(${item.hue})` },
+            style: { ["--b-hue"]: `var(${item2.hue})` },
             disabled: !enabled,
-            title: `${item.label}${item.needsSelection && !enabled ? "\n\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043E\u0431\u044A\u0435\u043A\u0442\u044B \u0432 \u0441\u043F\u0438\u0441\u043A\u0435" : ""}`,
+            title: `${item2.label}${item2.needsSelection && !enabled ? "\n\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043E\u0431\u044A\u0435\u043A\u0442\u044B \u0432 \u0441\u043F\u0438\u0441\u043A\u0435" : ""}`,
             children: [
-              /* @__PURE__ */ jsx474("span", { className: "apn-btn__glyph", "aria-hidden": "true", children: item.glyph }),
-              labels === "full" && /* @__PURE__ */ jsx474("span", { className: "apn-btn__label", children: item.label })
+              /* @__PURE__ */ jsx474("span", { className: "apn-btn__glyph", "aria-hidden": "true", children: item2.glyph }),
+              labels === "full" && /* @__PURE__ */ jsx474("span", { className: "apn-btn__label", children: item2.label })
             ]
           }
         );
@@ -160464,13 +160801,13 @@ var init_ActionPanelEditor = __esm({
             ref,
             type: "button",
             className: cx6(cls, open && "apn-btn--open"),
-            style: { ["--b-hue"]: `var(${item.hue})` },
+            style: { ["--b-hue"]: `var(${item2.hue})` },
             disabled: !enabled,
             onClick: () => setOpen((v) => !v),
-            title: `${item.label} \xB7 ${item.actions.length} \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439`,
+            title: `${item2.label} \xB7 ${item2.actions.length} \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439`,
             children: [
-              /* @__PURE__ */ jsx474("span", { className: "apn-btn__glyph", "aria-hidden": "true", children: item.actions[0]?.glyph ?? "\u25A6" }),
-              labels === "full" && /* @__PURE__ */ jsx474("span", { className: "apn-btn__label", children: item.label }),
+              /* @__PURE__ */ jsx474("span", { className: "apn-btn__glyph", "aria-hidden": "true", children: item2.actions[0]?.glyph ?? "\u25A6" }),
+              labels === "full" && /* @__PURE__ */ jsx474("span", { className: "apn-btn__label", children: item2.label }),
               /* @__PURE__ */ jsx474("span", { className: "apn-btn__caret", "aria-hidden": "true", children: "\u25BE" })
             ]
           }
@@ -160486,10 +160823,10 @@ var init_ActionPanelEditor = __esm({
             preferredHeight: 300,
             autoFocusSelector: null,
             role: "menu",
-            ariaLabel: item.label,
+            ariaLabel: item2.label,
             children: /* @__PURE__ */ jsxs276("div", { className: "apn-menu", children: [
-              /* @__PURE__ */ jsx474("div", { className: "apn-menu__title", children: item.label }),
-              item.actions.map((a, i) => /* @__PURE__ */ jsxs276(
+              /* @__PURE__ */ jsx474("div", { className: "apn-menu__title", children: item2.label }),
+              item2.actions.map((a, i) => /* @__PURE__ */ jsxs276(
                 "div",
                 {
                   className: cx6("apn-menu__item", a.destructive && "apn-menu__item--danger"),
@@ -161312,14 +161649,14 @@ function findJoinPath(doc2, treeId, joinId) {
   };
   return walk([...b, "joins"]);
 }
-function push7(doc2, path, item) {
+function push7(doc2, path, item2) {
   let node = doc2.getNode(path);
   if (node !== void 0 && !isSeq(node)) {
     doc2.set(path, []);
     node = doc2.getNode(path);
   }
   const i = isSeq(node) ? node.items.length : 0;
-  doc2.set([...path, i], item);
+  doc2.set([...path, i], item2);
   return i;
 }
 function setOrDelete5(doc2, path, value) {
@@ -161643,8 +161980,8 @@ function reorderJoin(doc2, treeId, joinId, direction) {
   const to = from + direction;
   if (to < 0 || to >= seq3.items.length)
     return false;
-  const [item] = seq3.items.splice(from, 1);
-  seq3.items.splice(to, 0, item);
+  const [item2] = seq3.items.splice(from, 1);
+  seq3.items.splice(to, 0, item2);
   return true;
 }
 var arr18, base4, plain3;
@@ -163534,13 +163871,13 @@ async function probeTree(schema5, modelIndex, tree, onProgress, signal) {
     }
   };
   walk(resolveTree(schema5, modelIndex, tree));
-  const cache5 = /* @__PURE__ */ new Map();
+  const cache7 = /* @__PURE__ */ new Map();
   let done = 0;
   for (const n of nodes) {
     if (signal?.aborted)
       break;
     const key = n.linkage?.fqid ?? n.join.linkage ?? n.id;
-    const cached2 = cache5.get(key);
+    const cached2 = cache7.get(key);
     if (cached2) {
       out.set(n.id, cached2);
       done++;
@@ -163557,7 +163894,7 @@ async function probeTree(schema5, modelIndex, tree, onProgress, signal) {
     } catch (e) {
       outcome = { state: "error", message: e.message };
     }
-    cache5.set(key, outcome);
+    cache7.set(key, outcome);
     out.set(n.id, outcome);
     done++;
     onProgress?.(done, nodes.length);
@@ -164637,8 +164974,8 @@ function entityName2(schema5, mi, fqid) {
   const rec = mi?.entitiesByFqid?.[low8(fqid)];
   if (rec?.name)
     return str16(rec.name);
-  const localId6 = low8(fqid).split("/").pop();
-  const e = arr19(schema5?.entities).find((x) => low8(x?.id) === localId6);
+  const localId11 = low8(fqid).split("/").pop();
+  const e = arr19(schema5?.entities).find((x) => low8(x?.id) === localId11);
   return str16(e?.name) || str16(fqid.split("/").pop());
 }
 function writeEntityRef(schema5, mi, fqid) {
@@ -165663,12 +166000,12 @@ function attrsOfFqid(schema5, mi, fqid) {
   const out = /* @__PURE__ */ new Map();
   const seen = /* @__PURE__ */ new Set();
   const localRec = (fq) => {
-    const localId6 = fq.split("/").pop() ?? "";
+    const localId11 = fq.split("/").pop() ?? "";
     const domain = fq.split("/")[0] ?? "";
     const cur = low9(schema5?.metadata?.id);
     if (domain && domain !== cur)
       return null;
-    return arr21(schema5?.entities).find((x) => low9(x?.id) === localId6) ?? null;
+    return arr21(schema5?.entities).find((x) => low9(x?.id) === localId11) ?? null;
   };
   const visit3 = (fq) => {
     const key = low9(fq);
@@ -165706,8 +166043,8 @@ function entityLabel(schema5, mi, fqid) {
   const rec = mi?.entitiesByFqid?.[low9(fqid)];
   if (rec?.name)
     return str18(rec.name);
-  const localId6 = low9(fqid).split("/").pop();
-  const e = arr21(schema5?.entities).find((x) => low9(x?.id) === localId6);
+  const localId11 = low9(fqid).split("/").pop();
+  const e = arr21(schema5?.entities).find((x) => low9(x?.id) === localId11);
   return str18(e?.name) || str18(fqid.split("/").pop());
 }
 function rootEntity(schema5, raw) {
@@ -168515,8 +168852,8 @@ function moveUiRule(doc2, from, to) {
     return;
   if (from === to || from < 0 || to < 0 || from >= seq3.items.length || to >= seq3.items.length)
     return;
-  const [item] = seq3.items.splice(from, 1);
-  seq3.items.splice(to, 0, item);
+  const [item2] = seq3.items.splice(from, 1);
+  seq3.items.splice(to, 0, item2);
 }
 function updateUiRuleTop(doc2, id, field, value) {
   const idx = findUiRuleIndex(doc2, id);
@@ -171474,14 +171811,14 @@ var init_ViewUsagesTab = __esm({
 });
 
 // src/web/components/domain-constructor/sections/views/views-handlers.ts
-function push8(doc2, p, item) {
+function push8(doc2, p, item2) {
   let node = doc2.getNode(p);
   if (node !== void 0 && !isSeq(node)) {
     doc2.set(p, []);
     node = doc2.getNode(p);
   }
   const i = isSeq(node) ? node.items.length : 0;
-  doc2.set([...p, i], item);
+  doc2.set([...p, i], item2);
   return i;
 }
 function uid7(base6, used, max = 63) {
@@ -174611,7 +174948,7 @@ var init_ViewDetail = __esm({
                       RefPicker2,
                       {
                         value: r.entity,
-                        options: entityOptionsFor2(r.ref).map((item) => ({ ...item, value: item.value ?? "" })),
+                        options: entityOptionsFor2(r.ref).map((item2) => ({ ...item2, value: item2.value ?? "" })),
                         glyph: "\u25C8",
                         placeholder: "\u041E\u043F\u0440\u0435\u0434\u0435\u043B\u044F\u0435\u0442\u0441\u044F \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438",
                         title: "\u0426\u0435\u043B\u044C \u0437\u0432\u0435\u043D\u0430",
@@ -175625,6 +175962,11 @@ var init_rql_knowledge = __esm({
         group: "\u0412\u0440\u0435\u043C\u044F"
       },
       {
+        name: "@CurrentDateTime",
+        detail: "\u0422\u0435\u043A\u0443\u0449\u0438\u0435 \u0434\u0430\u0442\u0430-\u0432\u0440\u0435\u043C\u044F (Timestamp), \u0440\u0430\u0432\u043D\u043E\u0437\u043D\u0430\u0447\u0435\u043D @CurrentTimestamp",
+        group: "\u0412\u0440\u0435\u043C\u044F"
+      },
+      {
         name: "@CurrentDayOfWeek",
         detail: "\u0414\u0435\u043D\u044C \u043D\u0435\u0434\u0435\u043B\u0438: monday \u2026 sunday",
         group: "\u0412\u0440\u0435\u043C\u044F"
@@ -175633,6 +175975,11 @@ var init_rql_knowledge = __esm({
       {
         name: "@default",
         detail: "\u0417\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u0430",
+        group: "\u0421\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435"
+      },
+      {
+        name: "@index",
+        detail: "\u0418\u043D\u0434\u0435\u043A\u0441 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u0430 \u043C\u0430\u0441\u0441\u0438\u0432\u0430 \u0438\u043B\u0438 \u0441\u0442\u0440\u043E\u043A\u0438 \u0442\u0430\u0431\u043B\u0438\u0446\u044B",
         group: "\u0421\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435"
       }
     ];
@@ -177320,7 +177667,7 @@ function collectEntityAttrs(raw, byId, out, seen) {
   for (const a of arr29(raw?.attributes)) {
     const aid = str25(a?.id);
     if (aid && !out.has(low13(aid)))
-      out.set(low13(aid), { id: aid, dataType: str25(a?.dataType) || "String" });
+      out.set(low13(aid), { id: aid, dataType: str25(a?.dataType) || "String", name: str25(a?.name) || void 0 });
   }
   const parent = raw?.inherits ?? raw?.extends;
   for (const p of Array.isArray(parent) ? parent : parent ? [parent] : []) {
@@ -177368,7 +177715,8 @@ function fillDomain(dom, rawEntities, rawLinkages) {
       if (aid)
         attrs.set(low13(aid), {
           id: aid,
-          dataType: str25(a?.dataType) || "String"
+          dataType: str25(a?.dataType) || "String",
+          name: str25(a?.name) || void 0
         });
     }
     for (const s of SYS_LINKAGE)
@@ -177848,6 +178196,7 @@ var init_rql_scope = __esm({
       "CURRENTDATE",
       "CURRENTTIME",
       "CURRENTTIMESTAMP",
+      "CURRENTDATETIME",
       "CURRENTDAYOFWEEK",
       "OPERATORS",
       "DEFAULT",
@@ -177924,6 +178273,15 @@ function topLevelTokens(t) {
       out.push({ kind: "op", text: c, at: i });
   }
   return out;
+}
+function rqlExpectForField(fieldName, effect) {
+  if (fieldName !== "expression")
+    return "condition";
+  if (effect === "allowed")
+    return "set";
+  if (effect === "default")
+    return "value";
+  return "condition";
 }
 function expressionShapeInfo(text2) {
   const t = text2.trim();
@@ -179036,7 +179394,7 @@ function completionAt(text2, offset, ctx2) {
   const pushAttrs = (list2, prefix, group) => {
     for (const a of list2)
       if (hit(a.id))
-        items.push({ label: `${prefix}.${a.id}`, insert: `${prefix}.${a.id}`, detail: a.dataType, group, kind: "attr" });
+        items.push({ label: `${prefix}.${a.id}`, insert: `${prefix}.${a.id}`, detail: a.name && low14(a.name) !== low14(a.id) ? `${a.dataType} \xB7 ${a.name}` : a.dataType, group, kind: "attr" });
   };
   if (c.kind === "member") {
     const root = c.root ?? "";
@@ -179155,6 +179513,12 @@ function completionAt(text2, offset, ctx2) {
     return { items, from: c.start };
   }
   if (c.prefix.length >= 1) {
+    for (const a of ctx2.entityAttrs)
+      if (hit(a.id))
+        items.push({ label: a.id, insert: a.id, detail: `${a.dataType}${a.name && low14(a.name) !== low14(a.id) ? ` \xB7 ${a.name}` : ""} \xB7 \u043D\u0435\u044F\u0432\u043D\u044B\u0439 @doc`, group: ctx2.ruleEntity ? `\u0410\u0442\u0440\u0438\u0431\u0443\u0442\u044B ${ctx2.ruleEntity}` : "\u0410\u0442\u0440\u0438\u0431\u0443\u0442\u044B \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438", kind: "attr" });
+    for (const a of SYS_ATTRS)
+      if (hit(a.id) && !ctx2.entityAttrs.some((x) => low14(x.id) === low14(a.id)))
+        items.push({ label: a.id, insert: a.id, detail: a.dataType, group: "\u0421\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0435", kind: "attr" });
     for (const f of FUNCTIONS) {
       if (!hit(f.name))
         continue;
@@ -179370,6 +179734,8 @@ ${s.detail}` },
           if (a.itemReferenceEntity)
             t += ` (\u2192 \`${a.itemReferenceEntity}\`)`;
         }
+        if (a.name && low14(a.name) !== low14(a.id))
+          t += ` \xB7 ${a.name}`;
         return t;
       };
       if (mm) {
@@ -179424,6 +179790,16 @@ ${s.detail}` },
         const sys = ALIASES.find((a) => low14(a.name) === `@${low14(am[1])}`);
         if (sys)
           return { range, contents: [{ value: `**${sys.name}**` }, { value: sys.detail }] };
+      }
+      if (!token.startsWith("@") && /^[A-Za-z_]\w*$/.test(token)) {
+        const up = token.toUpperCase();
+        const isKw = KEYWORDS.some((k) => k.toUpperCase() === up);
+        const attr = !isKw ? ctx2.entityAttrs.find((a) => low14(a.id) === low14(token)) : void 0;
+        if (attr) {
+          md.push({ value: `**${attr.id}** \xB7 \u0430\u0442\u0440\u0438\u0431\u0443\u0442 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u043F\u0440\u0430\u0432\u0438\u043B\u0430 \`${ctx2.ruleEntity ?? "\u2014"}\` (\u043D\u0435\u044F\u0432\u043D\u044B\u0439 @doc)` });
+          md.push({ value: fmtType(attr) });
+          return { range, contents: md };
+        }
       }
       const fn = findFn(token);
       if (fn) {
@@ -179798,10 +180174,10 @@ var init_RqlStudio = __esm({
         } catch {
           return false;
         }
-        const item = set3.items.find((s) => s.label === label2) ?? set3.items[0];
-        if (!item)
+        const item2 = set3.items.find((s) => s.label === label2) ?? set3.items[0];
+        if (!item2)
           return false;
-        const parsed = parseTemplate(item.insert);
+        const parsed = parseTemplate(item2.insert);
         const from = model.getPositionAt(Math.max(0, Math.min(set3.from, offset)));
         const base6 = model.getOffsetAt(from);
         applying.current = true;
@@ -180136,13 +180512,16 @@ var init_RqlStudio = __esm({
                         " \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u043E\u0432 \xB7 \u0432\u0441\u0442\u0430\u0432\u043A\u0430 \u043F\u043E \u043A\u043B\u0438\u043A\u0443"
                       ] })
                     ] }),
-                    scopeAttrs.filter((a) => match(a.id)).map((a) => /* @__PURE__ */ jsxs307("button", { className: "rs-card", onClick: () => insertText(`${aliasPrefix}.${a.id}`), children: [
+                    scopeAttrs.filter((a) => match(a.id) || !!a.name && match(a.name)).map((a) => /* @__PURE__ */ jsxs307("button", { className: "rs-card", onClick: () => insertText(`${aliasPrefix}.${a.id}`), children: [
                       /* @__PURE__ */ jsxs307("code", { className: "rs-card__token", children: [
                         aliasPrefix,
                         ".",
                         a.id
                       ] }),
-                      /* @__PURE__ */ jsx507("span", { className: "rs-card__type", children: a.dataType }),
+                      /* @__PURE__ */ jsxs307("span", { className: "rs-card__type", children: [
+                        a.dataType,
+                        a.name && low14(a.name) !== low14(a.id) ? ` \xB7 ${a.name}` : ""
+                      ] }),
                       /* @__PURE__ */ jsx507("span", { className: "rs-card__go", children: "\u0412\u0441\u0442\u0430\u0432\u0438\u0442\u044C" })
                     ] }, a.id)),
                     ctx2.candidateAttrs && ctx2.candidateAttrs.length > 0 && /* @__PURE__ */ jsxs307(Fragment90, { children: [
@@ -180153,12 +180532,15 @@ var init_RqlStudio = __esm({
                         ] }),
                         /* @__PURE__ */ jsx507("span", { children: "\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B \u0432\u044B\u0431\u0438\u0440\u0430\u0435\u043C\u044B\u0445 \u043E\u0431\u044A\u0435\u043A\u0442\u043E\u0432" })
                       ] }),
-                      ctx2.candidateAttrs.filter((a) => match(a.id)).map((a) => /* @__PURE__ */ jsxs307("button", { className: "rs-card rs-card--cand", onClick: () => insertText(`@item.${a.id}`), children: [
+                      ctx2.candidateAttrs.filter((a) => match(a.id) || !!a.name && match(a.name)).map((a) => /* @__PURE__ */ jsxs307("button", { className: "rs-card rs-card--cand", onClick: () => insertText(`@item.${a.id}`), children: [
                         /* @__PURE__ */ jsxs307("code", { className: "rs-card__token", children: [
                           "@item.",
                           a.id
                         ] }),
-                        /* @__PURE__ */ jsx507("span", { className: "rs-card__type", children: a.dataType }),
+                        /* @__PURE__ */ jsxs307("span", { className: "rs-card__type", children: [
+                          a.dataType,
+                          a.name && low14(a.name) !== low14(a.id) ? ` \xB7 ${a.name}` : ""
+                        ] }),
                         /* @__PURE__ */ jsx507("span", { className: "rs-card__go", children: "\u0412\u0441\u0442\u0430\u0432\u0438\u0442\u044C" })
                       ] }, a.id))
                     ] }),
@@ -181339,9 +181721,9 @@ var init_DataRuleDetail = __esm({
         return { value: str20(l.id), label: str20(l.name) || str20(l.id), hint: `${s1} \u2194 ${s2} \xB7 ${str20(l.type)}`, group: "\u0421\u0432\u044F\u0437\u0438 \u0434\u043E\u043C\u0435\u043D\u0430", side1: s1, side2: s2, symmetric: low10(s1) === low10(s2) };
       }), [schema5]);
       const rqlCtx = useMemo148(() => ({
-        entityAttrs: attrs.map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
-        rowAttrs: cols.map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
-        linkAttrs: (link?.attributes ?? []).map((a) => ({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
+        entityAttrs: attrs.map((a) => ({ id: a.id, dataType: a.dataType, name: a.name, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
+        rowAttrs: cols.map((a) => ({ id: a.id, dataType: a.dataType, name: a.name, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
+        linkAttrs: (link?.attributes ?? []).map((a) => ({ id: a.id, dataType: a.dataType, name: a.name, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity })),
         entities: arr23(schema5?.entities).map((e) => str20(e.id)),
         linkages: arr23(schema5?.linkages).map((l) => str20(l.id)),
         domains: arr23(modelIndex?.domains).map((d) => str20(d.id)),
@@ -181371,7 +181753,7 @@ var init_DataRuleDetail = __esm({
         const refEntity = str20(rawAttr?.entity);
         if (!refEntity)
           return rqlCtx;
-        return { ...rqlCtx, candidateEntity: refEntity, candidateAttrs: entityAttrs2(schema5, refEntity).map((a) => ({ id: a.id, dataType: a.dataType })) };
+        return { ...rqlCtx, candidateEntity: refEntity, candidateAttrs: entityAttrs2(schema5, refEntity).map((a) => ({ id: a.id, dataType: a.dataType, name: a.name })) };
       }, [miniRql, rule, rqlCtx, attrs, cols, schema5]);
       const [expanded, setExpanded] = useState143(false);
       const [presetValues, setPresetValues] = useState143({});
@@ -185636,9 +186018,9 @@ function convertPropsArrayToObject(doc2, id) {
   if (!Array.isArray(props))
     return;
   const merged = {};
-  for (const item of props) {
-    if (item && typeof item === "object")
-      Object.assign(merged, item);
+  for (const item2 of props) {
+    if (item2 && typeof item2 === "object")
+      Object.assign(merged, item2);
   }
   doc2.set(["uiPresets", idx, "props"], merged);
 }
@@ -186762,14 +187144,14 @@ var init_UiPresetsSection = __esm({
 });
 
 // src/web/components/domain-constructor/sections/trees/trees-handlers.ts
-function push9(doc2, path, item) {
+function push9(doc2, path, item2) {
   let node = doc2.getNode(path);
   if (node !== void 0 && !isSeq(node)) {
     doc2.set(path, []);
     node = doc2.getNode(path);
   }
   const i = isSeq(node) ? node.items.length : 0;
-  doc2.set([...path, i], item);
+  doc2.set([...path, i], item2);
   return i;
 }
 function moveInSeq2(doc2, path, from, to) {
@@ -186779,8 +187161,8 @@ function moveInSeq2(doc2, path, from, to) {
   const len = node.items.length;
   if (from < 0 || from >= len || to < 0 || to >= len || from === to)
     return;
-  const [item] = node.items.splice(from, 1);
-  node.items.splice(to, 0, item);
+  const [item2] = node.items.splice(from, 1);
+  node.items.splice(to, 0, item2);
 }
 function setOrDelete6(doc2, path, value) {
   if (value === void 0 || value === null || value === "" || Array.isArray(value) && value.length === 0) {
@@ -189609,9 +189991,9 @@ function planToYaml(plan) {
       }
       if (prefix)
         lines.push(`${pad}${prefix}`);
-      for (const item of value) {
-        if (item && typeof item === "object") {
-          const entries = Object.entries(item);
+      for (const item2 of value) {
+        if (item2 && typeof item2 === "object") {
+          const entries = Object.entries(item2);
           entries.forEach(([k, v], i) => {
             const head = i === 0 ? `${pad}- ` : `${pad}  `;
             if (v && typeof v === "object")
@@ -189620,7 +190002,7 @@ function planToYaml(plan) {
               lines.push(`${head}${k}: ${scalar2(v)}`);
           });
         } else
-          lines.push(`${pad}- ${scalar2(item)}`);
+          lines.push(`${pad}- ${scalar2(item2)}`);
       }
       return;
     }
@@ -191424,14 +191806,14 @@ function setChangeAddPosition(doc2, mixinId, viewIdx, position) {
   }
   doc2.set(["mixins", idx, "views", viewIdx, "change", "add", "position"], position);
 }
-function addNestedAddItem(doc2, mixinId, viewIdx, group, item) {
+function addNestedAddItem(doc2, mixinId, viewIdx, group, item2) {
   const idx = findMixinIndex(doc2, mixinId);
   if (idx < 0)
     return;
   const base6 = ["mixins", idx, "views", viewIdx, "change", "add", group];
   const inner = doc2.get([...base6, group]);
   const i = Array.isArray(inner) ? inner.length : 0;
-  doc2.set([...base6, group, i], item);
+  doc2.set([...base6, group, i], item2);
 }
 function removeNestedAddItem(doc2, mixinId, viewIdx, group, i) {
   const idx = findMixinIndex(doc2, mixinId);
@@ -191833,7 +192215,7 @@ var init_MixinViewEditor = __esm({
       domain: "",
       hint: x.type
     }));
-    RefList = ({ title, items, refKey, options, withLabel, onAdd, onRemove, onChange }) => /* @__PURE__ */ jsxs333("div", { className: "mx-reflist", children: [
+    RefList = ({ title, items, refKey: refKey3, options, withLabel, onAdd, onRemove, onChange }) => /* @__PURE__ */ jsxs333("div", { className: "mx-reflist", children: [
       /* @__PURE__ */ jsxs333("div", { className: "mx-reflist__head", children: [
         /* @__PURE__ */ jsxs333("span", { className: "ent-label", children: [
           title,
@@ -191847,11 +192229,11 @@ var init_MixinViewEditor = __esm({
         /* @__PURE__ */ jsx533(
           SchemaSelect,
           {
-            value: String(it?.[refKey] ?? "") || null,
-            onChange: (v) => onChange(i, refKey, v ?? ""),
+            value: String(it?.[refKey3] ?? "") || null,
+            onChange: (v) => onChange(i, refKey3, v ?? ""),
             options: toOptions(options.map((o) => ({ id: o.value, label: o.label, type: o.hint }))),
             currentDomainId: "",
-            placeholder: `\u2014 ${refKey} \u2014`,
+            placeholder: `\u2014 ${refKey3} \u2014`,
             title,
             ariaLabel: title
           }
@@ -192184,7 +192566,7 @@ var init_MixinViewEditor = __esm({
                   onRemove: (i) => commit((d) => {
                     d.doc.deleteIn(["mixins", findMixinIndex(d, mixin.id), "views", viewIdx, "change", "add", "components", i]);
                   }),
-                  onChange: (i, item) => setPath(["change", "add", "components", i], item)
+                  onChange: (i, item2) => setPath(["change", "add", "components", i], item2)
                 }
               ),
               /* @__PURE__ */ jsx533(
@@ -192270,7 +192652,7 @@ var init_MixinViewEditor = __esm({
                 blocks: targetGroups,
                 onAdd: (kind) => commit((d) => addChangeDeleteItem(d, mixin.id, viewIdx, "components", kind === "widget" ? { widget: "" } : { block: "" })),
                 onRemove: (i) => commit((d) => removeChangeDeleteItem(d, mixin.id, viewIdx, "components", i)),
-                onChange: (i, item) => setPath(["change", "delete", "components", i], item)
+                onChange: (i, item2) => setPath(["change", "delete", "components", i], item2)
               }
             ),
             type2 === "list" && /* @__PURE__ */ jsxs333(Fragment103, { children: [
@@ -192392,7 +192774,7 @@ var init_MixinViewEditor = __esm({
                 blocks: sourceGroups,
                 onAdd: (kind) => commit((d) => addReplaceItem(d, mixin.id, viewIdx, "components", kind === "widget" ? { widget: "" } : { block: "" })),
                 onRemove: (i) => commit((d) => removeReplaceItem(d, mixin.id, viewIdx, "components", i)),
-                onChange: (i, item) => setPath(["replace", "components", i], item)
+                onChange: (i, item2) => setPath(["replace", "components", i], item2)
               }
             ),
             type2 === "list" && /* @__PURE__ */ jsxs333("div", { className: "mx-field", children: [
@@ -194483,9 +194865,104 @@ var init_MetadataSection = __esm({
   }
 });
 
+// src/web/components/domain-constructor/ui/constructor-index.ts
+function buildElementIndex(schema5) {
+  const out = [];
+  for (const sm of SECTION_MAP) {
+    for (const item2 of sm.arr(schema5) || []) {
+      const id = item2?.id;
+      if (!id)
+        continue;
+      out.push({
+        key: `${sm.prefix}:${id}`,
+        tab: sm.tab,
+        id,
+        label: item2.name || id
+      });
+    }
+  }
+  return out;
+}
+function parseBaseline(yaml2) {
+  try {
+    return parseDomainSchema(new YamlDocument(yaml2)).schema;
+  } catch {
+    return null;
+  }
+}
+function computeChanges(current, baseline) {
+  const changedTabs = /* @__PURE__ */ new Set();
+  const changedKeys = /* @__PURE__ */ new Set();
+  const changes = [];
+  if (!baseline) {
+    return { changedTabs, changedKeys, changes, total: 0 };
+  }
+  for (const sm of SECTION_MAP) {
+    const cur = sm.arr(current) || [];
+    const base6 = sm.arr(baseline) || [];
+    const baseById = /* @__PURE__ */ new Map();
+    for (const b of base6)
+      if (b?.id)
+        baseById.set(b.id, b);
+    const curById = /* @__PURE__ */ new Map();
+    for (const c of cur)
+      if (c?.id)
+        curById.set(c.id, c);
+    for (const c of cur) {
+      if (!c?.id)
+        continue;
+      const b = baseById.get(c.id);
+      const key = `${sm.prefix}:${c.id}`;
+      if (!b) {
+        changes.push({ key, tab: sm.tab, id: c.id, kind: "added" });
+        changedTabs.add(sm.tab);
+        changedKeys.add(key);
+      } else if (JSON.stringify(b) !== JSON.stringify(c)) {
+        changes.push({ key, tab: sm.tab, id: c.id, kind: "modified" });
+        changedTabs.add(sm.tab);
+        changedKeys.add(key);
+      }
+    }
+    for (const b of base6) {
+      if (!b?.id)
+        continue;
+      if (!curById.has(b.id)) {
+        const key = `${sm.prefix}:${b.id}`;
+        changes.push({ key, tab: sm.tab, id: b.id, kind: "removed" });
+        changedTabs.add(sm.tab);
+      }
+    }
+  }
+  return { changedTabs, changedKeys, changes, total: changes.length };
+}
+var SECTION_MAP;
+var init_constructor_index = __esm({
+  "src/web/components/domain-constructor/ui/constructor-index.ts"() {
+    "use strict";
+    init_document();
+    init_parser3();
+    SECTION_MAP = [
+      { arr: (s) => s.entities, prefix: "entity", tab: "entities" },
+      { arr: (s) => s.dataTypes, prefix: "dataType", tab: "dataTypes" },
+      { arr: (s) => s.sequences, prefix: "sequence", tab: "sequences" },
+      { arr: (s) => s.counterColorPatterns, prefix: "counterColorPattern", tab: "counterColorPatterns" },
+      { arr: (s) => s.linkages, prefix: "linkage", tab: "linkages" },
+      { arr: (s) => s.trees, prefix: "tree", tab: "trees" },
+      { arr: (s) => s.transitiveLinkages, prefix: "transitive", tab: "transitiveLinkages" },
+      { arr: (s) => s.actions, prefix: "action", tab: "actions" },
+      { arr: (s) => s.views, prefix: "view", tab: "views" },
+      { arr: (s) => s.menus, prefix: "menu", tab: "menus" },
+      { arr: (s) => s.dataRules, prefix: "dataRule", tab: "dataRules" },
+      { arr: (s) => s.uiRules, prefix: "uiRule", tab: "uiRules" },
+      { arr: (s) => s.uiPresets, prefix: "uiPreset", tab: "uiPresets" },
+      { arr: (s) => s.mixins, prefix: "mixin", tab: "mixins" }
+    ];
+  }
+});
+
 // src/web/components/domain-constructor/ui/SectionNavigator.tsx
 import { useEffect as useEffect144, useMemo as useMemo176, useRef as useRef94, useState as useState168 } from "react";
-import { jsx as jsx540, jsxs as jsxs340 } from "react/jsx-runtime";
+import { Fragment as Fragment109, jsx as jsx540, jsxs as jsxs340 } from "react/jsx-runtime";
 function sectionCount(key, schema5) {
   switch (key) {
     case "metadata":
@@ -194524,11 +195001,13 @@ function sectionCount(key, schema5) {
       return null;
   }
 }
-var SECTION_GROUPS, ALL_SECTIONS, SectionNavigator;
+var SECTION_GROUPS, ALL_SECTIONS, SECTION_LABEL, CHANGE_LABEL, SectionNavigator;
 var init_SectionNavigator = __esm({
   "src/web/components/domain-constructor/ui/SectionNavigator.tsx"() {
     "use strict";
     init_ui();
+    init_editor_store();
+    init_constructor_index();
     SECTION_GROUPS = [
       {
         group: "\u0421\u0438\u0441\u0442\u0435\u043C\u0430",
@@ -194573,19 +195052,38 @@ var init_SectionNavigator = __esm({
       }
     ];
     ALL_SECTIONS = SECTION_GROUPS.flatMap((g) => g.items);
+    SECTION_LABEL = Object.fromEntries(
+      ALL_SECTIONS.map((s) => [s.key, s.label])
+    );
+    CHANGE_LABEL = {
+      added: "\u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D",
+      removed: "\u0443\u0434\u0430\u043B\u0451\u043D",
+      modified: "\u0438\u0437\u043C\u0435\u043D\u0451\u043D"
+    };
     SectionNavigator = ({ tab, onChange, schema: schema5 }) => {
       const [open, setOpen] = useState168(false);
       const [query, setQuery] = useState168("");
       const [activeIdx, setActiveIdx] = useState168(0);
+      const [showChanges, setShowChanges] = useState168(false);
       const rootRef = useRef94(null);
       const searchRef = useRef94(null);
       const itemRefs = useRef94(/* @__PURE__ */ new Map());
+      const navigate = useEditorStore((s) => s.navigate);
+      const goBack = useEditorStore((s) => s.goBack);
+      const goForward = useEditorStore((s) => s.goForward);
+      const canBack = useEditorStore((s) => s.navBack.length > 0);
+      const canForward = useEditorStore((s) => s.navForward.length > 0);
+      const lastCommittedYaml = useEditorStore((s) => s.lastCommittedYaml);
       const current = ALL_SECTIONS.find((s) => s.key === tab) ?? ALL_SECTIONS[0];
       const currentCount = sectionCount(current.key, schema5);
+      const elementIndex = useMemo176(() => buildElementIndex(schema5), [schema5]);
+      const baseline = useMemo176(() => parseBaseline(lastCommittedYaml), [lastCommittedYaml]);
+      const changes = useMemo176(() => computeChanges(schema5, baseline), [schema5, baseline]);
       useEffect144(() => {
         if (!open)
           return;
         setQuery("");
+        setShowChanges(false);
         const t = setTimeout(() => searchRef.current?.focus(), 30);
         const onDown = (e) => {
           if (rootRef.current && !rootRef.current.contains(e.target))
@@ -194612,15 +195110,34 @@ var init_SectionNavigator = __esm({
           items: g.items.filter((s) => s.label.toLowerCase().includes(q) || s.key.toLowerCase().includes(q))
         })).filter((g) => g.items.length > 0);
       }, [query]);
-      const flat = useMemo176(() => groups.flatMap((g) => g.items), [groups]);
+      const elementResults = useMemo176(() => {
+        const q = query.trim().toLowerCase();
+        if (!q)
+          return [];
+        return elementIndex.filter((e) => e.id.toLowerCase().includes(q) || e.label.toLowerCase().includes(q)).slice(0, 30);
+      }, [query, elementIndex]);
+      const flat = useMemo176(() => {
+        const secs = groups.flatMap((g) => g.items.map((section) => ({ type: "section", section })));
+        const els = elementResults.map((element) => ({ type: "element", element }));
+        return [...secs, ...els];
+      }, [groups, elementResults]);
       useEffect144(() => {
         setActiveIdx(0);
-      }, [query, open]);
+      }, [query, open, showChanges]);
       useEffect144(() => {
-        const s = flat[activeIdx];
-        if (s)
-          itemRefs.current.get(s.key)?.scrollIntoView({ block: "nearest" });
+        const f = flat[activeIdx];
+        const id = f ? f.type === "section" ? f.section.key : f.element.key : null;
+        if (id)
+          itemRefs.current.get(id)?.scrollIntoView({ block: "nearest" });
       }, [activeIdx, flat]);
+      const activate = (f) => {
+        if (f.type === "section") {
+          onChange(f.section.key);
+        } else {
+          navigate(f.element.tab, f.element.key);
+        }
+        setOpen(false);
+      };
       const onSearchKey = (e) => {
         if (e.key === "ArrowDown") {
           e.preventDefault();
@@ -194630,11 +195147,9 @@ var init_SectionNavigator = __esm({
           setActiveIdx((i) => Math.max(i - 1, 0));
         } else if (e.key === "Enter") {
           e.preventDefault();
-          const s = flat[activeIdx];
-          if (s) {
-            onChange(s.key);
-            setOpen(false);
-          }
+          const f = flat[activeIdx];
+          if (f)
+            activate(f);
         }
       };
       const step = (dir) => {
@@ -194642,17 +195157,16 @@ var init_SectionNavigator = __esm({
         const next = ALL_SECTIONS[(i + dir + ALL_SECTIONS.length) % ALL_SECTIONS.length];
         onChange(next.key);
       };
+      const jumpChange = (c) => {
+        if (c.kind === "removed") {
+          onChange(c.tab);
+        } else {
+          navigate(c.tab, c.key);
+        }
+        setOpen(false);
+      };
       return /* @__PURE__ */ jsxs340("div", { className: "sn", ref: rootRef, children: [
-        /* @__PURE__ */ jsx540(
-          "button",
-          {
-            type: "button",
-            className: "sn__nav",
-            title: "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u0441\u0435\u043A\u0446\u0438\u044F",
-            onClick: () => step(-1),
-            children: "\u2039"
-          }
-        ),
+        /* @__PURE__ */ jsx540("button", { type: "button", className: "sn__nav", title: "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u0441\u0435\u043A\u0446\u0438\u044F", onClick: () => step(-1), children: "\u2039" }),
         /* @__PURE__ */ jsxs340(
           "button",
           {
@@ -194666,38 +195180,56 @@ var init_SectionNavigator = __esm({
               /* @__PURE__ */ jsx540("span", { className: "sn__glyph", children: current.glyph }),
               /* @__PURE__ */ jsx540("span", { className: "sn__label", children: current.label }),
               currentCount !== null && /* @__PURE__ */ jsx540("span", { className: "sn__count", children: currentCount }),
+              changes.changedTabs.has(current.key) && /* @__PURE__ */ jsx540("span", { className: "sn__dot", title: "\u0415\u0441\u0442\u044C \u043D\u0435\u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F" }),
               /* @__PURE__ */ jsx540("span", { className: "sn__chevron", children: open ? "\u25B4" : "\u25BE" })
             ]
           }
         ),
-        /* @__PURE__ */ jsx540(
-          "button",
-          {
-            type: "button",
-            className: "sn__nav",
-            title: "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u0441\u0435\u043A\u0446\u0438\u044F",
-            onClick: () => step(1),
-            children: "\u203A"
-          }
-        ),
+        /* @__PURE__ */ jsx540("button", { type: "button", className: "sn__nav", title: "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u0441\u0435\u043A\u0446\u0438\u044F", onClick: () => step(1), children: "\u203A" }),
+        /* @__PURE__ */ jsx540("button", { type: "button", className: "sn__nav sn__hist", title: "\u041D\u0430\u0437\u0430\u0434 \u043F\u043E \u0438\u0441\u0442\u043E\u0440\u0438\u0438 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u0432", disabled: !canBack, onClick: goBack, children: "\u27F5" }),
+        /* @__PURE__ */ jsx540("button", { type: "button", className: "sn__nav sn__hist", title: "\u0412\u043F\u0435\u0440\u0451\u0434 \u043F\u043E \u0438\u0441\u0442\u043E\u0440\u0438\u0438 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u0432", disabled: !canForward, onClick: goForward, children: "\u27F6" }),
         open && /* @__PURE__ */ jsxs340("div", { className: "sn__pop", role: "menu", children: [
           /* @__PURE__ */ jsx540(
             "input",
             {
               ref: searchRef,
               className: "sn__search",
-              placeholder: "\u041F\u043E\u0438\u0441\u043A \u0441\u0435\u043A\u0446\u0438\u0438\u2026 (\u2191\u2193 + Enter)",
+              placeholder: "\u041F\u043E\u0438\u0441\u043A \u0441\u0435\u043A\u0446\u0438\u0438 \u0438\u043B\u0438 \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u0430\u2026 (\u2191\u2193 + Enter)",
               value: query,
               onChange: (e) => setQuery(e.target.value),
               onKeyDown: onSearchKey
             }
           ),
-          /* @__PURE__ */ jsxs340("div", { className: "sn__list", children: [
-            groups.length === 0 && /* @__PURE__ */ jsx540("div", { className: "sn__empty", children: "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E" }),
+          changes.total > 0 && /* @__PURE__ */ jsx540(
+            "button",
+            {
+              type: "button",
+              className: cx6("sn__changes-toggle", showChanges && "sn__changes-toggle--active"),
+              onClick: () => setShowChanges((v) => !v),
+              children: showChanges ? "\u2190 \u041A \u0441\u0435\u043A\u0446\u0438\u044F\u043C" : `\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F (${changes.total})`
+            }
+          ),
+          /* @__PURE__ */ jsx540("div", { className: "sn__list", children: showChanges ? changes.changes.length === 0 ? /* @__PURE__ */ jsx540("div", { className: "sn__empty", children: "\u041D\u0435\u0442 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439" }) : changes.changes.map((c) => /* @__PURE__ */ jsxs340(
+            "button",
+            {
+              type: "button",
+              role: "menuitem",
+              className: "sn__item sn__change",
+              onClick: () => jumpChange(c),
+              children: [
+                /* @__PURE__ */ jsx540("span", { className: cx6("sn__changekind", `sn__changekind--${c.kind}`), children: CHANGE_LABEL[c.kind] }),
+                /* @__PURE__ */ jsx540("span", { className: "sn__itemlabel", children: c.id }),
+                /* @__PURE__ */ jsx540("span", { className: "sn__count", children: SECTION_LABEL[c.tab] || c.tab })
+              ]
+            },
+            c.key + c.kind
+          )) : /* @__PURE__ */ jsxs340(Fragment109, { children: [
+            groups.length === 0 && elementResults.length === 0 && /* @__PURE__ */ jsx540("div", { className: "sn__empty", children: "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E" }),
             groups.map((g) => /* @__PURE__ */ jsxs340("div", { className: "sn__group", children: [
               /* @__PURE__ */ jsx540("div", { className: "sn__grouptitle", children: g.group }),
               g.items.map((s) => {
                 const n = sectionCount(s.key, schema5);
+                const fi = flat.findIndex((x) => x.type === "section" && x.section.key === s.key);
                 return /* @__PURE__ */ jsxs340(
                   "button",
                   {
@@ -194712,9 +195244,9 @@ var init_SectionNavigator = __esm({
                     className: cx6(
                       "sn__item",
                       s.key === tab && "sn__item--active",
-                      flat[activeIdx]?.key === s.key && "sn__item--hover"
+                      fi === activeIdx && "sn__item--hover"
                     ),
-                    onMouseEnter: () => setActiveIdx(flat.findIndex((x) => x.key === s.key)),
+                    onMouseEnter: () => setActiveIdx(fi),
                     onClick: () => {
                       onChange(s.key);
                       setOpen(false);
@@ -194722,14 +195254,43 @@ var init_SectionNavigator = __esm({
                     children: [
                       /* @__PURE__ */ jsx540("span", { className: "sn__glyph", children: s.glyph }),
                       /* @__PURE__ */ jsx540("span", { className: "sn__itemlabel", children: s.label }),
+                      changes.changedTabs.has(s.key) && /* @__PURE__ */ jsx540("span", { className: "sn__dot" }),
                       n !== null && /* @__PURE__ */ jsx540("span", { className: "sn__count", children: n })
                     ]
                   },
                   s.key
                 );
               })
-            ] }, g.group))
-          ] })
+            ] }, g.group)),
+            elementResults.length > 0 && /* @__PURE__ */ jsxs340("div", { className: "sn__group", children: [
+              /* @__PURE__ */ jsx540("div", { className: "sn__grouptitle", children: "\u042D\u043B\u0435\u043C\u0435\u043D\u0442\u044B" }),
+              elementResults.map((el) => {
+                const fi = flat.findIndex((x) => x.type === "element" && x.element.key === el.key);
+                return /* @__PURE__ */ jsxs340(
+                  "button",
+                  {
+                    ref: (node) => {
+                      if (node)
+                        itemRefs.current.set(el.key, node);
+                      else
+                        itemRefs.current.delete(el.key);
+                    },
+                    type: "button",
+                    role: "menuitem",
+                    className: cx6("sn__item", fi === activeIdx && "sn__item--hover"),
+                    onMouseEnter: () => setActiveIdx(fi),
+                    onClick: () => activate({ type: "element", element: el }),
+                    children: [
+                      /* @__PURE__ */ jsx540("span", { className: "sn__glyph", children: "\xB7" }),
+                      /* @__PURE__ */ jsx540("span", { className: "sn__itemlabel", children: el.id }),
+                      /* @__PURE__ */ jsx540("span", { className: "sn__count", children: SECTION_LABEL[el.tab] || el.tab })
+                    ]
+                  },
+                  el.key
+                );
+              })
+            ] })
+          ] }) })
         ] })
       ] });
     };
@@ -195097,7 +195658,7 @@ import {
   EdgeLabelRenderer,
   getBezierPath
 } from "reactflow";
-import { Fragment as Fragment109, jsx as jsx543, jsxs as jsxs343 } from "react/jsx-runtime";
+import { Fragment as Fragment110, jsx as jsx543, jsxs as jsxs343 } from "react/jsx-runtime";
 var LinkageEdge;
 var init_LinkageEdge = __esm({
   "src/web/components/domain-constructor/graph/LinkageEdge.tsx"() {
@@ -195130,7 +195691,7 @@ var init_LinkageEdge = __esm({
       const color = data.color ? `var(--${data.color})` : "var(--border-hover)";
       const strokeDash = isUndirected ? "6 4" : void 0;
       const width = selected ? 2.5 : 1.5;
-      return /* @__PURE__ */ jsxs343(Fragment109, { children: [
+      return /* @__PURE__ */ jsxs343(Fragment110, { children: [
         /* @__PURE__ */ jsx543(
           BaseEdge3,
           {
@@ -195835,7 +196396,7 @@ var init_DomainGraph = __esm({
 
 // src/web/components/domain-constructor/DomainConstructor.tsx
 import { useCallback as useCallback50, useEffect as useEffect146, useMemo as useMemo178, useRef as useRef96 } from "react";
-import { Fragment as Fragment110, jsx as jsx549, jsxs as jsxs346 } from "react/jsx-runtime";
+import { Fragment as Fragment111, jsx as jsx549, jsxs as jsxs346 } from "react/jsx-runtime";
 function renderSection(tab) {
   switch (tab) {
     case "metadata":
@@ -196088,7 +196649,7 @@ var init_DomainConstructor = __esm({
                 children: crumb.id
               }
             ),
-            crumb.sub && /* @__PURE__ */ jsxs346(Fragment110, { children: [
+            crumb.sub && /* @__PURE__ */ jsxs346(Fragment111, { children: [
               /* @__PURE__ */ jsx549("span", { className: "dc-crumb__sep", children: "\u203A" }),
               /* @__PURE__ */ jsx549("span", { className: "dc-crumb__sub", title: crumb.sub.kind, children: crumb.sub.id })
             ] })
@@ -196396,6 +196957,230 @@ var init_themes = __esm({
   }
 });
 
+// src/web/lib/monaco/editor-settings.ts
+function loadEditorSettings() {
+  try {
+    const raw = localStorage.getItem(KEY2);
+    if (!raw)
+      return { ...DEFAULT_EDITOR_SETTINGS };
+    const parsed = JSON.parse(raw);
+    return { ...DEFAULT_EDITOR_SETTINGS, ...parsed };
+  } catch {
+    return { ...DEFAULT_EDITOR_SETTINGS };
+  }
+}
+function saveEditorSettings(s) {
+  try {
+    localStorage.setItem(KEY2, JSON.stringify(s));
+  } catch {
+  }
+}
+function monacoOptionsFromSettings(s) {
+  return {
+    wordWrap: s.wordWrap ? "on" : "off",
+    fontSize: s.fontSize,
+    tabSize: s.tabSize,
+    renderWhitespace: s.renderWhitespace ? "all" : "selection",
+    minimap: { enabled: s.minimap },
+    stickyScroll: { enabled: s.stickyScroll, defaultModel: "indentationModel" },
+    inlayHints: { enabled: s.inlayHints },
+    codeLens: s.codeLens,
+    lightbulb: { enabled: "on" },
+    glyphMargin: true
+  };
+}
+var DEFAULT_EDITOR_SETTINGS, KEY2;
+var init_editor_settings = __esm({
+  "src/web/lib/monaco/editor-settings.ts"() {
+    "use strict";
+    DEFAULT_EDITOR_SETTINGS = {
+      wordWrap: false,
+      fontSize: 13,
+      tabSize: 2,
+      renderWhitespace: false,
+      minimap: false,
+      stickyScroll: true,
+      inlayHints: true,
+      codeLens: true
+    };
+    KEY2 = "dg-yaml-editor-settings";
+  }
+});
+
+// src/web/lib/monaco/inlay-hints.ts
+function resolveEntityLabel(index, ref, domain) {
+  const r = ref.replace(/^["']|["']$/g, "").trim();
+  if (!r || r === "null" || r === "~")
+    return null;
+  const fqid = (r.includes("/") ? r : `${domain}/${r}`).toLowerCase();
+  const e = index.entitiesByFqid[fqid];
+  if (e?.name && e.name.toLowerCase() !== localId6(fqid).toLowerCase())
+    return e.name;
+  return null;
+}
+function dataTypeKind(index, ref, domain) {
+  const r = ref.replace(/^["']|["']$/g, "").trim();
+  if (!r)
+    return null;
+  const local = r.includes("/") ? r.slice(r.lastIndexOf("/") + 1) : r;
+  const dom = r.includes("/") ? r.slice(0, r.indexOf("/")) : domain;
+  const t = index.dataTypes.find(
+    (x) => x.id.toLowerCase() === local.toLowerCase() && x.domainId.toLowerCase() === dom.toLowerCase()
+  );
+  if (t)
+    return t.kind;
+  return null;
+}
+function registerInlayHints(monaco, getCtx) {
+  if (registered4)
+    return;
+  registered4 = true;
+  monaco.languages.registerInlayHintsProvider("yaml", {
+    provideInlayHints(model, range) {
+      const ctx2 = getCtx();
+      const index = ctx2.modelIndex;
+      if (!index)
+        return { hints: [], dispose() {
+        } };
+      const version = model.getAlternativeVersionId?.() ?? 0;
+      const uri = String(model.uri ?? "");
+      let all = cache5 && cache5.version === version && cache5.uri === uri ? cache5.hints : null;
+      if (!all) {
+        all = [];
+        const domain = (ctx2.currentDomain || "").toLowerCase();
+        const lineCount = model.getLineCount();
+        for (let ln = 1; ln <= lineCount; ln++) {
+          const text2 = model.getLineContent(ln);
+          const m = FIELD_RE.exec(text2);
+          if (!m)
+            continue;
+          const field = m[2];
+          const value = m[3];
+          if (value.startsWith("|") || value.startsWith(">") || value.startsWith("!"))
+            continue;
+          let label2 = null;
+          if (field === "dataType") {
+            const kind = dataTypeKind(index, value, domain);
+            if (kind)
+              label2 = kind;
+          } else {
+            label2 = resolveEntityLabel(index, value, domain);
+          }
+          if (!label2)
+            continue;
+          const col = text2.length + 1;
+          all.push({
+            label: `\u2192 ${label2}`,
+            position: { lineNumber: ln, column: col },
+            kind: monaco.languages.InlayHintKind.Parameter,
+            paddingLeft: true,
+            tooltip: `${field}: ${label2}`
+          });
+        }
+        cache5 = { version, uri, hints: all };
+      }
+      const hints = all.filter(
+        (h) => h.position.lineNumber >= range.startLineNumber && h.position.lineNumber <= range.endLineNumber
+      );
+      return { hints, dispose() {
+      } };
+    }
+  });
+}
+var FIELD_RE, localId6, cache5, registered4;
+var init_inlay_hints = __esm({
+  "src/web/lib/monaco/inlay-hints.ts"() {
+    "use strict";
+    FIELD_RE = /^(\s*)(?:-\s+)?(inherits|referenceEntity|itemReferenceEntity|sequence|linkage|entity|dataType)\s*:\s*(.+?)\s*$/;
+    localId6 = (fqid) => {
+      const slash = fqid.lastIndexOf("/");
+      return slash >= 0 ? fqid.slice(slash + 1) : fqid;
+    };
+    cache5 = null;
+    registered4 = false;
+  }
+});
+
+// src/web/lib/monaco/codelens.ts
+function registerCodeLens(monaco, getCtx) {
+  if (registered5)
+    return;
+  registered5 = true;
+  monaco.languages.registerCodeLensProvider("yaml", {
+    provideCodeLenses(model) {
+      const ctx2 = getCtx();
+      const { lineMap, modelIndex } = ctx2;
+      if (!lineMap)
+        return { lenses: [], dispose() {
+        } };
+      const version = model.getAlternativeVersionId?.() ?? 0;
+      const uri = String(model.uri ?? "");
+      if (cache6 && cache6.version === version && cache6.uri === uri && cache6.lineMap === lineMap) {
+        return { lenses: cache6.lenses, dispose() {
+        } };
+      }
+      const domain = (ctx2.currentDomain || "").toLowerCase();
+      const lenses = [];
+      const entities2 = lineMap.sections.find((s) => s.key === "entities");
+      for (const node of entities2?.nodes || []) {
+        const e = modelIndex?.entitiesByFqid[`${domain}/${node.id}`.toLowerCase()];
+        const attrCount = e?.attributes?.length ?? node.children?.length ?? 0;
+        const usages = e ? (e.linkedViaLinkages?.length || 0) + (e.referencedByInheritance?.length || 0) : 0;
+        const fqid = `${domain}/${node.id}`;
+        const range = new monaco.Range(node.line, 1, node.line, 1);
+        lenses.push({
+          range,
+          command: { id: "", title: `${attrCount} \u0430\u0442\u0440. \xB7 ${usages} \u0441\u0432\u044F\u0437\u0435\u0439` }
+        });
+        lenses.push({
+          range,
+          command: { id: "dg-codelens-catalog", title: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433", arguments: [fqid] }
+        });
+        lenses.push({
+          range,
+          command: { id: "dg-codelens-chains", title: "\u0426\u0435\u043F\u043E\u0447\u043A\u0438", arguments: [fqid] }
+        });
+        lenses.push({
+          range,
+          command: { id: "dg-codelens-constructor", title: "\u0412 \u043A\u043E\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u043E\u0440", arguments: [node.id] }
+        });
+      }
+      cache6 = { version, uri, lineMap, lenses };
+      return { lenses, dispose() {
+      } };
+    },
+    resolveCodeLens(_model, lens) {
+      return lens;
+    }
+  });
+  if (!monaco.editor.__dgCodeLensCommands) {
+    monaco.editor.__dgCodeLensCommands = true;
+    monaco.editor.registerCommand("dg-codelens-catalog", (_a, fqid) => {
+      const st = useGraphStore.getState();
+      st.setEntityCatalogInitialFqid(fqid);
+      st.setEntityCatalogOpen(true);
+    });
+    monaco.editor.registerCommand("dg-codelens-chains", (_a, fqid) => {
+      const st = useGraphStore.getState();
+      st.setLinkageFinderInitial({ tab: "chains", chainFrom: fqid });
+      st.setLinkageFinderOpen(true);
+    });
+    monaco.editor.registerCommand("dg-codelens-constructor", (_a, id) => {
+      window.dispatchEvent(new CustomEvent(CODELENS_CONSTRUCTOR_EVENT, { detail: { id } }));
+    });
+  }
+}
+var cache6, registered5, CODELENS_CONSTRUCTOR_EVENT;
+var init_codelens = __esm({
+  "src/web/lib/monaco/codelens.ts"() {
+    "use strict";
+    init_useGraphStore();
+    cache6 = null;
+    registered5 = false;
+    CODELENS_CONSTRUCTOR_EVENT = "dg-codelens-constructor";
+  }
+});
+
 // src/web/components/modals/editor/ChangeNavigator.tsx
 import { jsx as jsx550, jsxs as jsxs347 } from "react/jsx-runtime";
 function ChangeNavigator({
@@ -196477,7 +197262,7 @@ var init_ChangeNavigator = __esm({
 
 // src/web/components/modals/editor/YamlViewerModal.tsx
 import React64, { startTransition, useCallback as useCallback51, useDeferredValue as useDeferredValue5, useEffect as useEffect147, useLayoutEffect as useLayoutEffect12, useMemo as useMemo179, useRef as useRef97, useState as useState170 } from "react";
-import { Fragment as Fragment111, jsx as jsx551, jsxs as jsxs348 } from "react/jsx-runtime";
+import { Fragment as Fragment112, jsx as jsx551, jsxs as jsxs348 } from "react/jsx-runtime";
 async function validateSourceCodeOnServer(sourceCode) {
   try {
     const res = await fetch("/api/validate-single", {
@@ -196693,6 +197478,14 @@ function YamlViewerModal() {
   const [quickJumpOpen, setQuickJumpOpen] = useState170(false);
   const [quickJumpInitialQuery, setQuickJumpInitialQuery] = useState170(null);
   const [editorMode, setEditorMode] = useState170("code");
+  const [editorSettings, setEditorSettings] = useState170(() => loadEditorSettings());
+  const updateEditorSettings = useCallback51((patch) => {
+    setEditorSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveEditorSettings(next);
+      return next;
+    });
+  }, []);
   const ctorCanUndo = useEditorStore((s) => s.undoStack.length > 0);
   const ctorCanRedo = useEditorStore((s) => s.redoStack.length > 0);
   useEffect147(() => {
@@ -196739,7 +197532,7 @@ function YamlViewerModal() {
       while (e && !seen.has(e.fqid)) {
         seen.add(e.fqid);
         for (const a of e.attributes ?? [])
-          attrs.push({ id: a.id, dataType: a.dataType, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity });
+          attrs.push({ id: a.id, dataType: a.dataType, name: a.name, referenceEntity: a.referenceEntity, itemDataType: a.itemDataType, itemReferenceEntity: a.itemReferenceEntity });
         e = e.inherits ? index.entitiesByFqid?.[e.inherits] : void 0;
       }
     }
@@ -196914,6 +197707,32 @@ ${body}`;
     window.addEventListener("constructor:show-sections", h);
     return () => window.removeEventListener("constructor:show-sections", h);
   }, []);
+  useEffect147(() => {
+    const h = (e) => {
+      const id = e.detail?.id;
+      if (!id)
+        return;
+      setEditorMode("constructor");
+      setTimeout(() => {
+        try {
+          useEditorStore.getState().setActiveTab("entities");
+          useEditorStore.getState().select(`entity:${id}`);
+        } catch {
+        }
+      }, 60);
+    };
+    window.addEventListener(CODELENS_CONSTRUCTOR_EVENT, h);
+    return () => window.removeEventListener(CODELENS_CONSTRUCTOR_EVENT, h);
+  }, []);
+  useEffect147(() => {
+    const ed = editorRef.current;
+    if (!ed)
+      return;
+    try {
+      ed.updateOptions(monacoOptionsFromSettings(editorSettings));
+    } catch {
+    }
+  }, [editorSettings, editorCreated]);
   useEffect147(() => {
     if (editorMode === "code")
       return;
@@ -198375,6 +199194,17 @@ ${body}`;
       registerMonacoProviders(m);
     } catch (err) {
       console.error("[monaco] providers registration failed", err);
+    }
+    try {
+      const getExtrasCtx = () => ({
+        modelIndex: indexRef.current,
+        lineMap: lineMapRef.current,
+        currentDomain: useGraphStore.getState().yamlViewerDomainId || ""
+      });
+      registerInlayHints(m, getExtrasCtx);
+      registerCodeLens(m, getExtrasCtx);
+    } catch (err) {
+      console.warn("[monaco] inlay/codelens registration failed", err);
     }
     try {
       registerYamlThemes(m);
@@ -199989,13 +200819,21 @@ ${label2.message}` : ""),
       if (node) {
         targetLine = node.line;
       } else {
-        const re = new RegExp(
-          `^\\s*-\\s+id\\s*:\\s*["']?${entityId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\s*(?:#.*)?$`,
-          "m"
+        const linkagesSection = lineMap?.sections.find((s) => s.key === "linkages");
+        const lnode = linkagesSection?.nodes.find(
+          (n) => n.id.toLowerCase() === entityId.toLowerCase()
         );
-        const m = re.exec(currentContent);
-        if (m && typeof m.index === "number") {
-          targetLine = currentContent.slice(0, m.index).split("\n").length;
+        if (lnode) {
+          targetLine = lnode.line;
+        } else {
+          const re = new RegExp(
+            `^\\s*-\\s+id\\s*:\\s*["']?${entityId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\s*(?:#.*)?$`,
+            "m"
+          );
+          const m = re.exec(currentContent);
+          if (m && typeof m.index === "number") {
+            targetLine = currentContent.slice(0, m.index).split("\n").length;
+          }
         }
       }
     } else if (pendingGoto.kind === "line") {
@@ -200059,6 +200897,76 @@ ${label2.message}` : ""),
       });
     }
   }, [content]);
+  const handleFocusCurrentEntity = useCallback51(() => {
+    const ed = editorRef.current;
+    if (!ed)
+      return;
+    const lm = lineMapRef.current;
+    const pos = ed.getPosition();
+    const entities2 = lm?.sections.find((s) => s.key === "entities");
+    let target = entities2?.nodes[0]?.line;
+    if (entities2 && pos) {
+      const nodes = entities2.nodes;
+      for (let i = 0; i < nodes.length; i++) {
+        const start = nodes[i].line;
+        const end = i + 1 < nodes.length ? nodes[i + 1].line : Infinity;
+        if (pos.lineNumber >= start && pos.lineNumber < end) {
+          target = start;
+          break;
+        }
+      }
+    }
+    try {
+      ed.getAction("editor.foldAll")?.run();
+      if (target) {
+        ed.setPosition({ lineNumber: target, column: 1 });
+        ed.getAction("editor.unfold")?.run();
+        ed.revealLineInCenter(target);
+      }
+    } catch {
+    }
+  }, []);
+  const handleExportSelection = useCallback51(async (md) => {
+    const ed = editorRef.current;
+    if (!ed)
+      return;
+    const sel = ed.getSelection();
+    const model = ed.getModel();
+    if (!sel || !model || sel.isEmpty()) {
+      useGraphStore.getState().showSnackbar("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442 \u0434\u043B\u044F \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0430");
+      return;
+    }
+    const text2 = model.getValueInRange(sel);
+    const out = md ? "```yaml\n" + text2 + "\n```" : text2;
+    try {
+      await navigator.clipboard.writeText(out);
+      useGraphStore.getState().showSnackbar(md ? "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E \u043A\u0430\u043A Markdown" : "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E \u043A\u0430\u043A YAML");
+    } catch {
+    }
+  }, []);
+  const handleFormatDocument = useCallback51(() => {
+    const ed = editorRef.current;
+    const model = ed?.getModel();
+    if (!ed || !model)
+      return;
+    const text2 = model.getValue();
+    try {
+      const doc2 = parseDocument(text2);
+      if (doc2.errors.length) {
+        useGraphStore.getState().showSnackbar("\u0424\u043E\u0440\u043C\u0430\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: \u043E\u0448\u0438\u0431\u043A\u0438 YAML");
+        return;
+      }
+      const formatted = doc2.toString({ indent: 2, lineWidth: 0 });
+      if (formatted === text2) {
+        useGraphStore.getState().showSnackbar("\u0424\u043E\u0440\u043C\u0430\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u043D\u0435 \u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F");
+        return;
+      }
+      ed.executeEdits("format", [{ range: model.getFullModelRange(), text: formatted }]);
+      useGraphStore.getState().showSnackbar("\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442 \u043E\u0442\u0444\u043E\u0440\u043C\u0430\u0442\u0438\u0440\u043E\u0432\u0430\u043D (Ctrl+Z \u2014 \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C)");
+    } catch {
+      useGraphStore.getState().showSnackbar("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u0444\u043E\u0440\u043C\u0430\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C");
+    }
+  }, []);
   const handleToggleLock = useCallback51(async () => {
     if (isLocked) {
       setIsLocked(false);
@@ -202095,7 +203003,7 @@ ${publishInfo.hint}` : "";
                       children: mode === "remote" ? "\u25CF \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u0430\u2026" : "\u25CF \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u2026"
                     }
                   ) : saveFeedback ? /* @__PURE__ */ jsx551("span", { className: "help-modal__badge help-modal__badge--ok", children: "\u2713 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D" }) : null,
-                  isDirty ? /* @__PURE__ */ jsxs348(Fragment111, { children: [
+                  isDirty ? /* @__PURE__ */ jsxs348(Fragment112, { children: [
                     /* @__PURE__ */ jsx551("span", { className: "help-modal__badge help-modal__badge--dirty", children: "\u25CF \u0438\u0437\u043C\u0435\u043D\u0451\u043D" }),
                     diffCount && /* @__PURE__ */ jsxs348("span", { className: "help-modal__badge", style: { fontFamily: "monospace", background: "var(--bg-750)" }, children: [
                       /* @__PURE__ */ jsxs348("span", { style: { color: "var(--success)" }, children: [
@@ -202170,7 +203078,7 @@ ${publishInfo.hint}` : "";
                     className: "help-modal__actions",
                     style: { gap: 6, alignItems: "center" },
                     children: [
-                      editorMode === "code" && /* @__PURE__ */ jsxs348(Fragment111, { children: [
+                      editorMode === "code" && /* @__PURE__ */ jsxs348(Fragment112, { children: [
                         /* @__PURE__ */ jsxs348(
                           "button",
                           {
@@ -202315,6 +203223,62 @@ ${publishInfo.hint}` : "";
                               margin: "0 4px",
                               display: "inline-block"
                             }
+                          }
+                        ),
+                        /* @__PURE__ */ jsx551(
+                          Popover,
+                          {
+                            width: 280,
+                            align: "right",
+                            trigger: (open2) => /* @__PURE__ */ jsx551(
+                              "button",
+                              {
+                                className: "help-modal__icon-btn" + (open2 ? " active" : ""),
+                                title: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440\u0430",
+                                children: /* @__PURE__ */ jsx551(MIcon, { name: "tune" })
+                              }
+                            ),
+                            children: () => /* @__PURE__ */ jsxs348("div", { className: "menu editor-settings-menu", children: [
+                              /* @__PURE__ */ jsx551("div", { className: "menu__label", children: "\u0412\u0438\u0434" }),
+                              /* @__PURE__ */ jsxs348("div", { className: "editor-settings-row", children: [
+                                /* @__PURE__ */ jsx551("span", { children: "\u0420\u0430\u0437\u043C\u0435\u0440 \u0448\u0440\u0438\u0444\u0442\u0430" }),
+                                /* @__PURE__ */ jsxs348("span", { className: "editor-settings-stepper", children: [
+                                  /* @__PURE__ */ jsx551("button", { className: "btn btn--icon btn--small", onClick: () => updateEditorSettings({ fontSize: Math.max(9, editorSettings.fontSize - 1) }), children: /* @__PURE__ */ jsx551(MIcon, { name: "remove", size: "sm" }) }),
+                                  /* @__PURE__ */ jsx551("b", { children: editorSettings.fontSize }),
+                                  /* @__PURE__ */ jsx551("button", { className: "btn btn--icon btn--small", onClick: () => updateEditorSettings({ fontSize: Math.min(28, editorSettings.fontSize + 1) }), children: /* @__PURE__ */ jsx551(MIcon, { name: "add", size: "sm" }) })
+                                ] })
+                              ] }),
+                              /* @__PURE__ */ jsxs348("div", { className: "editor-settings-row", children: [
+                                /* @__PURE__ */ jsx551("span", { children: "\u041E\u0442\u0441\u0442\u0443\u043F (tab)" }),
+                                /* @__PURE__ */ jsx551("select", { value: editorSettings.tabSize, onChange: (e) => updateEditorSettings({ tabSize: Number(e.target.value) }), children: [2, 4].map((n) => /* @__PURE__ */ jsx551("option", { value: n, children: n }, n)) })
+                              ] }),
+                              /* @__PURE__ */ jsxs348("label", { className: "editor-settings-check", children: [
+                                /* @__PURE__ */ jsx551("input", { type: "checkbox", checked: editorSettings.wordWrap, onChange: (e) => updateEditorSettings({ wordWrap: e.target.checked }) }),
+                                " \u041F\u0435\u0440\u0435\u043D\u043E\u0441 \u0441\u0442\u0440\u043E\u043A"
+                              ] }),
+                              /* @__PURE__ */ jsxs348("label", { className: "editor-settings-check", children: [
+                                /* @__PURE__ */ jsx551("input", { type: "checkbox", checked: editorSettings.renderWhitespace, onChange: (e) => updateEditorSettings({ renderWhitespace: e.target.checked }) }),
+                                " \u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u043F\u0440\u043E\u0431\u0435\u043B\u044B"
+                              ] }),
+                              /* @__PURE__ */ jsxs348("label", { className: "editor-settings-check", children: [
+                                /* @__PURE__ */ jsx551("input", { type: "checkbox", checked: editorSettings.minimap, onChange: (e) => updateEditorSettings({ minimap: e.target.checked }) }),
+                                " \u041C\u0438\u043D\u0438-\u043A\u0430\u0440\u0442\u0430"
+                              ] }),
+                              /* @__PURE__ */ jsxs348("label", { className: "editor-settings-check", children: [
+                                /* @__PURE__ */ jsx551("input", { type: "checkbox", checked: editorSettings.stickyScroll, onChange: (e) => updateEditorSettings({ stickyScroll: e.target.checked }) }),
+                                " \u0417\u0430\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u044B\u0435 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0438"
+                              ] }),
+                              /* @__PURE__ */ jsx551("div", { className: "menu__divider" }),
+                              /* @__PURE__ */ jsx551("div", { className: "menu__label", children: "\u041F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0438" }),
+                              /* @__PURE__ */ jsxs348("label", { className: "editor-settings-check", children: [
+                                /* @__PURE__ */ jsx551("input", { type: "checkbox", checked: editorSettings.inlayHints, onChange: (e) => updateEditorSettings({ inlayHints: e.target.checked }) }),
+                                " Inlay-\u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0438 \u0441\u0441\u044B\u043B\u043E\u043A"
+                              ] }),
+                              /* @__PURE__ */ jsxs348("label", { className: "editor-settings-check", children: [
+                                /* @__PURE__ */ jsx551("input", { type: "checkbox", checked: editorSettings.codeLens, onChange: (e) => updateEditorSettings({ codeLens: e.target.checked }) }),
+                                " CodeLens \u043D\u0430\u0434 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044F\u043C\u0438"
+                              ] })
+                            ] })
                           }
                         ),
                         /* @__PURE__ */ jsx551(
@@ -202545,6 +203509,35 @@ ${publishInfo.hint}` : "";
                                   ]
                                 }
                               ),
+                              /* @__PURE__ */ jsx551("div", { className: "menu__divider" }),
+                              /* @__PURE__ */ jsxs348("button", { className: "menu__item", onClick: () => {
+                                handleFocusCurrentEntity();
+                                close();
+                              }, children: [
+                                /* @__PURE__ */ jsx551("span", { className: "menu__icon", children: /* @__PURE__ */ jsx551(MIcon, { name: "center_focus_strong", size: "sm" }) }),
+                                /* @__PURE__ */ jsx551("span", { className: "menu__text", children: "\u0424\u043E\u043A\u0443\u0441 \u043D\u0430 \u0442\u0435\u043A\u0443\u0449\u0435\u0439 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438" })
+                              ] }),
+                              /* @__PURE__ */ jsxs348("button", { className: "menu__item", onClick: () => {
+                                handleFormatDocument();
+                                close();
+                              }, children: [
+                                /* @__PURE__ */ jsx551("span", { className: "menu__icon", children: /* @__PURE__ */ jsx551(MIcon, { name: "format_align_left", size: "sm" }) }),
+                                /* @__PURE__ */ jsx551("span", { className: "menu__text", children: "\u0424\u043E\u0440\u043C\u0430\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442" })
+                              ] }),
+                              /* @__PURE__ */ jsxs348("button", { className: "menu__item", onClick: () => {
+                                handleExportSelection(false);
+                                close();
+                              }, children: [
+                                /* @__PURE__ */ jsx551("span", { className: "menu__icon", children: /* @__PURE__ */ jsx551(MIcon, { name: "content_copy", size: "sm" }) }),
+                                /* @__PURE__ */ jsx551("span", { className: "menu__text", children: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u0438\u0435 (YAML)" })
+                              ] }),
+                              /* @__PURE__ */ jsxs348("button", { className: "menu__item", onClick: () => {
+                                handleExportSelection(true);
+                                close();
+                              }, children: [
+                                /* @__PURE__ */ jsx551("span", { className: "menu__icon", children: /* @__PURE__ */ jsx551(MIcon, { name: "description", size: "sm" }) }),
+                                /* @__PURE__ */ jsx551("span", { className: "menu__text", children: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u0438\u0435 (Markdown)" })
+                              ] }),
                               /* @__PURE__ */ jsx551("div", { className: "menu__divider" }),
                               /* @__PURE__ */ jsxs348(
                                 "button",
@@ -202804,7 +203797,7 @@ ${publishInfo.hint}` : "";
                                 style: { width: leftCollapsed ? 0 : leftWidth },
                                 children: [
                                   loading && /* @__PURE__ */ jsx551("div", { className: "yaml-viewer-nav__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430..." }),
-                                  lineMap && /* @__PURE__ */ jsxs348(Fragment111, { children: [
+                                  lineMap && /* @__PURE__ */ jsxs348(Fragment112, { children: [
                                     /* @__PURE__ */ jsxs348("div", { className: "yaml-viewer-nav__tabs", children: [
                                       /* @__PURE__ */ jsxs348(
                                         "button",
@@ -203009,7 +204002,7 @@ ${publishInfo.hint}` : "";
                                               onContextMenu: (node, sectionKey, x, y) => setNavContextMenu({ node, sectionKey, x, y }),
                                               onOpenIssues: () => setRightTab("issues")
                                             }
-                                          ) : /* @__PURE__ */ jsxs348(Fragment111, { children: [
+                                          ) : /* @__PURE__ */ jsxs348(Fragment112, { children: [
                                             lineMap && lineMap.sections.length === 0 && /* @__PURE__ */ jsxs348("div", { className: "yaml-viewer-nav__empty", children: [
                                               /* @__PURE__ */ jsx551(MIcon, { name: "warning", size: "sm" }),
                                               /* @__PURE__ */ jsxs348("span", { children: [
@@ -203283,20 +204276,20 @@ ${publishInfo.hint}` : "";
                                   /* @__PURE__ */ jsx551("button", { onClick: gotoStart, title: "\u0412 \u043D\u0430\u0447\u0430\u043B\u043E \u0444\u0430\u0439\u043B\u0430 (Ctrl+Home)", children: /* @__PURE__ */ jsx551(MIcon, { name: "vertical_align_top", size: "sm" }) }),
                                   /* @__PURE__ */ jsx551("button", { onClick: gotoEnd, title: "\u0412 \u043A\u043E\u043D\u0435\u0446 \u0444\u0430\u0439\u043B\u0430 (Ctrl+End)", children: /* @__PURE__ */ jsx551(MIcon, { name: "vertical_align_bottom", size: "sm" }) })
                                 ] }),
-                                /* @__PURE__ */ jsx551("div", { className: "yaml-viewer-breadcrumbs", children: currentContext && currentContext.breadcrumbs.length > 0 ? /* @__PURE__ */ jsxs348(Fragment111, { children: [
-                                  currentContext.breadcrumbs.map((item, idx) => /* @__PURE__ */ jsxs348(React64.Fragment, { children: [
+                                /* @__PURE__ */ jsx551("div", { className: "yaml-viewer-breadcrumbs", children: currentContext && currentContext.breadcrumbs.length > 0 ? /* @__PURE__ */ jsxs348(Fragment112, { children: [
+                                  currentContext.breadcrumbs.map((item2, idx) => /* @__PURE__ */ jsxs348(React64.Fragment, { children: [
                                     idx > 0 && /* @__PURE__ */ jsx551("span", { className: "yaml-viewer-breadcrumbs__sep", children: "\u203A" }),
                                     /* @__PURE__ */ jsx551(
                                       "button",
                                       {
                                         type: "button",
-                                        className: `yaml-viewer-breadcrumbs__item yaml-viewer-breadcrumbs__item--${item.type}`,
-                                        onClick: () => jumpTo(item.line),
-                                        title: `${item.type}: ${item.id} \u2014 \u0441\u0442\u0440\u043E\u043A\u0430 ${item.line}`,
-                                        children: item.id
+                                        className: `yaml-viewer-breadcrumbs__item yaml-viewer-breadcrumbs__item--${item2.type}`,
+                                        onClick: () => jumpTo(item2.line),
+                                        title: `${item2.type}: ${item2.id} \u2014 \u0441\u0442\u0440\u043E\u043A\u0430 ${item2.line}`,
+                                        children: item2.id
                                       }
                                     )
-                                  ] }, `bc-${idx}-${item.line}`)),
+                                  ] }, `bc-${idx}-${item2.line}`)),
                                   /* @__PURE__ */ jsxs348("span", { className: "yaml-viewer-breadcrumbs__line", children: [
                                     ":",
                                     cursorLine
@@ -203564,26 +204557,6 @@ ${publishInfo.hint}` : "";
                                   monacoError
                                 ] })
                               ] }),
-                              lineMap && /* @__PURE__ */ jsx551("div", { className: "yaml-section-minimap", children: lineMap.sections.map((s) => {
-                                const totalLines2 = lineMap.sections.reduce((acc, curr) => acc + curr.linesCount, 0);
-                                const heightPercent = s.linesCount / totalLines2 * 100;
-                                const sectionIssues = filteredIssues.filter((i) => {
-                                  const line = findIssueLine(i, lineMap);
-                                  return line && line >= s.line && line <= s.line + s.linesCount;
-                                });
-                                const hasError = sectionIssues.some((i) => i.severity === "error");
-                                const hasWarning = sectionIssues.some((i) => i.severity === "warning");
-                                return /* @__PURE__ */ jsx551(
-                                  "div",
-                                  {
-                                    className: "yaml-section-minimap__block " + (hasError ? "yaml-section-minimap__block--error" : hasWarning ? "yaml-section-minimap__block--warning" : "yaml-section-minimap__block--ok"),
-                                    style: { height: `${heightPercent}%` },
-                                    onClick: () => jumpTo(s.line),
-                                    title: `${s.label} (${s.count})${sectionIssues.length > 0 ? ` \u2014 ${sectionIssues.length} \u043F\u0440\u043E\u0431\u043B\u0435\u043C` : ""}`
-                                  },
-                                  s.key
-                                );
-                              }) }),
                               lineMap && /* @__PURE__ */ jsx551(
                                 SectionQuickNav,
                                 {
@@ -203832,7 +204805,7 @@ ${publishInfo.hint}` : "";
                                     }
                                   )
                                 ] }),
-                                !serverValidating && serverValidation && !serverValidation.isValid && !serverValidation.error && (serverValidation.diagnostics?.length || 0) > 0 && /* @__PURE__ */ jsxs348(Fragment111, { children: [
+                                !serverValidating && serverValidation && !serverValidation.isValid && !serverValidation.error && (serverValidation.diagnostics?.length || 0) > 0 && /* @__PURE__ */ jsxs348(Fragment112, { children: [
                                   /* @__PURE__ */ jsxs348("div", { className: "yaml-issues__header", children: [
                                     "\u041E\u0448\u0438\u0431\u043A\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 (",
                                     serverValidation.diagnostics.length,
@@ -204046,7 +205019,7 @@ ${publishInfo.hint}` : "";
                       autoFocus: true,
                       expanded: rqlFullscreen,
                       onExpand: () => setRqlFullscreen((v) => !v),
-                      expect: rqlSandbox.fieldName === "condition" ? "condition" : rqlSandbox.effect === "allowed" ? "set" : rqlSandbox.effect === "default" ? "value" : "condition",
+                      expect: rqlExpectForField(rqlSandbox.fieldName, rqlSandbox.effect),
                       title: `RQL-\u043F\u0435\u0441\u043E\u0447\u043D\u0438\u0446\u0430 \xB7 ${rqlSandbox.fieldName}${rqlSandbox.entityId ? ` \xB7 ${rqlSandbox.entityId}` : ""}`,
                       onClose: () => setRqlSandbox(null)
                     }
@@ -204309,9 +205282,9 @@ function ExternalRefsPanel({
     el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [activeKey]);
   const selectItem = useCallback51(
-    (item) => {
-      setActiveKey(item.key);
-      onJump(item.line);
+    (item2) => {
+      setActiveKey(item2.key);
+      onJump(item2.line);
     },
     [onJump]
   );
@@ -204359,9 +205332,9 @@ function ExternalRefsPanel({
     } catch {
     }
   };
-  const copyOne = async (item) => {
+  const copyOne = async (item2) => {
     try {
-      await navigator.clipboard.writeText(formatExtItem(item));
+      await navigator.clipboard.writeText(formatExtItem(item2));
       useGraphStore.getState().showSnackbar("\u0421\u0441\u044B\u043B\u043A\u0430 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0430");
     } catch {
     }
@@ -204655,7 +205628,7 @@ function ExternalRefsPanel({
           " \xB7 ",
           /* @__PURE__ */ jsx551("strong", { children: totalUnique }),
           " \u0443\u043D\u0438\u043A.",
-          kindFilter.size > 0 && /* @__PURE__ */ jsxs348(Fragment111, { children: [
+          kindFilter.size > 0 && /* @__PURE__ */ jsxs348(Fragment112, { children: [
             " \xB7 ",
             /* @__PURE__ */ jsxs348("span", { style: { color: "var(--accent-hover)" }, children: [
               "\u0444\u0438\u043B\u044C\u0442\u0440: ",
@@ -204798,7 +205771,7 @@ function ExternalRefsPanel({
   );
 }
 function ExtRefItem({
-  item,
+  item: item2,
   isActive,
   onClick,
   onCopy,
@@ -204806,35 +205779,35 @@ function ExtRefItem({
   onOpenCatalog,
   onOpenScenario
 }) {
-  if (item.type === "scenario") {
+  if (item2.type === "scenario") {
     return /* @__PURE__ */ jsxs348(
       "div",
       {
-        "data-ext-key": item.key,
+        "data-ext-key": item2.key,
         className: "yaml-ext-ref yaml-ext-ref--scenario" + (isActive ? " yaml-ext-ref--active" : ""),
         onClick,
-        title: `${item.actionId}: ${item.actionName}
-${item.scenarioId}`,
+        title: `${item2.actionId}: ${item2.actionName}
+${item2.scenarioId}`,
         children: [
           /* @__PURE__ */ jsxs348("span", { className: "yaml-ext-ref__line", children: [
             ":",
-            item.line
+            item2.line
           ] }),
           /* @__PURE__ */ jsxs348(
             "span",
             {
               className: "yaml-ext-ref__kind",
               style: {
-                color: item.kind.color,
-                background: item.kind.color + "18"
+                color: item2.kind.color,
+                background: item2.kind.color + "18"
               },
               children: [
-                /* @__PURE__ */ jsx551(MIcon, { name: item.kind.icon, size: "sm" }),
+                /* @__PURE__ */ jsx551(MIcon, { name: item2.kind.icon, size: "sm" }),
                 "scenario"
               ]
             }
           ),
-          /* @__PURE__ */ jsx551("code", { className: "yaml-ext-ref__action", children: item.actionId }),
+          /* @__PURE__ */ jsx551("code", { className: "yaml-ext-ref__action", children: item2.actionId }),
           /* @__PURE__ */ jsx551("span", { className: "yaml-ext-ref__arrow", children: "\u2192" }),
           /* @__PURE__ */ jsx551(
             "button",
@@ -204846,12 +205819,12 @@ ${item.scenarioId}`,
                 onOpenScenario?.();
               },
               title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u0446\u0435\u043D\u0430\u0440\u0438\u0439",
-              children: item.scenarioId
+              children: item2.scenarioId
             }
           ),
-          item.workerTag && /* @__PURE__ */ jsxs348("span", { className: "yaml-ext-ref__worker", children: [
+          item2.workerTag && /* @__PURE__ */ jsxs348("span", { className: "yaml-ext-ref__worker", children: [
             "worker: ",
-            item.workerTag
+            item2.workerTag
           ] }),
           /* @__PURE__ */ jsx551("div", { className: "yaml-ext-ref__actions", children: /* @__PURE__ */ jsx551(
             "button",
@@ -204873,28 +205846,28 @@ ${item.scenarioId}`,
   return /* @__PURE__ */ jsxs348(
     "div",
     {
-      "data-ext-key": item.key,
+      "data-ext-key": item2.key,
       className: "yaml-ext-ref" + (isActive ? " yaml-ext-ref--active" : ""),
       onClick,
-      title: `${item.lineText?.trim()}
+      title: `${item2.lineText?.trim()}
 
-${item.field}: ${item.raw}`,
+${item2.field}: ${item2.raw}`,
       children: [
         /* @__PURE__ */ jsxs348("span", { className: "yaml-ext-ref__line", children: [
           ":",
-          item.line
+          item2.line
         ] }),
         /* @__PURE__ */ jsxs348(
           "span",
           {
             className: "yaml-ext-ref__kind",
             style: {
-              color: item.kind.color,
-              background: item.kind.color + "18"
+              color: item2.kind.color,
+              background: item2.kind.color + "18"
             },
             children: [
-              /* @__PURE__ */ jsx551(MIcon, { name: item.kind.icon, size: "sm" }),
-              item.field
+              /* @__PURE__ */ jsx551(MIcon, { name: item2.kind.icon, size: "sm" }),
+              item2.field
             ]
           }
         ),
@@ -204903,18 +205876,18 @@ ${item.field}: ${item.raw}`,
           "code",
           {
             className: "yaml-ext-ref__target",
-            title: `${item.domain}/${item.target}`,
-            children: item.target
+            title: `${item2.domain}/${item2.target}`,
+            children: item2.target
           }
         ),
-        item.targetCount > 1 && /* @__PURE__ */ jsxs348(
+        item2.targetCount > 1 && /* @__PURE__ */ jsxs348(
           "span",
           {
             className: "yaml-ext-ref__count",
-            title: `\u0412\u0441\u0442\u0440\u0435\u0447\u0430\u0435\u0442\u0441\u044F ${item.targetCount} \u0440\u0430\u0437 \u0432 \u0434\u043E\u043C\u0435\u043D\u0435`,
+            title: `\u0412\u0441\u0442\u0440\u0435\u0447\u0430\u0435\u0442\u0441\u044F ${item2.targetCount} \u0440\u0430\u0437 \u0432 \u0434\u043E\u043C\u0435\u043D\u0435`,
             children: [
               "\xD7",
-              item.targetCount
+              item2.targetCount
             ]
           }
         ),
@@ -206502,7 +207475,7 @@ function NavContextMenu({
             ]
           }
         ),
-        focusTarget && !isThisFocused && /* @__PURE__ */ jsxs348(Fragment111, { children: [
+        focusTarget && !isThisFocused && /* @__PURE__ */ jsxs348(Fragment112, { children: [
           /* @__PURE__ */ jsx551("div", { className: "yaml-nav-ctx-menu__divider" }),
           /* @__PURE__ */ jsxs348(
             "button",
@@ -207272,10 +208245,15 @@ var init_YamlViewerModal = __esm({
     init_semantic_validator();
     init_DomainConstructor();
     init_themes();
+    init_editor_settings();
+    init_inlay_hints();
+    init_codelens();
+    init_browser();
     init_ChangeNavigator();
     init_pending_commit();
     init_editor_store();
     init_RqlStudio();
+    init_rql_analyzer();
     init_rql_scope();
     init_rql_sandbox();
     EMPTY_BOOKMARKS = [];
@@ -207603,11 +208581,11 @@ var init_YamlViewerModal = __esm({
         const collapseAll = () => setExpandedGroups(/* @__PURE__ */ new Set());
         const jumpToIssue = useCallback51(
           (idx) => {
-            const item = flatIssues[idx];
-            if (!item || item.line == null)
+            const item2 = flatIssues[idx];
+            if (!item2 || item2.line == null)
               return;
-            setActiveKey(item.key);
-            onJump(item.line, { focus: true });
+            setActiveKey(item2.key);
+            onJump(item2.line, { focus: true });
           },
           [flatIssues, onJump]
         );
@@ -207624,10 +208602,10 @@ var init_YamlViewerModal = __esm({
           [flatIssues.length, activeIdx, jumpToIssue]
         );
         const copyIssue = useCallback51(
-          async (item) => {
+          async (item2) => {
             try {
               await navigator.clipboard.writeText(
-                formatIssueText(item.issue, item.line)
+                formatIssueText(item2.issue, item2.line)
               );
               useGraphStore.getState().showSnackbar("\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u0430 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0430");
             } catch {
@@ -208148,9 +209126,9 @@ var init_YamlViewerModal = __esm({
         el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }, [activeKey]);
       const selectItem = useCallback51(
-        (item) => {
-          setActiveKey(item.key);
-          onJump(item.backlink.line);
+        (item2) => {
+          setActiveKey(item2.key);
+          onJump(item2.backlink.line);
         },
         [onJump]
       );
@@ -208614,12 +209592,12 @@ var init_YamlViewerModal = __esm({
               ") \xB7 ",
               /* @__PURE__ */ jsx551("strong", { children: totalKinds }),
               " \u0432\u0438\u0434.",
-              totalGroups > 1 && /* @__PURE__ */ jsxs348(Fragment111, { children: [
+              totalGroups > 1 && /* @__PURE__ */ jsxs348(Fragment112, { children: [
                 " \xB7 ",
                 /* @__PURE__ */ jsx551("strong", { children: totalGroups }),
                 " \u0433\u0440\u0443\u043F\u043F"
               ] }),
-              (kindFilter.size > 0 || groupFilter !== "all") && /* @__PURE__ */ jsxs348(Fragment111, { children: [
+              (kindFilter.size > 0 || groupFilter !== "all") && /* @__PURE__ */ jsxs348(Fragment112, { children: [
                 " \xB7 ",
                 /* @__PURE__ */ jsx551(
                   "button",
@@ -209041,7 +210019,7 @@ var init_GenerateSchemaSkipReasons = __esm({
 
 // src/web/components/modals/TreeChainBuilder.tsx
 import { useMemo as useMemo180 } from "react";
-import { Fragment as Fragment112, jsx as jsx552, jsxs as jsxs349 } from "react/jsx-runtime";
+import { Fragment as Fragment113, jsx as jsx552, jsxs as jsxs349 } from "react/jsx-runtime";
 function caseFqid(raw, index, currentDomainId) {
   if (!raw)
     return raw;
@@ -209184,7 +210162,7 @@ function TreeChainBuilder(props) {
         }
       )
     ] }),
-    !useExisting && /* @__PURE__ */ jsxs349(Fragment112, { children: [
+    !useExisting && /* @__PURE__ */ jsxs349(Fragment113, { children: [
       steps.length > 0 && /* @__PURE__ */ jsx552("div", { className: "tree-chain__steps", children: steps.map((s) => {
         const selected = s.selected;
         return /* @__PURE__ */ jsxs349(
@@ -209681,7 +210659,7 @@ var init_GenerateSchemaRecommendations = __esm({
 
 // src/web/components/modals/GenerateSchemaModal.tsx
 import { useCallback as useCallback53, useEffect as useEffect149, useLayoutEffect as useLayoutEffect13, useMemo as useMemo181, useRef as useRef98, useState as useState172 } from "react";
-import { Fragment as Fragment113, jsx as jsx554, jsxs as jsxs351 } from "react/jsx-runtime";
+import { Fragment as Fragment114, jsx as jsx554, jsxs as jsxs351 } from "react/jsx-runtime";
 function getSkipQuickFix(reason, handlers) {
   switch (reason) {
     case "no-menu-root":
@@ -210349,7 +211327,7 @@ function GenerateSchemaModal() {
       const st = status[blockId] ?? "new";
       return st === blockFilter;
     };
-    const matchQuery = (b) => {
+    const matchQuery2 = (b) => {
       if (!q)
         return true;
       const id = String(b.blockId ?? "").toLowerCase();
@@ -210360,7 +211338,7 @@ function GenerateSchemaModal() {
     const result = [];
     for (const [section, blocks] of groupedBlocks) {
       const filtered = blocks.filter(
-        (b) => matchFilter(b.blockId) && matchQuery(b)
+        (b) => matchFilter(b.blockId) && matchQuery2(b)
       );
       if (filtered.length > 0)
         result.push([section, filtered]);
@@ -212310,7 +213288,7 @@ function GenerateSchemaModal() {
                   gen.error
                 ] }),
                 !gen.loading && !gen.error && gen.result && groupedBlocks.length === 0 && /* @__PURE__ */ jsx554("div", { className: "generate-schema-empty", children: "\u041D\u0435\u0447\u0435\u0433\u043E \u0433\u0435\u043D\u0435\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u2014 \u0432\u0441\u0451 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C" }),
-                !gen.loading && !gen.error && gen.result && groupedBlocks.length > 0 && /* @__PURE__ */ jsxs351(Fragment113, { children: [
+                !gen.loading && !gen.error && gen.result && groupedBlocks.length > 0 && /* @__PURE__ */ jsxs351(Fragment114, { children: [
                   /* @__PURE__ */ jsx554(
                     BlockToolbar,
                     {
@@ -212727,7 +213705,7 @@ function GenerateSchemaModal() {
                     title: crudWithPageNoMenu ? "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \xABCRUD + \u043F\u043E\u043B\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430\xBB \u0442\u0440\u0435\u0431\u0443\u0435\u0442 root_group \u0432 menus[] \u2014 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043A\u043E\u0440\u043D\u0435\u0432\u043E\u0435 \u043C\u0435\u043D\u044E \u0438\u043B\u0438 \u0441\u043C\u0435\u043D\u0438\u0442\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u044C" : !entityId ? "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C" : treeViewNeedsTarget ? "\u0423 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u043D\u0435\u0442 side-1 \u0441\u0432\u044F\u0437\u0435\u0439 \u2014 \u043F\u043E\u0441\u0442\u0440\u043E\u0439\u0442\u0435 \u0446\u0435\u043F\u043E\u0447\u043A\u0443 \u0432\u0440\u0443\u0447\u043D\u0443\u044E \u0438\u043B\u0438 \u0441\u043C\u0435\u043D\u0438\u0442\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u044C" : editorLocked ? "\u0424\u0430\u0439\u043B \u0441\u0445\u0435\u043C\u044B \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D \u0432 \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440\u0435" : profile === "technical" ? "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \xAB\u0422\u0435\u0445\u043D\u0438\u0447\u0435\u0441\u043A\u0430\u044F\xBB \u043D\u0435 \u0433\u0435\u043D\u0435\u0440\u0438\u0440\u0443\u0435\u0442 \u0431\u043B\u043E\u043A\u0438" : dependentsMissing.size > 0 ? `${dependentsMissing.size} \u0431\u043B\u043E\u043A\u043E\u0432 \u0431\u0435\u0437 \u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0441\u0442\u0435\u0439 \u043D\u0435 \u0431\u0443\u0434\u0443\u0442 \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u044B (\u0432\u044B\u0431\u0440\u0430\u043D\u043E ${selected.size}, \u043F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u0441\u044F ${selected.size - dependentsMissing.size})` : errorCount > 0 ? "\u0418\u0441\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u043D\u043E\u0432\u044B\u0435 \u043E\u0448\u0438\u0431\u043A\u0438 \u0438\u043B\u0438 \u0441\u043D\u0438\u043C\u0438\u0442\u0435 \u043F\u0440\u043E\u0431\u043B\u0435\u043C\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438" : selected.size === 0 ? "\u041D\u0435 \u0432\u044B\u0431\u0440\u0430\u043D\u043E \u043D\u0438 \u043E\u0434\u043D\u043E\u0433\u043E \u0431\u043B\u043E\u043A\u0430" : void 0,
                     children: [
                       "\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C",
-                      applySummary && applySummary.total > 0 && /* @__PURE__ */ jsxs351(Fragment113, { children: [
+                      applySummary && applySummary.total > 0 && /* @__PURE__ */ jsxs351(Fragment114, { children: [
                         " ",
                         /* @__PURE__ */ jsx554("span", { className: "generate-schema-apply-summary", children: Object.entries(applySummary.bySection).map(([sec, n]) => `+${n} ${SECTION_SHORT_LABELS[sec] || sec}`).join(", ") })
                       ] })
@@ -213010,7 +213988,7 @@ var init_useGeneratedManifest = __esm({
 
 // src/web/components/modals/GeneratedManifestModal.tsx
 import { useMemo as useMemo182, useState as useState174 } from "react";
-import { Fragment as Fragment114, jsx as jsx555, jsxs as jsxs352 } from "react/jsx-runtime";
+import { Fragment as Fragment115, jsx as jsx555, jsxs as jsxs352 } from "react/jsx-runtime";
 function GeneratedManifestModal() {
   const open = useGraphStore((s) => s.sidecarOpen);
   const domainId = useGraphStore((s) => s.sidecarDomainId);
@@ -213255,7 +214233,7 @@ function GeneratedManifestModal() {
               ] })
             ] }),
             /* @__PURE__ */ jsxs352("div", { className: "validation-footer", children: [
-              /* @__PURE__ */ jsx555("div", { className: "validation-stats", children: data && data.stats.blocks > 0 && /* @__PURE__ */ jsxs352(Fragment114, { children: [
+              /* @__PURE__ */ jsx555("div", { className: "validation-stats", children: data && data.stats.blocks > 0 && /* @__PURE__ */ jsxs352(Fragment115, { children: [
                 /* @__PURE__ */ jsxs352("span", { className: "validation-stat", children: [
                   "\u{1F4E6} ",
                   data.stats.blocks,
@@ -219978,7 +220956,7 @@ var init_cheatsheet = __esm({
 
 // src/web/components/modals/CheatsheetModal.tsx
 import { useCallback as useCallback54, useEffect as useEffect151, useMemo as useMemo183, useRef as useRef99, useState as useState175 } from "react";
-import { Fragment as Fragment115, jsx as jsx556, jsxs as jsxs353 } from "react/jsx-runtime";
+import { Fragment as Fragment116, jsx as jsx556, jsxs as jsxs353 } from "react/jsx-runtime";
 function slugify3(text2) {
   return text2.toLowerCase().replace(/[^\w\u0400-\u04FF\s-]/g, "").trim().replace(/\s+/g, "-").replace(/-+/g, "-");
 }
@@ -220176,8 +221154,8 @@ function CheatsheetModal() {
   if (!open)
     return null;
   const recipesForSection = currentSection ? getRecipesForSection(currentSection.id) : [];
-  const openItem = (item) => {
-    setSelected(item);
+  const openItem = (item2) => {
+    setSelected(item2);
     setHighlightQuery(query.trim() || null);
   };
   return /* @__PURE__ */ jsx556(
@@ -220314,7 +221292,7 @@ function CheatsheetModal() {
                 ] }),
                 filtered.groups.length === 0 && filtered.recipes.length === 0 && /* @__PURE__ */ jsx556("div", { className: "cheatsheet-empty", children: "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E" })
               ] }),
-              /* @__PURE__ */ jsx556("div", { className: "cheatsheet-content", children: markdown && html ? /* @__PURE__ */ jsxs353(Fragment115, { children: [
+              /* @__PURE__ */ jsx556("div", { className: "cheatsheet-content", children: markdown && html ? /* @__PURE__ */ jsxs353(Fragment116, { children: [
                 headings.length >= 3 && /* @__PURE__ */ jsxs353("details", { className: "cheatsheet-toc", open: false, children: [
                   /* @__PURE__ */ jsxs353("summary", { className: "cheatsheet-toc__summary", children: [
                     /* @__PURE__ */ jsx556("span", { children: "\u0421\u043E\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435" }),
@@ -220526,7 +221504,7 @@ var init_recommendations = __esm({
 
 // src/web/components/modals/HealthDashboardModal.tsx
 import React69, { useCallback as useCallback55, useMemo as useMemo184, useState as useState176 } from "react";
-import { Fragment as Fragment116, jsx as jsx557, jsxs as jsxs354 } from "react/jsx-runtime";
+import { Fragment as Fragment117, jsx as jsx557, jsxs as jsxs354 } from "react/jsx-runtime";
 function computeGrade3(score) {
   if (score >= 90)
     return "A";
@@ -222190,7 +223168,7 @@ var init_HealthDashboardModal = __esm({
         isExpanded ? "health-row--expanded" : ""
       ].filter(Boolean).join(" ");
       const healthGradeClass = "health-grade--" + row.healthGrade.toLowerCase();
-      return /* @__PURE__ */ jsxs354(Fragment116, { children: [
+      return /* @__PURE__ */ jsxs354(Fragment117, { children: [
         /* @__PURE__ */ jsxs354("tr", { className: rowClass, children: [
           /* @__PURE__ */ jsx557("td", { className: "health-row__expand-cell", children: /* @__PURE__ */ jsx557(
             "button",
@@ -224026,7 +225004,7 @@ views:
 
 // src/web/components/modals/CreateDomainModal.tsx
 import React72, { useEffect as useEffect153, useMemo as useMemo187, useState as useState178 } from "react";
-import { Fragment as Fragment117, jsx as jsx560, jsxs as jsxs357 } from "react/jsx-runtime";
+import { Fragment as Fragment118, jsx as jsx560, jsxs as jsxs357 } from "react/jsx-runtime";
 function CreateDomainModal() {
   const open = useGraphStore((s) => s.createDomainOpen);
   const setOpen = useGraphStore((s) => s.setCreateDomainOpen);
@@ -224181,7 +225159,7 @@ function CreateDomainModal() {
                 /* @__PURE__ */ jsx560(MIcon, { name: "hourglass_top", size: "sm" }),
                 /* @__PURE__ */ jsx560("span", { children: "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u043C \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440 \u0438 \u043E\u0431\u043D\u043E\u0432\u043B\u044F\u0435\u043C \u0438\u043D\u0434\u0435\u043A\u0441\u2026" })
               ] })
-            ] }) : /* @__PURE__ */ jsxs357(Fragment117, { children: [
+            ] }) : /* @__PURE__ */ jsxs357(Fragment118, { children: [
               /* @__PURE__ */ jsx560("div", { className: "help-modal__body help-modal__body--flush", children: /* @__PURE__ */ jsxs357("div", { className: "create-domain-form", children: [
                 /* @__PURE__ */ jsxs357("label", { className: "create-domain-field", children: [
                   /* @__PURE__ */ jsx560("span", { className: "create-domain-label", children: "ID (FQDN) *" }),
@@ -224417,7 +225395,7 @@ var init_CreateDomainModal = __esm({
 
 // src/web/components/modals/DeleteDomainModal.tsx
 import { useEffect as useEffect154, useMemo as useMemo188, useState as useState179 } from "react";
-import { Fragment as Fragment118, jsx as jsx561, jsxs as jsxs358 } from "react/jsx-runtime";
+import { Fragment as Fragment119, jsx as jsx561, jsxs as jsxs358 } from "react/jsx-runtime";
 function downloadMarkdown(domainId, refs, metrics) {
   const now = (/* @__PURE__ */ new Date()).toLocaleString("ru-RU");
   const breaking = refs.filter((r) => r.severity === "breaking");
@@ -224766,7 +225744,7 @@ function DeleteDomainModal() {
                 /* @__PURE__ */ jsx561(MIcon, { name: "hourglass_top", size: "sm" }),
                 /* @__PURE__ */ jsx561("span", { children: stage.label })
               ] }),
-              !deleting && /* @__PURE__ */ jsxs358(Fragment118, { children: [
+              !deleting && /* @__PURE__ */ jsxs358(Fragment119, { children: [
                 /* @__PURE__ */ jsxs358("div", { className: `delete-domain-banner delete-domain-banner--${severityClass}`, children: [
                   /* @__PURE__ */ jsx561(
                     MIcon,
@@ -224776,7 +225754,7 @@ function DeleteDomainModal() {
                     }
                   ),
                   /* @__PURE__ */ jsxs358("div", { className: "delete-domain-banner__text", children: [
-                    severityClass === "err" && /* @__PURE__ */ jsxs358(Fragment118, { children: [
+                    severityClass === "err" && /* @__PURE__ */ jsxs358(Fragment119, { children: [
                       /* @__PURE__ */ jsx561("strong", { children: summary.breakingCount }),
                       " ",
                       summary.breakingCount === 1 ? "\u043A\u0440\u0438\u0442\u0438\u0447\u043D\u0430\u044F \u0441\u0441\u044B\u043B\u043A\u0430" : "\u043A\u0440\u0438\u0442\u0438\u0447\u043D\u044B\u0445 \u0441\u0441\u044B\u043B\u043E\u043A",
@@ -224784,7 +225762,7 @@ function DeleteDomainModal() {
                       /* @__PURE__ */ jsx561("strong", { children: "\u0441\u043B\u043E\u043C\u0430\u044E\u0442\u0441\u044F" }),
                       ". \u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0443\u0441\u0442\u0440\u0430\u043D\u0438\u0442\u0435 \u0438\u0445."
                     ] }),
-                    severityClass === "warn" && /* @__PURE__ */ jsxs358(Fragment118, { children: [
+                    severityClass === "warn" && /* @__PURE__ */ jsxs358(Fragment119, { children: [
                       "\u0421\u0445\u0435\u043C\u0430 \u043D\u0435 \u0441\u043B\u043E\u043C\u0430\u0435\u0442\u0441\u044F, \u043D\u043E \u043E\u0441\u0442\u0430\u043D\u0435\u0442\u0441\u044F",
                       " ",
                       /* @__PURE__ */ jsx561("strong", { children: summary.warningCount }),
@@ -224792,7 +225770,7 @@ function DeleteDomainModal() {
                       summary.warningCount === 1 ? "\u0432\u0438\u0441\u044F\u0447\u0430\u044F \u0441\u0441\u044B\u043B\u043A\u0430" : "\u0432\u0438\u0441\u044F\u0447\u0438\u0445 \u0441\u0441\u044B\u043B\u043E\u043A",
                       " \u2014 \u043D\u0443\u0436\u043D\u043E \u0431\u0443\u0434\u0435\u0442 \u043F\u043E\u0447\u0438\u0441\u0442\u0438\u0442\u044C."
                     ] }),
-                    severityClass === "ok" && /* @__PURE__ */ jsx561(Fragment118, { children: "\u041D\u0438\u043A\u0442\u043E \u043D\u0435 \u0441\u0441\u044B\u043B\u0430\u0435\u0442\u0441\u044F \u043D\u0430 \u044D\u0442\u043E\u0442 \u0434\u043E\u043C\u0435\u043D. \u0423\u0434\u0430\u043B\u0435\u043D\u0438\u0435 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E." })
+                    severityClass === "ok" && /* @__PURE__ */ jsx561(Fragment119, { children: "\u041D\u0438\u043A\u0442\u043E \u043D\u0435 \u0441\u0441\u044B\u043B\u0430\u0435\u0442\u0441\u044F \u043D\u0430 \u044D\u0442\u043E\u0442 \u0434\u043E\u043C\u0435\u043D. \u0423\u0434\u0430\u043B\u0435\u043D\u0438\u0435 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E." })
                   ] })
                 ] }),
                 /* @__PURE__ */ jsxs358("div", { className: "delete-domain-metrics", children: [
@@ -225662,7 +226640,7 @@ import ReactFlow5, {
   useReactFlow as useReactFlow5
 } from "reactflow";
 import dagre5 from "dagre";
-import { Fragment as Fragment119, jsx as jsx562, jsxs as jsxs359 } from "react/jsx-runtime";
+import { Fragment as Fragment120, jsx as jsx562, jsxs as jsxs359 } from "react/jsx-runtime";
 function layoutDagre2(nodes, edges, rankdir) {
   if (nodes.length === 0)
     return nodes;
@@ -225759,7 +226737,7 @@ function ViewNodeComponent({ data }) {
 ${n.kind}${n.entity ? " \xB7 " + shortEntity(n.entity) : ""}
 ${n.domainId}
 \u2193${n.inDegree} \u2191${n.outDegree}`;
-  return /* @__PURE__ */ jsxs359(Fragment119, { children: [
+  return /* @__PURE__ */ jsxs359(Fragment120, { children: [
     /* @__PURE__ */ jsx562(Handle5, { type: "target", position: Position6.Left, className: "view-graph-handle" }),
     /* @__PURE__ */ jsxs359(
       "div",
@@ -225807,7 +226785,7 @@ function ViewEdgeComponent({
     borderRadius: 8
   });
   const title = data && data.title || "";
-  return /* @__PURE__ */ jsxs359(Fragment119, { children: [
+  return /* @__PURE__ */ jsxs359(Fragment120, { children: [
     /* @__PURE__ */ jsx562(BaseEdge7, { id, path, style, markerEnd }),
     /* @__PURE__ */ jsx562("path", { d: path, fill: "none", stroke: "transparent", strokeWidth: 18, style: { cursor: "pointer" }, children: /* @__PURE__ */ jsx562("title", { children: title }) })
   ] });
@@ -226597,7 +227575,7 @@ function ViewGraphModal() {
           ] })
         ] }) })
       ] }),
-      !showHelp && /* @__PURE__ */ jsxs359(Fragment119, { children: [
+      !showHelp && /* @__PURE__ */ jsxs359(Fragment120, { children: [
         /* @__PURE__ */ jsxs359("div", { className: "view-graph-stats", children: [
           /* @__PURE__ */ jsxs359("div", { className: "view-graph-stats__item", children: [
             /* @__PURE__ */ jsx562(MIcon, { name: "data_object", size: "sm" }),
@@ -227023,7 +228001,7 @@ import {
   useRef as useRef103,
   useState as useState182
 } from "react";
-import { Fragment as Fragment120, jsx as jsx563, jsxs as jsxs360 } from "react/jsx-runtime";
+import { Fragment as Fragment121, jsx as jsx563, jsxs as jsxs360 } from "react/jsx-runtime";
 function escapeCsv6(v) {
   const s = String(v ?? "");
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -227612,7 +228590,7 @@ function YamlFulltextSearchModal() {
                 )
               ] }),
               /* @__PURE__ */ jsxs360("div", { className: "help-modal__actions", children: [
-                filteredHits.length > 0 && /* @__PURE__ */ jsxs360(Fragment120, { children: [
+                filteredHits.length > 0 && /* @__PURE__ */ jsxs360(Fragment121, { children: [
                   /* @__PURE__ */ jsx563(
                     "button",
                     {
@@ -227816,7 +228794,7 @@ function YamlFulltextSearchModal() {
                   /* @__PURE__ */ jsx563("span", { className: "yaml-fulltext-search__spinner yaml-fulltext-search__spinner--inline" }),
                   "\u041F\u043E\u0438\u0441\u043A\u2026"
                 ] }),
-                hits.length > 0 && /* @__PURE__ */ jsxs360(Fragment120, { children: [
+                hits.length > 0 && /* @__PURE__ */ jsxs360(Fragment121, { children: [
                   /* @__PURE__ */ jsxs360("span", { className: "yaml-fulltext-stats__item", children: [
                     /* @__PURE__ */ jsx563("strong", { children: filteredHits.length }),
                     fieldFilter !== "any" || deferredSearchInResults.trim() ? ` / ${total}` : "",
@@ -228049,7 +229027,7 @@ function YamlFulltextSearchModal() {
                 /* @__PURE__ */ jsx563("kbd", { children: "Esc" }),
                 " \u043E\u0447\u0438\u0441\u0442\u0438\u0442\u044C / \u0437\u0430\u043A\u0440\u044B\u0442\u044C"
               ] }),
-              /* @__PURE__ */ jsx563("span", { className: "yaml-fulltext-footer__active", children: activeIdx >= 0 && navHits[activeIdx] ? /* @__PURE__ */ jsxs360(Fragment120, { children: [
+              /* @__PURE__ */ jsx563("span", { className: "yaml-fulltext-footer__active", children: activeIdx >= 0 && navHits[activeIdx] ? /* @__PURE__ */ jsxs360(Fragment121, { children: [
                 /* @__PURE__ */ jsx563(MIcon, { name: "my_location", size: "sm" }),
                 /* @__PURE__ */ jsxs360("code", { children: [
                   basename(navHits[activeIdx].hit.filePath),
@@ -228648,7 +229626,7 @@ var init_schema_preview = __esm({
 
 // src/web/components/modals/GeneratedPreviewModal.tsx
 import React76, { useCallback as useCallback59, useEffect as useEffect158, useMemo as useMemo191, useRef as useRef104, useState as useState183 } from "react";
-import { Fragment as Fragment121, jsx as jsx564, jsxs as jsxs361 } from "react/jsx-runtime";
+import { Fragment as Fragment122, jsx as jsx564, jsxs as jsxs361 } from "react/jsx-runtime";
 function GeneratedPreviewModal() {
   const open = useGraphStore((s) => s.generatedPreviewOpen);
   const setOpen = useGraphStore((s) => s.setGeneratedPreviewOpen);
@@ -228824,7 +229802,7 @@ function GeneratedPreviewModal() {
               /* @__PURE__ */ jsxs361("span", { className: "generated-preview-footer__hint", children: [
                 /* @__PURE__ */ jsx564(MIcon, { name: "info", size: "sm" }),
                 "\u0421\u0445\u0435\u043C\u0430\u0442\u0438\u0447\u043D\u044B\u0439 wireframe \xB7 \u043D\u0435 \u0444\u0438\u043D\u0430\u043B\u044C\u043D\u044B\u0439 UI. \u041A\u043B\u0438\u043A\u043D\u0438\u0442\u0435 \u043F\u043E \u043A\u043D\u043E\u043F\u043A\u0435 \u0438\u043B\u0438 \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u0443, \u0447\u0442\u043E\u0431\u044B \u043F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0434\u0435\u0442\u0430\u043B\u0438.",
-                preview2.skippedBlocks > 0 && /* @__PURE__ */ jsxs361(Fragment121, { children: [
+                preview2.skippedBlocks > 0 && /* @__PURE__ */ jsxs361(Fragment122, { children: [
                   " ",
                   "\xB7 \u041F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E: ",
                   preview2.skippedBlocks
@@ -228932,7 +229910,7 @@ function Breadcrumbs({
               }
             )
           ] }, `${id}-${i}`)),
-          view && /* @__PURE__ */ jsxs361(Fragment121, { children: [
+          view && /* @__PURE__ */ jsxs361(Fragment122, { children: [
             breadcrumbs.length > 0 && /* @__PURE__ */ jsx564("span", { className: "generated-preview-breadcrumbs__sep", children: "\u203A" }),
             /* @__PURE__ */ jsx564("span", { className: "generated-preview-breadcrumbs__item generated-preview-breadcrumbs__item--current", title: view.id, children: view.id }),
             /* @__PURE__ */ jsx564(
@@ -229292,7 +230270,7 @@ function PreviewWidgetRow({
               widget.linkageSide
             ] })
           ] }),
-          /* @__PURE__ */ jsx564("div", { className: "preview-linkage__target", children: widget.targetEntityId ? /* @__PURE__ */ jsxs361(Fragment121, { children: [
+          /* @__PURE__ */ jsx564("div", { className: "preview-linkage__target", children: widget.targetEntityId ? /* @__PURE__ */ jsxs361(Fragment122, { children: [
             "\u2192 ",
             /* @__PURE__ */ jsx564("code", { children: widget.targetEntityId }),
             widget.targetEntityName && /* @__PURE__ */ jsx564("span", { className: "preview-linkage__name", children: widget.targetEntityName })
@@ -229483,7 +230461,7 @@ function Inspector({
   ] });
 }
 function WidgetInspector2({ widget }) {
-  return /* @__PURE__ */ jsxs361(Fragment121, { children: [
+  return /* @__PURE__ */ jsxs361(Fragment122, { children: [
     /* @__PURE__ */ jsx564(InspectorRow, { label: "id", value: /* @__PURE__ */ jsx564("code", { children: widget.id }) }),
     /* @__PURE__ */ jsx564(InspectorRow, { label: "type", value: widget.type }),
     widget.attributeId && /* @__PURE__ */ jsx564(InspectorRow, { label: "attribute", value: /* @__PURE__ */ jsx564("code", { children: widget.attributeId }) }),
@@ -229491,7 +230469,7 @@ function WidgetInspector2({ widget }) {
       InspectorRow,
       {
         label: "dataType",
-        value: /* @__PURE__ */ jsxs361(Fragment121, { children: [
+        value: /* @__PURE__ */ jsxs361(Fragment122, { children: [
           /* @__PURE__ */ jsx564("code", { children: widget.dataType }),
           widget.dataTypeKind === "custom" && /* @__PURE__ */ jsx564("span", { className: "inspector-badge", children: "custom" })
         ] })
@@ -229551,7 +230529,7 @@ function WidgetInspector2({ widget }) {
   ] });
 }
 function GroupInspector2({ group }) {
-  return /* @__PURE__ */ jsxs361(Fragment121, { children: [
+  return /* @__PURE__ */ jsxs361(Fragment122, { children: [
     /* @__PURE__ */ jsx564(InspectorRow, { label: "id", value: /* @__PURE__ */ jsx564("code", { children: group.id }) }),
     /* @__PURE__ */ jsx564(InspectorRow, { label: "type", value: group.type }),
     group.label && /* @__PURE__ */ jsx564(InspectorRow, { label: "label", value: group.label }),
@@ -229576,7 +230554,7 @@ function ColumnInspector({ columnId, view }) {
   const col = view.tableColumns?.find((c) => c.id === columnId);
   if (!col)
     return /* @__PURE__ */ jsx564("div", { className: "inspector-warn", children: "\u041A\u043E\u043B\u043E\u043D\u043A\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430" });
-  return /* @__PURE__ */ jsxs361(Fragment121, { children: [
+  return /* @__PURE__ */ jsxs361(Fragment122, { children: [
     /* @__PURE__ */ jsx564(InspectorRow, { label: "id", value: /* @__PURE__ */ jsx564("code", { children: col.id }) }),
     /* @__PURE__ */ jsx564(InspectorRow, { label: "label", value: col.label }),
     /* @__PURE__ */ jsx564(InspectorRow, { label: "attribute", value: /* @__PURE__ */ jsx564("code", { children: col.attribute }) }),
@@ -229609,7 +230587,7 @@ function ActionInspector({
       "\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D"
     ] });
   }
-  return /* @__PURE__ */ jsxs361(Fragment121, { children: [
+  return /* @__PURE__ */ jsxs361(Fragment122, { children: [
     /* @__PURE__ */ jsx564(InspectorRow, { label: "id", value: /* @__PURE__ */ jsx564("code", { children: action.id }) }),
     /* @__PURE__ */ jsx564(InspectorRow, { label: "name", value: action.name }),
     /* @__PURE__ */ jsx564(InspectorRow, { label: "type", value: /* @__PURE__ */ jsx564("code", { children: action.type }) }),
@@ -229824,7 +230802,7 @@ var init_ChangelogModal = __esm({
 
 // src/web/components/modals/DomainOnboardingWizard.tsx
 import { useMemo as useMemo193 } from "react";
-import { Fragment as Fragment122, jsx as jsx566, jsxs as jsxs363 } from "react/jsx-runtime";
+import { Fragment as Fragment123, jsx as jsx566, jsxs as jsxs363 } from "react/jsx-runtime";
 var init_DomainOnboardingWizard = __esm({
   "src/web/components/modals/DomainOnboardingWizard.tsx"() {
     "use strict";
@@ -229878,8 +230856,5423 @@ var init_modals = __esm({
   }
 });
 
+// src/web/lib/model/linkage-usages.ts
+function linkageKey(domainId, id) {
+  return `${domainId}#${id}`.toLowerCase();
+}
+function refKey(ref, ownerDomain) {
+  const r = (ref || "").trim().toLowerCase();
+  if (!r)
+    return null;
+  const slash = r.indexOf("/");
+  if (slash > 0)
+    return `${r.slice(0, slash)}#${r.slice(slash + 1)}`;
+  return `${ownerDomain.toLowerCase()}#${r}`;
+}
+function buildLinkageUsageIndex(index) {
+  const map3 = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  const add = (ref, ownerDomain, usage) => {
+    const key = refKey(ref, ownerDomain);
+    if (!key)
+      return;
+    const dedup = `${key}|${usage.group}|${usage.title}|${usage.hint}`;
+    if (seen.has(dedup))
+      return;
+    seen.add(dedup);
+    const list2 = map3.get(key);
+    const entry = { ...usage, domainId: ownerDomain };
+    if (list2)
+      list2.push(entry);
+    else
+      map3.set(key, [entry]);
+  };
+  for (const w of index.viewWidgets || []) {
+    const ownerFqid = `${w.domainId}/${w.parentViewId}`;
+    if (w.linkage) {
+      add(w.linkage, w.domainId, {
+        group: "\u0412\u0438\u0434\u0436\u0435\u0442\u044B",
+        title: `${w.parentViewId} \xB7 ${w.id}`,
+        hint: w.type === "conversation" ? "\u043F\u0435\u0440\u0435\u043F\u0438\u0441\u043A\u0438" : "\u0432\u0438\u0434\u0436\u0435\u0442 \u0441\u0432\u044F\u0437\u0438",
+        ownerFqid
+      });
+    }
+    for (const lr of w.linkedGroupsLinkages || []) {
+      add(lr.linkage, w.domainId, {
+        group: "\u0412\u0438\u0434\u0436\u0435\u0442\u044B",
+        title: `${w.parentViewId} \xB7 ${w.id}`,
+        hint: "\u0433\u0440\u0443\u043F\u043F\u0438\u0440\u043E\u0432\u043A\u0430 \u0441\u0432\u044F\u0437\u0430\u043D\u043D\u044B\u0445",
+        ownerFqid
+      });
+    }
+  }
+  for (const j of index.viewSourceJoins || []) {
+    add(j.linkage, j.domainId, {
+      group: "Joins \u043F\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0438\u0439",
+      title: `${j.viewId} \xB7 ${j.id}`,
+      hint: "source.joins",
+      ownerFqid: `${j.domainId}/${j.viewId}`
+    });
+  }
+  for (const f of index.viewTableFilters || []) {
+    for (const lr of f.linkages || []) {
+      add(lr.linkage, f.domainId, {
+        group: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0441\u043F\u0438\u0441\u043A\u043E\u0432",
+        title: f.viewId,
+        hint: "table.filter.linkages",
+        ownerFqid: `${f.domainId}/${f.viewId}`
+      });
+    }
+  }
+  for (const f of index.viewTreeFilters || []) {
+    for (const lr of f.linkages || []) {
+      add(lr.linkage, f.domainId, {
+        group: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0434\u0435\u0440\u0435\u0432\u044C\u0435\u0432",
+        title: f.viewId,
+        hint: "tree.filter.linkages",
+        ownerFqid: `${f.domainId}/${f.viewId}`
+      });
+    }
+  }
+  for (const r of index.dataRules || []) {
+    const ownerFqid = `${r.domainId}/${r.id}`;
+    if (r.target === "linkage" && r.linkage) {
+      add(r.linkage, r.domainId, {
+        group: "\u041F\u0440\u0430\u0432\u0438\u043B\u0430 \u0434\u0430\u043D\u043D\u044B\u0445",
+        title: r.name || r.id,
+        hint: "target: linkage",
+        ownerFqid
+      });
+    }
+    for (const la of r.linkages || []) {
+      add(la.linkage, r.domainId, {
+        group: "\u041F\u0440\u0430\u0432\u0438\u043B\u0430 \u0434\u0430\u043D\u043D\u044B\u0445",
+        title: r.name || r.id,
+        hint: "\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043D\u0430\u0434 \u0441\u0432\u044F\u0437\u044C\u044E",
+        ownerFqid
+      });
+    }
+  }
+  const walkTree = (node, t, path) => {
+    for (const [i, c] of (node?.children ?? []).entries()) {
+      const p = path ? `${path}/${c.entity || i}` : String(c.entity || i);
+      add(c.linkage, t.domainId, {
+        group: "\u0414\u0435\u0440\u0435\u0432\u044C\u044F",
+        title: t.id,
+        hint: p,
+        ownerFqid: `${t.domainId}/${t.id}`
+      });
+      walkTree(c, t, p);
+    }
+  };
+  for (const t of index.trees || [])
+    walkTree(t.hierarchy, t, "");
+  const walkJoins = (joins, t, path) => {
+    for (const j of joins ?? []) {
+      const p = path ? `${path}/${j.id}` : String(j.id);
+      add(j.linkage, t.domainId, {
+        group: "\u0422\u0440\u0430\u043D\u0437\u0438\u0442\u0438\u0432\u043D\u044B\u0435 \u0441\u0432\u044F\u0437\u0438",
+        title: t.id,
+        hint: p,
+        ownerFqid: `${t.domainId}/${t.id}`
+      });
+      walkJoins(j.joins, t, p);
+    }
+  };
+  for (const t of index.transitiveLinkages || [])
+    walkJoins(t.joins, t, "");
+  for (const a of index.actions || []) {
+    if (a.linkage) {
+      add(a.linkage, a.domainId, {
+        group: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F",
+        title: a.name || a.id,
+        hint: a.type,
+        ownerFqid: `${a.domainId}/${a.id}`
+      });
+    }
+  }
+  for (const m of index.mixins || []) {
+    if (m.type === "linkage" && m.linkageFqid) {
+      add(m.linkageFqid, m.domainId, {
+        group: "\u041F\u0440\u0438\u043C\u0435\u0441\u0438",
+        title: m.id,
+        hint: "\u043F\u0440\u0438\u043C\u0435\u0441\u044C \u043D\u0430 \u043E\u0441\u043D\u043E\u0432\u0435 \u0441\u0432\u044F\u0437\u0438",
+        ownerFqid: `${m.domainId}/${m.id}`
+      });
+    }
+  }
+  return map3;
+}
+function getLinkageUsages(usageIndex, l) {
+  return usageIndex?.get(linkageKey(l.domainId, l.id)) || [];
+}
+var init_linkage_usages = __esm({
+  "src/web/lib/model/linkage-usages.ts"() {
+    "use strict";
+  }
+});
+
+// src/web/lib/model/linkage-search.ts
+function hasActiveLinkageFilters(f) {
+  return !!f.query.trim() || !!f.domainQuery.trim() || !!f.sideFqid || f.types.size > 0 || f.onlySymmetric || f.onlyUndirected || f.onlyWithAttributes || f.onlyHiddenOnGraph || f.onlyUseForSearch || f.onlyOrphan || f.onlyDuplicate || f.onlyUnused;
+}
+function isAncestorOrEqual2(index, a, b) {
+  let cur = b.toLowerCase();
+  const target = a.toLowerCase();
+  let guard = 0;
+  while (cur && guard < 32) {
+    if (cur === target)
+      return true;
+    const rec = index.entitiesByFqid[cur];
+    cur = rec?.inherits ? rec.inherits.toLowerCase() : "";
+    guard++;
+  }
+  return false;
+}
+function sideMatchesEntity(index, sideFqid, entityFqid2, includeDescendants) {
+  const side = sideFqid.toLowerCase();
+  const ent = entityFqid2.toLowerCase();
+  if (side === ent)
+    return true;
+  if (!includeDescendants)
+    return false;
+  return isAncestorOrEqual2(index, ent, side) || isAncestorOrEqual2(index, side, ent);
+}
+function localId7(fqid) {
+  const slash = fqid.lastIndexOf("/");
+  return slash >= 0 ? fqid.slice(slash + 1) : fqid;
+}
+function matchQuery(l, q) {
+  if (!q)
+    return { matchedBy: "id", score: 0 };
+  const idL = l.id.toLowerCase();
+  const nameL = (l.name || "").toLowerCase();
+  const s1 = l.side1Fqid.toLowerCase();
+  const s2 = l.side2Fqid.toLowerCase();
+  const s1Local = localId7(s1);
+  const s2Local = localId7(s2);
+  const domainL = l.domainId.toLowerCase();
+  if (idL === q)
+    return { matchedBy: "id", score: 1e3 };
+  if (nameL === q)
+    return { matchedBy: "name", score: 900 };
+  if (idL.startsWith(q))
+    return { matchedBy: "id", score: 750 };
+  if (nameL.startsWith(q))
+    return { matchedBy: "name", score: 700 };
+  if (s1 === q || s2 === q || s1Local === q || s2Local === q)
+    return { matchedBy: "side", score: 650 };
+  if (idL.includes(q))
+    return { matchedBy: "id", score: 500 };
+  if (nameL.includes(q))
+    return { matchedBy: "name", score: 400 };
+  if (s1.includes(q) || s2.includes(q))
+    return { matchedBy: "side", score: 350 };
+  if (domainL.includes(q))
+    return { matchedBy: "domain", score: 300 };
+  for (const a of l.attributes || []) {
+    if (a.id.toLowerCase().includes(q) || (a.name || "").toLowerCase().includes(q))
+      return { matchedBy: "attribute", score: 250 };
+  }
+  return { matchedBy: null, score: 0 };
+}
+function sortHits2(hits, sortBy, q) {
+  if (sortBy === "relevance" && !q)
+    sortBy = "id";
+  hits.sort((a, b) => {
+    switch (sortBy) {
+      case "id":
+        return a.linkage.id.localeCompare(b.linkage.id) || a.key.localeCompare(b.key);
+      case "domain":
+        return a.linkage.domainId.localeCompare(b.linkage.domainId) || a.linkage.id.localeCompare(b.linkage.id);
+      case "type":
+        return a.linkage.type.localeCompare(b.linkage.type) || a.linkage.id.localeCompare(b.linkage.id) || a.key.localeCompare(b.key);
+      case "relevance":
+      default: {
+        if (b.score !== a.score)
+          return b.score - a.score;
+        const la = a.linkage.id.length;
+        const lb = b.linkage.id.length;
+        if (la !== lb)
+          return la - lb;
+        return a.key.localeCompare(b.key);
+      }
+    }
+  });
+}
+function searchLinkages(index, filters, options = {}) {
+  const q = filters.query.trim().toLowerCase();
+  const domainQ = filters.domainQuery.trim().toLowerCase();
+  const limit = options.limit ?? 300;
+  const sortBy = options.sortBy ?? "relevance";
+  const hasTypes = filters.types.size > 0;
+  const sideFqid = filters.sideFqid?.toLowerCase() || null;
+  const usageIndex = options.usageIndex ?? null;
+  const pairCount = /* @__PURE__ */ new Map();
+  for (const l of index.entityLinkages) {
+    const pair = [l.side1Fqid.toLowerCase(), l.side2Fqid.toLowerCase()].sort().join("|");
+    pairCount.set(pair, (pairCount.get(pair) || 0) + 1);
+  }
+  const isOrphan = (l) => !index.entitiesByFqid[l.side1Fqid.toLowerCase()] || !index.entitiesByFqid[l.side2Fqid.toLowerCase()];
+  const isDuplicate = (l) => (pairCount.get([l.side1Fqid.toLowerCase(), l.side2Fqid.toLowerCase()].sort().join("|")) || 0) > 1;
+  const isUnused = (l) => !!usageIndex && !usageIndex.has(linkageKey(l.domainId, l.id));
+  const allHits = [];
+  for (const l of index.entityLinkages) {
+    const { matchedBy, score } = matchQuery(l, q);
+    if (!matchedBy)
+      continue;
+    allHits.push({
+      key: `${l.domainId}#${l.id}`,
+      linkage: l,
+      side1Entity: index.entitiesByFqid[l.side1Fqid.toLowerCase()] || null,
+      side2Entity: index.entitiesByFqid[l.side2Fqid.toLowerCase()] || null,
+      matchedBy,
+      score
+    });
+  }
+  const passes = (h, except) => {
+    const l = h.linkage;
+    if (domainQ && !l.domainId.toLowerCase().includes(domainQ))
+      return false;
+    if (sideFqid) {
+      const m1 = sideMatchesEntity(index, l.side1Fqid, sideFqid, filters.sideIncludeDescendants);
+      const m2 = sideMatchesEntity(index, l.side2Fqid, sideFqid, filters.sideIncludeDescendants);
+      if (filters.sideMode === "side1" && !m1)
+        return false;
+      if (filters.sideMode === "side2" && !m2)
+        return false;
+      if (filters.sideMode === "any" && !m1 && !m2)
+        return false;
+    }
+    if (except !== "types" && hasTypes && !filters.types.has(l.type.toLowerCase()))
+      return false;
+    if (except !== "onlySymmetric" && filters.onlySymmetric && !l.symmetric)
+      return false;
+    if (except !== "onlyUndirected" && filters.onlyUndirected && l.undirected !== true)
+      return false;
+    if (except !== "onlyWithAttributes" && filters.onlyWithAttributes && !(l.attributes && l.attributes.length > 0))
+      return false;
+    if (except !== "onlyHiddenOnGraph" && filters.onlyHiddenOnGraph && !(l.excludeOnGraph === true || l.excludeOnGraph === "off"))
+      return false;
+    if (except !== "onlyUseForSearch" && filters.onlyUseForSearch && l.useForSearch !== true)
+      return false;
+    if (except !== "onlyOrphan" && filters.onlyOrphan && !isOrphan(l))
+      return false;
+    if (except !== "onlyDuplicate" && filters.onlyDuplicate && !isDuplicate(l))
+      return false;
+    if (except !== "onlyUnused" && filters.onlyUnused && !isUnused(l))
+      return false;
+    return true;
+  };
+  const typeCount = /* @__PURE__ */ new Map();
+  for (const h of allHits) {
+    if (passes(h, "types")) {
+      typeCount.set(h.linkage.type, (typeCount.get(h.linkage.type) || 0) + 1);
+    }
+  }
+  const types2 = Array.from(typeCount.entries()).map(([value, count]) => ({
+    value,
+    count,
+    active: filters.types.has(value.toLowerCase())
+  })).sort((a, b) => {
+    if (a.active !== b.active)
+      return a.active ? -1 : 1;
+    if (b.count !== a.count)
+      return b.count - a.count;
+    return a.value.localeCompare(b.value);
+  });
+  const facets = {
+    types: types2,
+    flags: {
+      total: allHits.filter((h) => passes(h, "")).length,
+      symmetric: allHits.filter((h) => h.linkage.symmetric && passes(h, "onlySymmetric")).length,
+      undirected: allHits.filter((h) => h.linkage.undirected === true && passes(h, "onlyUndirected")).length,
+      withAttributes: allHits.filter(
+        (h) => (h.linkage.attributes?.length || 0) > 0 && passes(h, "onlyWithAttributes")
+      ).length,
+      hiddenOnGraph: allHits.filter(
+        (h) => (h.linkage.excludeOnGraph === true || h.linkage.excludeOnGraph === "off") && passes(h, "onlyHiddenOnGraph")
+      ).length,
+      useForSearch: allHits.filter(
+        (h) => h.linkage.useForSearch === true && passes(h, "onlyUseForSearch")
+      ).length,
+      orphan: allHits.filter((h) => isOrphan(h.linkage) && passes(h, "onlyOrphan")).length,
+      duplicate: allHits.filter((h) => isDuplicate(h.linkage) && passes(h, "onlyDuplicate")).length,
+      unused: allHits.filter((h) => isUnused(h.linkage) && passes(h, "onlyUnused")).length
+    }
+  };
+  const filtered = allHits.filter((h) => passes(h, ""));
+  sortHits2(filtered, sortBy, q);
+  return {
+    hits: filtered.slice(0, limit),
+    facets,
+    total: filtered.length,
+    truncated: filtered.length > limit
+  };
+}
+var EMPTY_LINKAGE_FILTERS;
+var init_linkage_search = __esm({
+  "src/web/lib/model/linkage-search.ts"() {
+    "use strict";
+    init_linkage_usages();
+    EMPTY_LINKAGE_FILTERS = {
+      query: "",
+      domainQuery: "",
+      sideFqid: null,
+      sideMode: "any",
+      sideIncludeDescendants: true,
+      types: /* @__PURE__ */ new Set(),
+      onlySymmetric: false,
+      onlyUndirected: false,
+      onlyWithAttributes: false,
+      onlyHiddenOnGraph: false,
+      onlyUseForSearch: false,
+      onlyOrphan: false,
+      onlyDuplicate: false,
+      onlyUnused: false
+    };
+  }
+});
+
+// src/web/lib/model/linkage-chains.ts
+function buildAdjacency(index, opts) {
+  const adj = /* @__PURE__ */ new Map();
+  const add = (step) => {
+    const list2 = adj.get(step.fromFqid);
+    if (list2)
+      list2.push(step);
+    else
+      adj.set(step.fromFqid, [step]);
+  };
+  const both = !opts.directed;
+  for (const l of index.entityLinkages) {
+    const s1 = l.side1Fqid.toLowerCase();
+    const s2 = l.side2Fqid.toLowerCase();
+    if (s1 === s2)
+      continue;
+    add({ fromFqid: s1, toFqid: s2, kind: "linkage", linkage: l, forward: true });
+    if (both || l.undirected === true) {
+      add({ fromFqid: s2, toFqid: s1, kind: "linkage", linkage: l, forward: false });
+    }
+  }
+  if (opts.includeReferences) {
+    for (const e of index.entities) {
+      const visit3 = (a) => {
+        const target = (a.referenceEntity || a.itemReferenceEntity || "").toLowerCase();
+        if (target) {
+          add({ fromFqid: e.fqid, toFqid: target, kind: "reference", attributeId: a.id });
+          if (both) {
+            add({ fromFqid: target, toFqid: e.fqid, kind: "reference", attributeId: a.id });
+          }
+        }
+        for (const na of a.nestedAttributes || [])
+          visit3(na);
+      };
+      for (const a of e.attributes)
+        visit3(a);
+    }
+  }
+  if (opts.includeInheritance) {
+    for (const e of index.entities) {
+      if (!e.inherits)
+        continue;
+      const parent = e.inherits.toLowerCase();
+      add({ fromFqid: e.fqid, toFqid: parent, kind: "inheritance" });
+      if (both)
+        add({ fromFqid: parent, toFqid: e.fqid, kind: "inheritance" });
+    }
+  }
+  if (opts.includeTransitive) {
+    const byFqid = /* @__PURE__ */ new Map();
+    const byLocal = /* @__PURE__ */ new Map();
+    for (const l of index.entityLinkages) {
+      byFqid.set(`${l.domainId}/${l.id}`.toLowerCase(), l);
+      byLocal.set(`${l.domainId}#${l.id}`.toLowerCase(), l);
+    }
+    const resolve = (ref, ownerDomain) => {
+      const r = (ref || "").toLowerCase();
+      if (!r)
+        return null;
+      if (r.includes("/"))
+        return byFqid.get(r) || null;
+      return byLocal.get(`${ownerDomain.toLowerCase()}#${r}`) || null;
+    };
+    const normEntity2 = (ref, ownerDomain) => {
+      const r = (ref || "").toLowerCase();
+      return r.includes("/") ? r : `${ownerDomain.toLowerCase()}/${r}`;
+    };
+    const seen = /* @__PURE__ */ new Set();
+    const walk = (root, current, joins, t, depth) => {
+      if (depth > 16)
+        return;
+      for (const j of joins ?? []) {
+        const l = resolve(j.linkage, t.domainId);
+        if (!l)
+          continue;
+        const s1 = l.side1Fqid.toLowerCase();
+        const s2 = l.side2Fqid.toLowerCase();
+        let next = null;
+        if (j.side === 1)
+          next = s2;
+        else if (j.side === 2)
+          next = s1;
+        else if (current === s1)
+          next = s2;
+        else if (current === s2)
+          next = s1;
+        if (!next || next === current)
+          continue;
+        const dedup = `${root}|${next}|${t.domainId}#${t.id}`;
+        if (!seen.has(dedup)) {
+          seen.add(dedup);
+          add({
+            fromFqid: root,
+            toFqid: next,
+            kind: "transitive",
+            transitiveId: t.id,
+            transitiveDomainId: t.domainId
+          });
+        }
+        walk(root, next, j.joins, t, depth + 1);
+      }
+    };
+    for (const t of index.transitiveLinkages || []) {
+      const root = normEntity2(t.entity, t.domainId);
+      walk(root, root, t.joins, t, 0);
+    }
+  }
+  return adj;
+}
+function reachableEntities(index, fromFqid, options = {}) {
+  const from = fromFqid.toLowerCase();
+  const maxDepth = Math.max(1, Math.min(8, options.maxDepth ?? 4));
+  const adj = buildAdjacency(index, {
+    includeReferences: options.includeReferences === true,
+    includeInheritance: options.includeInheritance === true,
+    directed: options.directed === true,
+    includeTransitive: options.includeTransitive === true
+  });
+  const dist = /* @__PURE__ */ new Map([[from, 0]]);
+  const queue = [from];
+  for (let qi = 0; qi < queue.length; qi++) {
+    const cur = queue[qi];
+    const d = dist.get(cur);
+    if (d >= maxDepth)
+      continue;
+    for (const s of adj.get(cur) || []) {
+      if (!dist.has(s.toFqid)) {
+        dist.set(s.toFqid, d + 1);
+        queue.push(s.toFqid);
+      }
+    }
+  }
+  dist.delete(from);
+  return new Set(dist.keys());
+}
+function findEntityChains(index, fromFqid, toFqid3, options = {}) {
+  const from = fromFqid.toLowerCase();
+  const to = toFqid3.toLowerCase();
+  const maxDepth = Math.max(1, Math.min(8, options.maxDepth ?? 4));
+  const maxPaths = Math.max(1, Math.min(20, options.maxPaths ?? 5));
+  if (from === to) {
+    return { paths: [], shortest: 0, explored: 0, truncated: false };
+  }
+  const adj = buildAdjacency(index, {
+    includeReferences: options.includeReferences === true,
+    includeInheritance: options.includeInheritance === true,
+    directed: options.directed === true,
+    includeTransitive: options.includeTransitive === true
+  });
+  const dist = /* @__PURE__ */ new Map([[from, 0]]);
+  const queue = [from];
+  let shortest = null;
+  for (let qi = 0; qi < queue.length; qi++) {
+    const cur = queue[qi];
+    const d = dist.get(cur);
+    if (cur === to) {
+      shortest = d;
+      break;
+    }
+    if (d >= maxDepth)
+      continue;
+    for (const s of adj.get(cur) || []) {
+      if (!dist.has(s.toFqid)) {
+        dist.set(s.toFqid, d + 1);
+        queue.push(s.toFqid);
+      }
+    }
+  }
+  if (shortest === null) {
+    return { paths: [], shortest: null, explored: dist.size, truncated: false };
+  }
+  const paths = [];
+  const path = [];
+  const visited = /* @__PURE__ */ new Set([from]);
+  let explored = 0;
+  let truncated = false;
+  const dfs = (node, remaining) => {
+    if (explored >= EXPANSION_CAP) {
+      truncated = true;
+      return false;
+    }
+    explored++;
+    if (remaining === 0) {
+      if (node === to)
+        paths.push({ steps: path.slice() });
+      return paths.length < maxPaths;
+    }
+    for (const s of adj.get(node) || []) {
+      if (visited.has(s.toFqid))
+        continue;
+      visited.add(s.toFqid);
+      path.push(s);
+      const ok = dfs(s.toFqid, remaining - 1);
+      path.pop();
+      visited.delete(s.toFqid);
+      if (!ok)
+        return false;
+    }
+    return true;
+  };
+  for (let d = shortest; d <= maxDepth && paths.length < maxPaths && !truncated; d++) {
+    dfs(from, d);
+  }
+  return { paths, shortest, explored, truncated };
+}
+var EXPANSION_CAP;
+var init_linkage_chains = __esm({
+  "src/web/lib/model/linkage-chains.ts"() {
+    "use strict";
+    EXPANSION_CAP = 1e5;
+  }
+});
+
+// src/web/lib/model/linkage-snippets.ts
+function entitySource(index, fqid) {
+  return index.entitiesByFqid[fqid.toLowerCase()]?.entityId || localId8(fqid);
+}
+function chainToRql(index, steps) {
+  if (!steps.length)
+    return "";
+  const alias = (i) => `@e${i}`;
+  const parts = [];
+  const from = steps[0].fromFqid;
+  parts.push({
+    clause: `FROM('${domainOf2(from)}', @${entitySource(index, from)}, ${alias(0)})`
+  });
+  steps.forEach((s, i) => {
+    const n = i + 1;
+    if (s.kind === "linkage" && s.linkage) {
+      const l = s.linkage;
+      const la = `@l${n}`;
+      const curSide = s.forward ? "side1" : "side2";
+      const otherSide = s.forward ? "side2" : "side1";
+      parts.push({
+        clause: `join('${l.domainId}', @${l.id}, ${la}, ON(eq(${la}.${curSide}, ${alias(i)}.id)))`
+      });
+      parts.push({
+        clause: `join('${domainOf2(s.toFqid)}', @${entitySource(index, s.toFqid)}, ${alias(n)}, ON(eq(${alias(n)}.id, ${la}.${otherSide})))`
+      });
+    } else if (s.kind === "reference") {
+      parts.push({
+        clause: `join('${domainOf2(s.toFqid)}', @${entitySource(index, s.toFqid)}, ${alias(n)}, ON(eq(${alias(n)}.id, ${alias(i)}.${s.attributeId})))`
+      });
+    } else if (s.kind === "inheritance") {
+      parts.push({
+        comment: `# \u043F\u0435\u0440\u0435\u0445\u043E\u0434 inherits: ${localId8(s.fromFqid)} is-a ${localId8(s.toFqid)} \u2014 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u0443\u0441\u043B\u043E\u0432\u0438\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E`
+      });
+      parts.push({
+        clause: `join('${domainOf2(s.toFqid)}', @${entitySource(index, s.toFqid)}, ${alias(n)}, ON(/* \u0443\u0441\u043B\u043E\u0432\u0438\u0435 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430 */))`
+      });
+    } else if (s.kind === "transitive") {
+      parts.push({
+        comment: `# transitiveLinkage ${s.transitiveId} (${s.transitiveDomainId}) \u2014 \u043E\u0431\u044A\u044F\u0432\u043B\u0435\u043D\u043D\u0430\u044F \u0446\u0435\u043F\u043E\u0447\u043A\u0430, \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u0443\u0441\u043B\u043E\u0432\u0438\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E`
+      });
+      parts.push({
+        clause: `join('${domainOf2(s.toFqid)}', @${entitySource(index, s.toFqid)}, ${alias(n)}, ON(/* \u0443\u0441\u043B\u043E\u0432\u0438\u0435 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430 */))`
+      });
+    }
+  });
+  const clauses = parts.filter((p) => p.clause);
+  const lastClause = clauses[clauses.length - 1]?.clause;
+  const lines = [`SELECT ${alias(steps.length)}.id,`];
+  for (const p of parts) {
+    if (p.comment)
+      lines.push(`  ${p.comment}`);
+    if (p.clause)
+      lines.push(`  ${p.clause}${p.clause === lastClause ? "" : ","}`);
+  }
+  return lines.join("\n");
+}
+function chainToTransitiveYaml(index, steps, suggestId2 = "newChain") {
+  if (!steps.length)
+    return "";
+  const root = steps[0].fromFqid;
+  const rootDomain = domainOf2(root);
+  const lines = [
+    "transitiveLinkages:",
+    `  - id: ${suggestId2}`,
+    `    entity: ${entitySource(index, root)}`,
+    "    joins:"
+  ];
+  let level = 0;
+  let hasManual = false;
+  steps.forEach((s, i) => {
+    const itemPad = " ".repeat(6 + level * 4);
+    const fieldPad = " ".repeat(8 + level * 4);
+    if (s.kind === "linkage" && s.linkage) {
+      const l = s.linkage;
+      const ref = l.domainId.toLowerCase() === rootDomain.toLowerCase() ? l.id : `${l.domainId}/${l.id}`;
+      const joinId = l.id.length <= 30 ? l.id : `join${i + 1}`;
+      lines.push(`${itemPad}- id: ${joinId}`);
+      lines.push(`${fieldPad}linkage: ${ref}`);
+      lines.push(`${fieldPad}side: ${s.forward ? 1 : 2}`);
+      if (i < steps.length - 1) {
+        lines.push(`${fieldPad}joins:`);
+        level++;
+      }
+    } else {
+      hasManual = true;
+      const what = s.kind === "reference" ? `Reference-\u0430\u0442\u0440\u0438\u0431\u0443\u0442 ${s.attributeId}` : s.kind === "inheritance" ? "\u043D\u0430\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u0435" : `transitiveLinkage ${s.transitiveId}`;
+      lines.push(`${itemPad}# \u0448\u0430\u0433 ${i + 1}: ${what} \u2014 \u0434\u043E\u0440\u0430\u0431\u043E\u0442\u0430\u0439\u0442\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E`);
+    }
+  });
+  if (hasManual) {
+    lines.unshift("# \u0412\u043D\u0438\u043C\u0430\u043D\u0438\u0435: \u0446\u0435\u043F\u043E\u0447\u043A\u0430 \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u0442 \u043D\u0435-\u0441\u0432\u044F\u0437\u0435\u0432\u044B\u0435 \u0448\u0430\u0433\u0438 \u2014 \u0441\u043D\u0438\u043F\u043F\u0435\u0442 \u0442\u0440\u0435\u0431\u0443\u0435\u0442 \u0434\u043E\u0440\u0430\u0431\u043E\u0442\u043A\u0438");
+  }
+  return lines.join("\n");
+}
+function chainToTreeYaml(index, steps, suggestId2 = "newTree") {
+  if (!steps.length)
+    return "";
+  const root = steps[0].fromFqid;
+  const rootDomain = domainOf2(root);
+  const ref = (fqid) => domainOf2(fqid).toLowerCase() === rootDomain.toLowerCase() ? localId8(fqid) : fqid;
+  const linkageSteps = steps.filter((s) => s.kind === "linkage" && s.linkage);
+  const hasNn = linkageSteps.some((s) => s.linkage.type === "n_n");
+  const lines = [
+    "trees:",
+    `  - id: ${suggestId2}`,
+    `    type: ${hasNn ? "multiparent" : "ordinary"}`,
+    `    maxDepth: ${linkageSteps.length}`,
+    "    hierarchy:",
+    `      entity: ${ref(root)}`
+  ];
+  let level = 0;
+  let hasManual = false;
+  steps.forEach((s, i) => {
+    const childrenPad = " ".repeat(6 + level * 4);
+    const itemPad = " ".repeat(8 + level * 4);
+    const fieldPad = " ".repeat(10 + level * 4);
+    if (s.kind === "linkage" && s.linkage) {
+      const l = s.linkage;
+      const lref = l.domainId.toLowerCase() === rootDomain.toLowerCase() ? l.id : `${l.domainId}/${l.id}`;
+      lines.push(`${childrenPad}children:`);
+      lines.push(`${itemPad}- linkage: ${lref}`);
+      lines.push(`${fieldPad}entity: ${ref(s.toFqid)}`);
+      lines.push(`${fieldPad}side: ${s.forward ? 1 : 2}`);
+      level++;
+    } else {
+      hasManual = true;
+      const what = s.kind === "reference" ? `Reference-\u0430\u0442\u0440\u0438\u0431\u0443\u0442 ${s.attributeId}` : s.kind === "inheritance" ? "\u043D\u0430\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u0435" : `transitiveLinkage ${s.transitiveId}`;
+      lines.push(`${childrenPad}# \u0448\u0430\u0433 ${i + 1}: ${what} \u2014 trees \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0441\u0432\u044F\u0437\u0438, \u0434\u043E\u0440\u0430\u0431\u043E\u0442\u0430\u0439\u0442\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E`);
+    }
+  });
+  if (hasNn) {
+    lines.splice(2, 0, "    # n_n \u0432 \u0446\u0435\u043F\u043E\u0447\u043A\u0435: multiparent \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0434\u043B\u044F \u043F\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0438\u0439 \u0442\u0438\u043F\u0430 \u041A\u0430\u0442\u0430\u043B\u043E\u0433");
+  }
+  if (hasManual) {
+    lines.unshift("# \u0412\u043D\u0438\u043C\u0430\u043D\u0438\u0435: \u0446\u0435\u043F\u043E\u0447\u043A\u0430 \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u0442 \u043D\u0435-\u0441\u0432\u044F\u0437\u0435\u0432\u044B\u0435 \u0448\u0430\u0433\u0438 \u2014 \u0441\u043D\u0438\u043F\u043F\u0435\u0442 \u0442\u0440\u0435\u0431\u0443\u0435\u0442 \u0434\u043E\u0440\u0430\u0431\u043E\u0442\u043A\u0438");
+  }
+  return lines.join("\n");
+}
+var localId8, domainOf2;
+var init_linkage_snippets = __esm({
+  "src/web/lib/model/linkage-snippets.ts"() {
+    "use strict";
+    localId8 = (fqid) => {
+      const slash = fqid.lastIndexOf("/");
+      return slash >= 0 ? fqid.slice(slash + 1) : fqid;
+    };
+    domainOf2 = (fqid) => {
+      const slash = fqid.indexOf("/");
+      return slash >= 0 ? fqid.slice(0, slash) : "";
+    };
+  }
+});
+
+// src/web/components/modals/LinkageFinderModal.tsx
+import React79, {
+  useCallback as useCallback60,
+  useDeferredValue as useDeferredValue8,
+  useEffect as useEffect159,
+  useMemo as useMemo194,
+  useRef as useRef105,
+  useState as useState184
+} from "react";
+import { createPortal as createPortal15 } from "react-dom";
+import { Fragment as Fragment124, jsx as jsx567, jsxs as jsxs364 } from "react/jsx-runtime";
+function Group({
+  id,
+  icon,
+  title,
+  activeCount,
+  collapsed,
+  onToggle,
+  children
+}) {
+  return /* @__PURE__ */ jsxs364("div", { className: "entity-catalog-group entity-catalog-group--collapsible", children: [
+    /* @__PURE__ */ jsxs364(
+      "button",
+      {
+        type: "button",
+        className: "entity-catalog-group__header",
+        onClick: () => onToggle(id),
+        "aria-expanded": !collapsed,
+        children: [
+          /* @__PURE__ */ jsx567("span", { className: "material-symbols-outlined mi-sm entity-catalog-group__chevron", children: "chevron_right" }),
+          /* @__PURE__ */ jsx567("span", { className: "material-symbols-outlined mi-sm", children: icon }),
+          /* @__PURE__ */ jsx567("span", { className: "entity-catalog-group__title-text", children: title }),
+          !!activeCount && /* @__PURE__ */ jsx567("span", { className: "entity-catalog-group__active-badge", children: activeCount })
+        ]
+      }
+    ),
+    !collapsed && /* @__PURE__ */ jsx567("div", { className: "entity-catalog-group__body", children })
+  ] });
+}
+function rankEntity(e, ql) {
+  if (!ql)
+    return 0;
+  const id = e.entityId.toLowerCase();
+  const name = (e.name || "").toLowerCase();
+  const dom = e.domainId.toLowerCase();
+  if (id === ql)
+    return 1e3;
+  if (id.startsWith(ql))
+    return 800;
+  if (name === ql)
+    return 700;
+  if (name.startsWith(ql))
+    return 600;
+  if (id.includes(ql))
+    return 500;
+  if (name.includes(ql))
+    return 400;
+  if (dom.includes(ql))
+    return 300;
+  return -1;
+}
+function EntityCombo({
+  index,
+  value,
+  onChange,
+  placeholder,
+  reachable
+}) {
+  const [q, setQ] = useState184("");
+  const [openList, setOpenList] = useState184(false);
+  const [activeIdx, setActiveIdx] = useState184(0);
+  const [rect, setRect] = useState184(null);
+  const wrapRef = useRef105(null);
+  const inputRef = useRef105(null);
+  const listRef = useRef105(null);
+  const selected = value ? index.entitiesByFqid[value.toLowerCase()] || null : null;
+  const options = useMemo194(() => {
+    const ql = q.trim().toLowerCase();
+    const scored = [];
+    for (const e of index.entities) {
+      const score = rankEntity(e, ql);
+      if (score >= 0)
+        scored.push({ e, score });
+    }
+    if (ql) {
+      scored.sort(
+        (a, b) => b.score - a.score || a.e.entityId.length - b.e.entityId.length || a.e.entityId.localeCompare(b.e.entityId)
+      );
+    }
+    return scored.slice(0, 60).map((s) => s.e);
+  }, [index, q]);
+  useEffect159(() => setActiveIdx(0), [q]);
+  const updateRect = useCallback60(() => {
+    const r = wrapRef.current?.getBoundingClientRect();
+    if (r)
+      setRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+  }, []);
+  useEffect159(() => {
+    if (!openList)
+      return;
+    updateRect();
+    const onDown = (ev) => {
+      const t = ev.target;
+      if (!wrapRef.current?.contains(t) && !listRef.current?.contains(t)) {
+        setOpenList(false);
+      }
+    };
+    const onScroll = () => updateRect();
+    document.addEventListener("mousedown", onDown, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      document.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [openList, updateRect]);
+  useEffect159(() => {
+    listRef.current?.querySelector(`[data-opt="${activeIdx}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [activeIdx, openList]);
+  const pick2 = (fqid) => {
+    onChange(fqid);
+    setQ("");
+    setOpenList(false);
+  };
+  const openDropdown = () => {
+    setOpenList(true);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+  const listStyle = rect ? (() => {
+    const maxH = 280;
+    const below = window.innerHeight - (rect.top + rect.height) - 8;
+    const above = rect.top - 8;
+    const flip = below < Math.min(maxH, 160) && above > below;
+    const width = Math.max(rect.width, 280);
+    const left = Math.min(rect.left, window.innerWidth - width - 8);
+    return flip ? {
+      position: "fixed",
+      bottom: window.innerHeight - rect.top + 4,
+      left: Math.max(8, left),
+      width,
+      maxHeight: Math.min(maxH, above),
+      zIndex: 1e3
+    } : {
+      position: "fixed",
+      top: rect.top + rect.height + 4,
+      left: Math.max(8, left),
+      width,
+      maxHeight: Math.min(maxH, Math.max(120, below)),
+      zIndex: 1e3
+    };
+  })() : null;
+  return /* @__PURE__ */ jsxs364("div", { className: "lf-combo", ref: wrapRef, children: [
+    selected && !openList ? /* @__PURE__ */ jsxs364(
+      "button",
+      {
+        type: "button",
+        className: "lf-combo__value",
+        title: selected.fqid,
+        onClick: openDropdown,
+        children: [
+          /* @__PURE__ */ jsx567("span", { className: "lf-combo__id", children: selected.entityId }),
+          reachable && !reachable.has(selected.fqid) && /* @__PURE__ */ jsx567("span", { className: "lf-combo__unreachable", title: "\u041D\u0435\u0434\u043E\u0441\u0442\u0438\u0436\u0438\u043C\u0430 \u0438\u0437 \xAB\u041E\u0442\u043A\u0443\u0434\u0430\xBB \u043F\u0440\u0438 \u0442\u0435\u043A\u0443\u0449\u0438\u0445 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u0446\u0435\u043F\u043E\u0447\u0435\u043A", children: "\u043D\u0435\u0434\u043E\u0441\u0442\u0438\u0436\u0438\u043C\u0430" }),
+          /* @__PURE__ */ jsx567("span", { className: "lf-combo__domain", children: selected.domainId })
+        ]
+      }
+    ) : /* @__PURE__ */ jsx567(
+      "input",
+      {
+        ref: inputRef,
+        className: "entity-search-input",
+        type: "text",
+        placeholder,
+        value: q,
+        onFocus: () => setOpenList(true),
+        onChange: (e) => {
+          setQ(e.target.value);
+          setOpenList(true);
+        },
+        onKeyDown: (e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            if (!openList)
+              setOpenList(true);
+            setActiveIdx((i) => Math.min(i + 1, options.length - 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActiveIdx((i) => Math.max(i - 1, 0));
+          } else if (e.key === "Enter") {
+            const o = options[activeIdx];
+            if (o && openList) {
+              e.preventDefault();
+              pick2(o.fqid);
+            }
+          } else if (e.key === "Escape" && openList) {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpenList(false);
+          }
+        }
+      }
+    ),
+    selected && /* @__PURE__ */ jsx567(
+      "button",
+      {
+        type: "button",
+        className: "entity-search-clear",
+        onClick: () => {
+          onChange(null);
+          setQ("");
+          setOpenList(false);
+        },
+        title: "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C",
+        children: "\u2715"
+      }
+    ),
+    openList && listStyle && createPortal15(
+      /* @__PURE__ */ jsxs364("div", { className: "lf-combo__list", ref: listRef, style: listStyle, children: [
+        options.length === 0 && /* @__PURE__ */ jsx567("div", { className: "lf-combo__empty", children: "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E" }),
+        options.map((e, i) => {
+          const isUnreachable = !!reachable && !reachable.has(e.fqid);
+          return /* @__PURE__ */ jsxs364(
+            "button",
+            {
+              "data-opt": i,
+              type: "button",
+              className: "lf-combo__opt" + (i === activeIdx ? " active" : "") + (isUnreachable ? " lf-combo__opt--unreachable" : ""),
+              title: isUnreachable ? "\u041D\u0435\u0434\u043E\u0441\u0442\u0438\u0436\u0438\u043C\u0430 \u0438\u0437 \xAB\u041E\u0442\u043A\u0443\u0434\u0430\xBB \u043F\u0440\u0438 \u0442\u0435\u043A\u0443\u0449\u0438\u0445 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u0446\u0435\u043F\u043E\u0447\u0435\u043A" : e.fqid,
+              onMouseDown: (ev) => ev.preventDefault(),
+              onClick: () => pick2(e.fqid),
+              onMouseEnter: () => setActiveIdx(i),
+              children: [
+                /* @__PURE__ */ jsx567("span", { className: "lf-combo__id", children: e.entityId }),
+                /* @__PURE__ */ jsx567("span", { className: "lf-combo__name", children: e.name }),
+                isUnreachable && /* @__PURE__ */ jsx567("span", { className: "lf-combo__unreachable", children: "\u043D\u0435\u0434\u043E\u0441\u0442\u0438\u0436\u0438\u043C\u0430" }),
+                /* @__PURE__ */ jsx567("span", { className: "lf-combo__domain", children: e.domainId })
+              ]
+            },
+            e.fqid
+          );
+        })
+      ] }),
+      document.body
+    )
+  ] });
+}
+function FlagToggle({
+  checked,
+  onChange,
+  label: label2,
+  count
+}) {
+  return /* @__PURE__ */ jsxs364("label", { className: "attribute-finder-toggle lf-flag", children: [
+    /* @__PURE__ */ jsx567("input", { type: "checkbox", checked, onChange }),
+    /* @__PURE__ */ jsx567("span", { children: label2 }),
+    count !== void 0 && /* @__PURE__ */ jsx567("span", { className: "attribute-finder-flag-count", children: count })
+  ] });
+}
+function LinkageFinderModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.linkageFinderOpen);
+  const setOpen = useGraphStore((s) => s.setLinkageFinderOpen);
+  const [tab, setTab] = useState184("search");
+  const [query, setQuery] = useState184("");
+  const deferredQuery = useDeferredValue8(query);
+  const [filters, setFilters] = useState184(EMPTY_LINKAGE_FILTERS);
+  const deferredDomainQuery = useDeferredValue8(filters.domainQuery);
+  const [sortBy, setSortBy] = useState184("relevance");
+  const [limit, setLimit] = useState184(300);
+  const [activeIdx, setActiveIdx] = useState184(0);
+  const [expandedKeys, setExpandedKeys] = useState184(/* @__PURE__ */ new Set());
+  const [collapsedGroups, setCollapsedGroups] = useState184(/* @__PURE__ */ new Set());
+  const searchInputRef = useRef105(null);
+  const listRef = useRef105(null);
+  const [chainFrom, setChainFrom] = useState184(null);
+  const [chainTo, setChainTo] = useState184(null);
+  const [chainOpts, setChainOpts] = useState184({
+    maxDepth: 4,
+    maxPaths: 5,
+    includeReferences: false,
+    includeInheritance: false,
+    directed: false,
+    includeTransitive: true
+  });
+  useEffect159(() => {
+    if (!open)
+      return;
+    const initial = useGraphStore.getState().linkageFinderInitial;
+    if (initial) {
+      useGraphStore.getState().setLinkageFinderInitial(null);
+      if (initial.tab)
+        setTab(initial.tab);
+      if (initial.sideFqid !== void 0) {
+        setFilters((prev) => ({ ...prev, sideFqid: initial.sideFqid ?? null }));
+      }
+      if (initial.chainFrom !== void 0)
+        setChainFrom(initial.chainFrom ?? null);
+    }
+    setQuery("");
+    setActiveIdx(0);
+    setExpandedKeys(/* @__PURE__ */ new Set());
+    setLimit(300);
+    setTimeout(() => searchInputRef.current?.focus(), 50);
+  }, [open]);
+  useEffect159(() => {
+    setLimit(300);
+    setActiveIdx(0);
+  }, [
+    filters.types,
+    filters.sideFqid,
+    filters.sideMode,
+    filters.sideIncludeDescendants,
+    filters.domainQuery,
+    filters.onlySymmetric,
+    filters.onlyUndirected,
+    filters.onlyWithAttributes,
+    filters.onlyHiddenOnGraph,
+    filters.onlyUseForSearch,
+    filters.onlyOrphan,
+    filters.onlyDuplicate,
+    filters.onlyUnused,
+    deferredQuery,
+    sortBy
+  ]);
+  useEffect159(() => {
+    listRef.current?.querySelector(`[data-idx="${activeIdx}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [activeIdx]);
+  const effectiveFilters = useMemo194(
+    () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomainQuery }),
+    [filters, deferredQuery, deferredDomainQuery]
+  );
+  const usageIndex = useMemo194(
+    () => index ? buildLinkageUsageIndex(index) : null,
+    [index]
+  );
+  const result = useMemo194(() => {
+    if (!index)
+      return null;
+    return searchLinkages(index, effectiveFilters, { limit, sortBy, usageIndex });
+  }, [index, effectiveFilters, limit, sortBy, usageIndex]);
+  const chainResult = useMemo194(() => {
+    if (!index || !chainFrom || !chainTo)
+      return null;
+    return findEntityChains(index, chainFrom, chainTo, chainOpts);
+  }, [index, chainFrom, chainTo, chainOpts]);
+  const reachable = useMemo194(() => {
+    if (!index || !chainFrom)
+      return null;
+    return reachableEntities(index, chainFrom, chainOpts);
+  }, [index, chainFrom, chainOpts]);
+  const hasFilters = hasActiveLinkageFilters(filters);
+  const toggleGroup = useCallback60((id) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id))
+        next.delete(id);
+      else
+        next.add(id);
+      return next;
+    });
+  }, []);
+  const toggleType = useCallback60((value) => {
+    setFilters((prev) => {
+      const next = new Set(prev.types);
+      const norm7 = value.toLowerCase();
+      if (next.has(norm7))
+        next.delete(norm7);
+      else
+        next.add(norm7);
+      return { ...prev, types: next };
+    });
+  }, []);
+  const setFlag = useCallback60(
+    (key) => {
+      setFilters((prev) => ({ ...prev, [key]: !prev[key] }));
+    },
+    []
+  );
+  const resetAll = useCallback60(() => {
+    setFilters(EMPTY_LINKAGE_FILTERS);
+    setQuery("");
+  }, []);
+  const openYaml = useCallback60((l) => {
+    const st = useGraphStore.getState();
+    const node = st.nodes.find(
+      (n) => (n.data.domainId || "").toLowerCase() === l.domainId.toLowerCase()
+    );
+    if (!node?.data.filePath) {
+      st.showSnackbar("\u0424\u0430\u0439\u043B \u0441\u0445\u0435\u043C\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+      return;
+    }
+    st.setLinkageFinderOpen(false);
+    openFileInEditor(node.data.filePath, `${l.domainId}/${l.id}`, l.domainId);
+  }, []);
+  const openEntity = useCallback60((fqid) => {
+    const st = useGraphStore.getState();
+    st.setLinkageFinderOpen(false);
+    st.setEntityCatalogInitialFqid(fqid);
+    st.setEntityCatalogOpen(true);
+  }, []);
+  const openOwnerYaml = useCallback60((u) => {
+    const st = useGraphStore.getState();
+    const node = st.nodes.find(
+      (n) => (n.data.domainId || "").toLowerCase() === u.domainId.toLowerCase()
+    );
+    if (!node?.data.filePath) {
+      st.showSnackbar("\u0424\u0430\u0439\u043B \u0441\u0445\u0435\u043C\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+      return;
+    }
+    st.setLinkageFinderOpen(false);
+    openFileInEditor(node.data.filePath, u.ownerFqid, u.domainId);
+  }, []);
+  const copyText3 = useCallback60(async (text2, label2) => {
+    try {
+      await navigator.clipboard.writeText(text2);
+      useGraphStore.getState().showSnackbar(label2 || `\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E: ${text2}`);
+    } catch {
+    }
+  }, []);
+  const copyAllVisible = useCallback60(() => {
+    if (!result)
+      return;
+    const text2 = result.hits.map((h) => `${h.linkage.domainId}/${h.linkage.id}`).join("\n");
+    copyText3(text2, `\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E: ${result.hits.length}`);
+  }, [result, copyText3]);
+  const exportMd = useCallback60(() => {
+    if (!result)
+      return;
+    const lines = [
+      "| \u0421\u0432\u044F\u0437\u044C | \u0422\u0438\u043F | \u0414\u043E\u043C\u0435\u043D | \u0421\u0442\u043E\u0440\u043E\u043D\u0430 1 | \u0421\u0442\u043E\u0440\u043E\u043D\u0430 2 |",
+      "|---|---|---|---|---|",
+      ...result.hits.map(
+        (h) => `| \`${h.linkage.id}\` | ${h.linkage.type} | ${h.linkage.domainId} | ${h.linkage.side1Fqid} | ${h.linkage.side2Fqid} |`
+      )
+    ];
+    copyText3(lines.join("\n"), "Markdown \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D \u0432 \u0431\u0443\u0444\u0435\u0440");
+  }, [result, copyText3]);
+  const toggleExpanded2 = useCallback60((key) => {
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key))
+        next.delete(key);
+      else
+        next.add(key);
+      return next;
+    });
+  }, []);
+  const handleSearchKeyDown = useCallback60(
+    (e) => {
+      const hits = result?.hits || [];
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveIdx((i) => Math.min(i + 1, hits.length - 1));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveIdx((i) => Math.max(i - 1, 0));
+      } else if (e.key === "Enter") {
+        const hit = hits[activeIdx];
+        if (hit) {
+          e.preventDefault();
+          if (e.shiftKey)
+            openEntity(hit.linkage.side1Fqid);
+          else
+            openYaml(hit.linkage);
+        }
+      } else if (e.key === "Escape") {
+        if (query) {
+          e.preventDefault();
+          setQuery("");
+        } else {
+          setOpen(false);
+        }
+      }
+    },
+    [result, activeIdx, query, openYaml, openEntity, setOpen]
+  );
+  const chainText = useCallback60(
+    (steps) => steps.map((s, i) => {
+      const via = s.kind === "linkage" ? `${s.forward ? "->" : "<-"}[${s.linkage?.id}]${s.forward ? "->" : "<-"}` : s.kind === "reference" ? `-[attr:${s.attributeId}]->` : s.kind === "transitive" ? `-[join:${s.transitiveId}]->` : "-[inherits]->";
+      return `${i === 0 ? localId9(s.fromFqid) + " " : ""}${via} ${localId9(s.toFqid)}`;
+    }).join(" "),
+    []
+  );
+  if (!open)
+    return null;
+  const flags = result?.facets.flags;
+  return /* @__PURE__ */ jsx567(
+    "div",
+    {
+      className: "help-overlay help-overlay--fullscreen help-overlay--above-yaml",
+      onMouseDown: () => setOpen(false),
+      children: /* @__PURE__ */ jsxs364(
+        "div",
+        {
+          className: "help-modal entity-hierarchy-modal attribute-finder-modal linkage-finder-modal",
+          onMouseDown: (e) => e.stopPropagation(),
+          children: [
+            /* @__PURE__ */ jsxs364("div", { className: "help-modal__header", children: [
+              /* @__PURE__ */ jsxs364("div", { className: "help-modal__title", children: [
+                /* @__PURE__ */ jsx567(MIcon, { name: "hub", size: "sm" }),
+                /* @__PURE__ */ jsx567("span", { className: "icon-label", children: "\u041F\u043E\u0438\u0441\u043A \u0441\u0432\u044F\u0437\u0435\u0439" }),
+                tab === "search" && result && /* @__PURE__ */ jsxs364("span", { className: "help-modal__badge", children: [
+                  result.total,
+                  result.truncated && ` (${result.hits.length} \u043F\u043E\u043A\u0430\u0437\u0430\u043D\u043E)`
+                ] }),
+                tab === "chains" && chainResult && chainResult.paths.length > 0 && /* @__PURE__ */ jsxs364("span", { className: "help-modal__badge", children: [
+                  chainResult.paths.length,
+                  " \u0446\u0435\u043F\u043E\u0447\u0435\u043A \xB7 \u043C\u0438\u043D. ",
+                  chainResult.shortest
+                ] })
+              ] }),
+              /* @__PURE__ */ jsxs364("div", { className: "lf-tabs", children: [
+                /* @__PURE__ */ jsxs364(
+                  "button",
+                  {
+                    className: "lf-tab" + (tab === "search" ? " active" : ""),
+                    onClick: () => setTab("search"),
+                    children: [
+                      /* @__PURE__ */ jsx567(MIcon, { name: "search", size: "sm" }),
+                      " \u041F\u043E\u0438\u0441\u043A"
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ jsxs364(
+                  "button",
+                  {
+                    className: "lf-tab" + (tab === "chains" ? " active" : ""),
+                    onClick: () => setTab("chains"),
+                    children: [
+                      /* @__PURE__ */ jsx567(MIcon, { name: "route", size: "sm" }),
+                      " \u0426\u0435\u043F\u043E\u0447\u043A\u0438"
+                    ]
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsx567("button", { className: "help-modal__close", onClick: () => setOpen(false), children: "\u2715" })
+            ] }),
+            loading && /* @__PURE__ */ jsx567("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx567("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+            error && /* @__PURE__ */ jsx567("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs364("div", { style: { color: "var(--danger)" }, children: [
+              "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+              error
+            ] }) }),
+            index && result && tab === "search" && /* @__PURE__ */ jsxs364("div", { className: "entity-hierarchy-body", children: [
+              /* @__PURE__ */ jsxs364("div", { className: "attribute-filters", children: [
+                /* @__PURE__ */ jsxs364("div", { className: "entity-search-input-wrap", children: [
+                  /* @__PURE__ */ jsx567("span", { className: "entity-search-icon", children: "\u{1F50D}" }),
+                  /* @__PURE__ */ jsx567(
+                    "input",
+                    {
+                      ref: searchInputRef,
+                      className: "entity-search-input",
+                      type: "text",
+                      placeholder: "id \u0441\u0432\u044F\u0437\u0438, \u0438\u043C\u044F, \u0441\u0442\u043E\u0440\u043E\u043D\u0430, \u0434\u043E\u043C\u0435\u043D\u2026",
+                      value: query,
+                      onChange: (e) => setQuery(e.target.value),
+                      onKeyDown: handleSearchKeyDown,
+                      autoFocus: true
+                    }
+                  ),
+                  query && /* @__PURE__ */ jsx567(
+                    "button",
+                    {
+                      className: "entity-search-clear",
+                      onClick: () => setQuery(""),
+                      title: "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C (Esc)",
+                      children: "\u2715"
+                    }
+                  )
+                ] }),
+                /* @__PURE__ */ jsxs364("div", { className: "entity-catalog-filter-body", children: [
+                  hasFilters && /* @__PURE__ */ jsxs364(
+                    "button",
+                    {
+                      className: "btn btn--small attribute-finder-reset",
+                      onClick: resetAll,
+                      children: [
+                        /* @__PURE__ */ jsx567(MIcon, { name: "filter_alt_off", size: "sm" }),
+                        "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs364(
+                    Group,
+                    {
+                      id: "side",
+                      icon: "swap_horiz",
+                      title: "\u0421\u0442\u043E\u0440\u043E\u043D\u0430 \u0441\u0432\u044F\u0437\u0438",
+                      activeCount: filters.sideFqid ? 1 : 0,
+                      collapsed: collapsedGroups.has("side"),
+                      onToggle: toggleGroup,
+                      children: [
+                        /* @__PURE__ */ jsx567(
+                          EntityCombo,
+                          {
+                            index,
+                            value: filters.sideFqid,
+                            onChange: (fqid) => setFilters((prev) => ({ ...prev, sideFqid: fqid })),
+                            placeholder: "\u0421\u0443\u0449\u043D\u043E\u0441\u0442\u044C \u043D\u0430 \u0441\u0442\u043E\u0440\u043E\u043D\u0435\u2026"
+                          }
+                        ),
+                        /* @__PURE__ */ jsx567("div", { className: "lf-segmented", children: [
+                          ["any", "\u041B\u044E\u0431\u0430\u044F"],
+                          ["side1", "\u0421\u0442\u043E\u0440\u043E\u043D\u0430 1"],
+                          ["side2", "\u0421\u0442\u043E\u0440\u043E\u043D\u0430 2"]
+                        ].map(([mode, label2]) => /* @__PURE__ */ jsx567(
+                          "button",
+                          {
+                            type: "button",
+                            className: "lf-segmented__btn" + (filters.sideMode === mode ? " active" : ""),
+                            onClick: () => setFilters((prev) => ({ ...prev, sideMode: mode })),
+                            children: label2
+                          },
+                          mode
+                        )) }),
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.sideIncludeDescendants,
+                            onChange: () => setFilters((prev) => ({
+                              ...prev,
+                              sideIncludeDescendants: !prev.sideIncludeDescendants
+                            })),
+                            label: "\u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0442\u044C \u043D\u0430\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u0435"
+                          }
+                        )
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsx567(
+                    Group,
+                    {
+                      id: "domain",
+                      icon: "category",
+                      title: "\u0414\u043E\u043C\u0435\u043D",
+                      activeCount: filters.domainQuery.trim() ? 1 : 0,
+                      collapsed: collapsedGroups.has("domain"),
+                      onToggle: toggleGroup,
+                      children: /* @__PURE__ */ jsxs364("div", { className: "entity-search-input-wrap attribute-finder-ns-input", children: [
+                        /* @__PURE__ */ jsx567(
+                          "input",
+                          {
+                            className: "entity-search-input",
+                            type: "text",
+                            placeholder: "\u0447\u0430\u0441\u0442\u044C ID \u0434\u043E\u043C\u0435\u043D\u0430, \u043D\u0430\u043F\u0440. sgrc\u2026",
+                            value: filters.domainQuery,
+                            onChange: (e) => setFilters((prev) => ({
+                              ...prev,
+                              domainQuery: e.target.value
+                            }))
+                          }
+                        ),
+                        filters.domainQuery && /* @__PURE__ */ jsx567(
+                          "button",
+                          {
+                            className: "entity-search-clear",
+                            onClick: () => setFilters((prev) => ({ ...prev, domainQuery: "" })),
+                            title: "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C",
+                            children: "\u2715"
+                          }
+                        )
+                      ] })
+                    }
+                  ),
+                  /* @__PURE__ */ jsx567(
+                    Group,
+                    {
+                      id: "types",
+                      icon: "data_object",
+                      title: "\u0422\u0438\u043F \u0441\u0432\u044F\u0437\u0438",
+                      activeCount: filters.types.size,
+                      collapsed: collapsedGroups.has("types"),
+                      onToggle: toggleGroup,
+                      children: result.facets.types.length === 0 ? /* @__PURE__ */ jsx567("div", { className: "attribute-finder-empty-facet", children: "\u041D\u0435\u0442 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0439" }) : /* @__PURE__ */ jsx567("div", { className: "entity-catalog-chips entity-catalog-chips--scrollable", children: result.facets.types.map((it) => /* @__PURE__ */ jsxs364(
+                        "button",
+                        {
+                          type: "button",
+                          className: "entity-catalog-chip" + (it.active ? " active" : ""),
+                          onClick: () => toggleType(it.value),
+                          children: [
+                            /* @__PURE__ */ jsx567("span", { className: "entity-catalog-chip__label", children: it.value }),
+                            /* @__PURE__ */ jsx567("span", { className: "entity-catalog-chip__count", children: it.count })
+                          ]
+                        },
+                        it.value
+                      )) })
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs364(
+                    Group,
+                    {
+                      id: "flags",
+                      icon: "tune",
+                      title: "\u0421\u0432\u043E\u0439\u0441\u0442\u0432\u0430",
+                      activeCount: (filters.onlySymmetric ? 1 : 0) + (filters.onlyUndirected ? 1 : 0) + (filters.onlyWithAttributes ? 1 : 0) + (filters.onlyHiddenOnGraph ? 1 : 0) + (filters.onlyUseForSearch ? 1 : 0),
+                      collapsed: collapsedGroups.has("flags"),
+                      onToggle: toggleGroup,
+                      children: [
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.onlyWithAttributes,
+                            onChange: () => setFlag("onlyWithAttributes"),
+                            label: "\u0421\u043E \u0441\u0432\u043E\u0438\u043C\u0438 \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u0430\u043C\u0438",
+                            count: flags?.withAttributes
+                          }
+                        ),
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.onlySymmetric,
+                            onChange: () => setFlag("onlySymmetric"),
+                            label: "\u0421\u0438\u043C\u043C\u0435\u0442\u0440\u0438\u0447\u043D\u044B\u0435",
+                            count: flags?.symmetric
+                          }
+                        ),
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.onlyUndirected,
+                            onChange: () => setFlag("onlyUndirected"),
+                            label: "\u041D\u0435\u043D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u043D\u044B\u0435 (n_n)",
+                            count: flags?.undirected
+                          }
+                        ),
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.onlyUseForSearch,
+                            onChange: () => setFlag("onlyUseForSearch"),
+                            label: "useForSearch",
+                            count: flags?.useForSearch
+                          }
+                        ),
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.onlyHiddenOnGraph,
+                            onChange: () => setFlag("onlyHiddenOnGraph"),
+                            label: "\u0421\u043A\u0440\u044B\u0442\u044B \u043D\u0430 \u0433\u0440\u0430\u0444\u0435",
+                            count: flags?.hiddenOnGraph
+                          }
+                        )
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs364(
+                    Group,
+                    {
+                      id: "problems",
+                      icon: "report",
+                      title: "\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u044B",
+                      activeCount: (filters.onlyOrphan ? 1 : 0) + (filters.onlyDuplicate ? 1 : 0) + (filters.onlyUnused ? 1 : 0),
+                      collapsed: collapsedGroups.has("problems"),
+                      onToggle: toggleGroup,
+                      children: [
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.onlyOrphan,
+                            onChange: () => setFlag("onlyOrphan"),
+                            label: "\u0421\u0442\u043E\u0440\u043E\u043D\u044B \u043D\u0435\u0442 \u0432 \u043C\u043E\u0434\u0435\u043B\u0438",
+                            count: flags?.orphan
+                          }
+                        ),
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.onlyDuplicate,
+                            onChange: () => setFlag("onlyDuplicate"),
+                            label: "\u0414\u0443\u0431\u043B\u0438 \u043C\u0435\u0436\u0434\u0443 \u0442\u0435\u043C\u0438 \u0436\u0435 \u0441\u0442\u043E\u0440\u043E\u043D\u0430\u043C\u0438",
+                            count: flags?.duplicate
+                          }
+                        ),
+                        /* @__PURE__ */ jsx567(
+                          FlagToggle,
+                          {
+                            checked: filters.onlyUnused,
+                            onChange: () => setFlag("onlyUnused"),
+                            label: "\u041D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F",
+                            count: flags?.unused
+                          }
+                        )
+                      ]
+                    }
+                  )
+                ] })
+              ] }),
+              /* @__PURE__ */ jsxs364("div", { className: "attribute-panel", children: [
+                /* @__PURE__ */ jsxs364("div", { className: "attribute-finder-toolbar", children: [
+                  /* @__PURE__ */ jsxs364("label", { className: "attribute-finder-select", children: [
+                    /* @__PURE__ */ jsx567("span", { children: "\u0421\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0430:" }),
+                    /* @__PURE__ */ jsxs364(
+                      "select",
+                      {
+                        value: sortBy,
+                        onChange: (e) => setSortBy(e.target.value),
+                        children: [
+                          /* @__PURE__ */ jsx567("option", { value: "relevance", children: "\u041F\u043E \u0440\u0435\u043B\u0435\u0432\u0430\u043D\u0442\u043D\u043E\u0441\u0442\u0438" }),
+                          /* @__PURE__ */ jsx567("option", { value: "id", children: "\u041F\u043E id" }),
+                          /* @__PURE__ */ jsx567("option", { value: "type", children: "\u041F\u043E \u0442\u0438\u043F\u0443" }),
+                          /* @__PURE__ */ jsx567("option", { value: "domain", children: "\u041F\u043E \u0434\u043E\u043C\u0435\u043D\u0443" })
+                        ]
+                      }
+                    )
+                  ] }),
+                  /* @__PURE__ */ jsxs364("div", { className: "attribute-finder-actions", children: [
+                    /* @__PURE__ */ jsx567(
+                      "button",
+                      {
+                        className: "btn btn--icon btn--small",
+                        onClick: copyAllVisible,
+                        disabled: result.hits.length === 0,
+                        title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID \u0432\u0441\u0435\u0445 \u0432\u0438\u0434\u0438\u043C\u044B\u0445",
+                        children: /* @__PURE__ */ jsx567(MIcon, { name: "content_copy", size: "sm" })
+                      }
+                    ),
+                    /* @__PURE__ */ jsx567(
+                      "button",
+                      {
+                        className: "btn btn--icon btn--small",
+                        onClick: exportMd,
+                        disabled: result.hits.length === 0,
+                        title: "\u042D\u043A\u0441\u043F\u043E\u0440\u0442 \u0432 Markdown",
+                        children: /* @__PURE__ */ jsx567(MIcon, { name: "description", size: "sm" })
+                      }
+                    )
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsxs364("div", { className: "attribute-hits", ref: listRef, children: [
+                  result.hits.length === 0 && /* @__PURE__ */ jsx567("div", { className: "attribute-finder-empty", children: hasFilters || query ? "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0441\u043C\u044F\u0433\u0447\u0438\u0442\u044C \u0444\u0438\u043B\u044C\u0442\u0440\u044B." : "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0437\u0430\u043F\u0440\u043E\u0441 \u0438\u043B\u0438 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0438\u043B\u044C\u0442\u0440 \u0441\u043B\u0435\u0432\u0430." }),
+                  result.hits.map((h, idx) => /* @__PURE__ */ jsx567(
+                    LinkageCard,
+                    {
+                      hit: h,
+                      idx,
+                      active: idx === activeIdx,
+                      expanded: expandedKeys.has(h.key),
+                      usages: getLinkageUsages(usageIndex, h.linkage),
+                      onToggleExpanded: () => toggleExpanded2(h.key),
+                      onOpenYaml: () => openYaml(h.linkage),
+                      onOpenEntity: openEntity,
+                      onOpenUsage: openOwnerYaml,
+                      onCopy: () => copyText3(`${h.linkage.domainId}/${h.linkage.id}`),
+                      onHover: () => setActiveIdx(idx)
+                    },
+                    h.key
+                  )),
+                  result.truncated && /* @__PURE__ */ jsxs364("div", { className: "attribute-finder-more", children: [
+                    "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E ",
+                    result.hits.length,
+                    " \u0438\u0437 ",
+                    result.total,
+                    ".",
+                    " ",
+                    /* @__PURE__ */ jsx567(
+                      "button",
+                      {
+                        className: "btn btn--small",
+                        onClick: () => setLimit((l) => l + 300),
+                        children: "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451"
+                      }
+                    )
+                  ] })
+                ] })
+              ] })
+            ] }),
+            index && tab === "chains" && /* @__PURE__ */ jsxs364("div", { className: "lf-chains", children: [
+              /* @__PURE__ */ jsxs364("div", { className: "lf-chains__controls", children: [
+                /* @__PURE__ */ jsxs364("div", { className: "lf-chains__endpoints", children: [
+                  /* @__PURE__ */ jsxs364("div", { className: "lf-chains__endpoint", children: [
+                    /* @__PURE__ */ jsx567("span", { className: "lf-chains__label", children: "\u041E\u0442\u043A\u0443\u0434\u0430" }),
+                    /* @__PURE__ */ jsx567(
+                      EntityCombo,
+                      {
+                        index,
+                        value: chainFrom,
+                        onChange: setChainFrom,
+                        placeholder: "\u041D\u0430\u0447\u0430\u043B\u044C\u043D\u0430\u044F \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C\u2026"
+                      }
+                    )
+                  ] }),
+                  /* @__PURE__ */ jsx567(
+                    "button",
+                    {
+                      className: "btn btn--icon btn--small",
+                      title: "\u041F\u043E\u043C\u0435\u043D\u044F\u0442\u044C \u043C\u0435\u0441\u0442\u0430\u043C\u0438",
+                      onClick: () => {
+                        setChainFrom(chainTo);
+                        setChainTo(chainFrom);
+                      },
+                      children: /* @__PURE__ */ jsx567(MIcon, { name: "swap_horiz", size: "sm" })
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs364("div", { className: "lf-chains__endpoint", children: [
+                    /* @__PURE__ */ jsx567("span", { className: "lf-chains__label", children: "\u041A\u0443\u0434\u0430" }),
+                    /* @__PURE__ */ jsx567(
+                      EntityCombo,
+                      {
+                        index,
+                        value: chainTo,
+                        onChange: setChainTo,
+                        placeholder: "\u041A\u043E\u043D\u0435\u0447\u043D\u0430\u044F \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C\u2026",
+                        reachable
+                      }
+                    )
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsxs364("div", { className: "lf-chains__opts", children: [
+                  /* @__PURE__ */ jsxs364("label", { className: "attribute-finder-select", children: [
+                    /* @__PURE__ */ jsx567("span", { children: "\u0413\u043B\u0443\u0431\u0438\u043D\u0430:" }),
+                    /* @__PURE__ */ jsx567(
+                      "select",
+                      {
+                        value: chainOpts.maxDepth,
+                        onChange: (e) => setChainOpts((o) => ({ ...o, maxDepth: Number(e.target.value) })),
+                        children: [2, 3, 4, 5, 6, 8].map((d) => /* @__PURE__ */ jsxs364("option", { value: d, children: [
+                          "\u0434\u043E ",
+                          d,
+                          " \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u0432"
+                        ] }, d))
+                      }
+                    )
+                  ] }),
+                  /* @__PURE__ */ jsxs364("label", { className: "attribute-finder-select", children: [
+                    /* @__PURE__ */ jsx567("span", { children: "\u0426\u0435\u043F\u043E\u0447\u0435\u043A:" }),
+                    /* @__PURE__ */ jsx567(
+                      "select",
+                      {
+                        value: chainOpts.maxPaths,
+                        onChange: (e) => setChainOpts((o) => ({ ...o, maxPaths: Number(e.target.value) })),
+                        children: [1, 3, 5, 10].map((n) => /* @__PURE__ */ jsx567("option", { value: n, children: n }, n))
+                      }
+                    )
+                  ] }),
+                  /* @__PURE__ */ jsx567(
+                    FlagToggle,
+                    {
+                      checked: chainOpts.includeReferences === true,
+                      onChange: () => setChainOpts((o) => ({
+                        ...o,
+                        includeReferences: !o.includeReferences
+                      })),
+                      label: "Reference-\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B"
+                    }
+                  ),
+                  /* @__PURE__ */ jsx567(
+                    FlagToggle,
+                    {
+                      checked: chainOpts.includeInheritance === true,
+                      onChange: () => setChainOpts((o) => ({
+                        ...o,
+                        includeInheritance: !o.includeInheritance
+                      })),
+                      label: "\u041D\u0430\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u0435"
+                    }
+                  ),
+                  /* @__PURE__ */ jsx567(
+                    FlagToggle,
+                    {
+                      checked: chainOpts.directed === true,
+                      onChange: () => setChainOpts((o) => ({ ...o, directed: !o.directed })),
+                      label: "\u0422\u043E\u043B\u044C\u043A\u043E \u043F\u043E \u043D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044E (side1\u2192side2)"
+                    }
+                  ),
+                  /* @__PURE__ */ jsx567(
+                    FlagToggle,
+                    {
+                      checked: chainOpts.includeTransitive === true,
+                      onChange: () => setChainOpts((o) => ({
+                        ...o,
+                        includeTransitive: !o.includeTransitive
+                      })),
+                      label: "\u0422\u0440\u0430\u043D\u0437\u0438\u0442\u0438\u0432\u043D\u044B\u0435 \u0441\u0432\u044F\u0437\u0438 (\u043E\u0434\u043D\u0438\u043C \u0448\u0430\u0433\u043E\u043C)"
+                    }
+                  )
+                ] })
+              ] }),
+              /* @__PURE__ */ jsx567("div", { className: "lf-chains__results", children: !chainFrom || !chainTo ? /* @__PURE__ */ jsx567("div", { className: "attribute-finder-empty", children: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043D\u0430\u0447\u0430\u043B\u044C\u043D\u0443\u044E \u0438 \u043A\u043E\u043D\u0435\u0447\u043D\u0443\u044E \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u043C, \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442 \u043B\u0438 \u0446\u0435\u043F\u043E\u0447\u043A\u0430 \u0441\u0432\u044F\u0437\u0435\u0439 \u043C\u0435\u0436\u0434\u0443 \u043D\u0438\u043C\u0438, \u0438 \u043F\u043E\u043A\u0430\u0436\u0435\u043C \u0432\u0430\u0440\u0438\u0430\u043D\u0442\u044B." }) : chainFrom === chainTo ? /* @__PURE__ */ jsx567("div", { className: "attribute-finder-empty", children: "\u041D\u0430\u0447\u0430\u043B\u044C\u043D\u0430\u044F \u0438 \u043A\u043E\u043D\u0435\u0447\u043D\u0430\u044F \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442." }) : chainResult && chainResult.paths.length === 0 ? /* @__PURE__ */ jsxs364("div", { className: "attribute-finder-empty", children: [
+                "\u0426\u0435\u043F\u043E\u0447\u043A\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430 (\u0434\u043E ",
+                chainOpts.maxDepth,
+                " \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u0432). \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0443\u0432\u0435\u043B\u0438\u0447\u0438\u0442\u044C \u0433\u043B\u0443\u0431\u0438\u043D\u0443, \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u044C Reference-\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B \u0438\u043B\u0438 \u043D\u0430\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u0435."
+              ] }) : chainResult ? /* @__PURE__ */ jsxs364(Fragment124, { children: [
+                /* @__PURE__ */ jsxs364("div", { className: "lf-chains__meta", children: [
+                  "\u041A\u0440\u0430\u0442\u0447\u0430\u0439\u0448\u0430\u044F: ",
+                  chainResult.shortest,
+                  " ",
+                  pluralSteps(chainResult.shortest || 0),
+                  " \xB7 \u043D\u0430\u0439\u0434\u0435\u043D\u043E",
+                  " ",
+                  chainResult.paths.length,
+                  chainResult.truncated && /* @__PURE__ */ jsxs364("span", { className: "lf-chains__warn", children: [
+                    " ",
+                    "\xB7 \u043F\u0435\u0440\u0435\u0431\u043E\u0440 \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D (\u0433\u0440\u0430\u0444 \u043E\u0447\u0435\u043D\u044C \u043F\u043B\u043E\u0442\u043D\u044B\u0439)"
+                  ] })
+                ] }),
+                chainResult.paths.map((p, i) => /* @__PURE__ */ jsxs364("div", { className: "lf-chain", children: [
+                  /* @__PURE__ */ jsxs364("div", { className: "lf-chain__head", children: [
+                    /* @__PURE__ */ jsxs364("span", { children: [
+                      "\u0426\u0435\u043F\u043E\u0447\u043A\u0430 ",
+                      i + 1,
+                      " \xB7 ",
+                      p.steps.length,
+                      " ",
+                      pluralSteps(p.steps.length)
+                    ] }),
+                    /* @__PURE__ */ jsxs364("div", { className: "lf-chain__head-actions", children: [
+                      /* @__PURE__ */ jsx567(
+                        "button",
+                        {
+                          className: "btn btn--small",
+                          title: "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C RQL-\u0448\u0430\u0431\u043B\u043E\u043D \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u043F\u043E \u0446\u0435\u043F\u043E\u0447\u043A\u0435",
+                          onClick: () => copyText3(chainToRql(index, p.steps), "RQL-\u0448\u0430\u0431\u043B\u043E\u043D \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D"),
+                          children: "RQL"
+                        }
+                      ),
+                      /* @__PURE__ */ jsx567(
+                        "button",
+                        {
+                          className: "btn btn--small",
+                          title: "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C YAML transitiveLinkages \u043F\u043E \u0446\u0435\u043F\u043E\u0447\u043A\u0435",
+                          onClick: () => copyText3(
+                            chainToTransitiveYaml(index, p.steps, `chain${i + 1}`),
+                            "YAML-\u0441\u043D\u0438\u043F\u043F\u0435\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D"
+                          ),
+                          children: "YAML"
+                        }
+                      ),
+                      /* @__PURE__ */ jsx567(
+                        "button",
+                        {
+                          className: "btn btn--small",
+                          title: "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C YAML trees (\u0438\u0435\u0440\u0430\u0440\u0445\u0438\u044F \u0434\u0435\u0440\u0435\u0432\u0430) \u043F\u043E \u0446\u0435\u043F\u043E\u0447\u043A\u0435",
+                          onClick: () => copyText3(
+                            chainToTreeYaml(index, p.steps, `tree${i + 1}`),
+                            "YAML \u0434\u0435\u0440\u0435\u0432\u0430 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D"
+                          ),
+                          children: "\u0414\u0435\u0440\u0435\u0432\u043E"
+                        }
+                      ),
+                      /* @__PURE__ */ jsx567(
+                        "button",
+                        {
+                          className: "btn btn--icon btn--small",
+                          title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0446\u0435\u043F\u043E\u0447\u043A\u0443 \u0442\u0435\u043A\u0441\u0442\u043E\u043C",
+                          onClick: () => copyText3(chainText(p.steps), "\u0426\u0435\u043F\u043E\u0447\u043A\u0430 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0430"),
+                          children: /* @__PURE__ */ jsx567(MIcon, { name: "content_copy", size: "sm" })
+                        }
+                      )
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ jsxs364("div", { className: "lf-chain__steps", children: [
+                    /* @__PURE__ */ jsx567(
+                      ChainEntity,
+                      {
+                        fqid: p.steps[0].fromFqid,
+                        index,
+                        onOpen: openEntity
+                      }
+                    ),
+                    p.steps.map((s, j) => /* @__PURE__ */ jsxs364(React79.Fragment, { children: [
+                      /* @__PURE__ */ jsx567(ChainVia, { step: s, onOpenYaml: openYaml, onOpenEntity: openEntity }),
+                      /* @__PURE__ */ jsx567(
+                        ChainEntity,
+                        {
+                          fqid: s.toFqid,
+                          index,
+                          onOpen: openEntity
+                        }
+                      )
+                    ] }, j))
+                  ] })
+                ] }, i))
+              ] }) : null })
+            ] })
+          ]
+        }
+      )
+    }
+  );
+}
+function pluralSteps(n) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11)
+    return "\u043F\u0435\u0440\u0435\u0445\u043E\u0434";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
+    return "\u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430";
+  return "\u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u0432";
+}
+function LinkageCard({
+  hit,
+  idx,
+  active,
+  expanded,
+  usages,
+  onToggleExpanded,
+  onOpenYaml,
+  onOpenEntity,
+  onOpenUsage,
+  onCopy,
+  onHover
+}) {
+  const l = hit.linkage;
+  const attrCount = l.attributes?.length || 0;
+  const matchHint = hit.matchedBy === "side" ? "\u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0435: \u0441\u0442\u043E\u0440\u043E\u043D\u0430" : hit.matchedBy === "domain" ? "\u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0435: \u0434\u043E\u043C\u0435\u043D" : hit.matchedBy === "attribute" ? "\u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0435: \u0430\u0442\u0440\u0438\u0431\u0443\u0442 \u0441\u0432\u044F\u0437\u0438" : null;
+  return /* @__PURE__ */ jsxs364(
+    "div",
+    {
+      "data-idx": idx,
+      className: "lf-card" + (active ? " active" : ""),
+      onMouseEnter: onHover,
+      children: [
+        /* @__PURE__ */ jsxs364("div", { className: "lf-card__row", children: [
+          /* @__PURE__ */ jsx567("button", { className: "lf-card__id", onClick: onOpenYaml, title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML-\u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440\u0435", children: l.id }),
+          l.name && /* @__PURE__ */ jsx567("span", { className: "lf-card__name", children: l.name }),
+          /* @__PURE__ */ jsx567("span", { className: "lf-card__type", children: l.type }),
+          l.symmetric && /* @__PURE__ */ jsx567("span", { className: "lf-card__badge", children: "\u0441\u0438\u043C\u043C\u0435\u0442\u0440\u0438\u0447\u043D\u0430\u044F" }),
+          l.undirected === true && /* @__PURE__ */ jsx567("span", { className: "lf-card__badge", children: "\u043D\u0435\u043D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u043D\u0430\u044F" }),
+          matchHint && /* @__PURE__ */ jsx567("span", { className: "lf-card__match", children: matchHint }),
+          /* @__PURE__ */ jsx567("span", { className: "lf-card__domain", title: l.domainId, children: l.domainId })
+        ] }),
+        /* @__PURE__ */ jsxs364("div", { className: "lf-card__row lf-card__sides", children: [
+          /* @__PURE__ */ jsx567(
+            SideButton,
+            {
+              fqid: l.side1Fqid,
+              entity: hit.side1Entity,
+              label: "1",
+              onOpen: onOpenEntity
+            }
+          ),
+          /* @__PURE__ */ jsx567("span", { className: "lf-card__arrow", children: l.undirected === true ? "\u2194" : "\u2192" }),
+          /* @__PURE__ */ jsx567(
+            SideButton,
+            {
+              fqid: l.side2Fqid,
+              entity: hit.side2Entity,
+              label: "2",
+              onOpen: onOpenEntity
+            }
+          ),
+          /* @__PURE__ */ jsxs364("div", { className: "lf-card__actions", children: [
+            attrCount > 0 && /* @__PURE__ */ jsxs364("span", { className: "lf-card__badge", title: "\u0410\u0442\u0440\u0438\u0431\u0443\u0442\u044B \u0441\u0432\u044F\u0437\u0438", children: [
+              "\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B: ",
+              attrCount
+            ] }),
+            (l.searching?.length || 0) > 0 && /* @__PURE__ */ jsxs364("span", { className: "lf-card__badge", children: [
+              "searching: ",
+              l.searching.length
+            ] }),
+            (l.sorting?.length || 0) > 0 && /* @__PURE__ */ jsxs364("span", { className: "lf-card__badge", children: [
+              "sorting: ",
+              l.sorting.length
+            ] }),
+            (l.excludeOnGraph === true || l.excludeOnGraph === "off") && /* @__PURE__ */ jsx567("span", { className: "lf-card__badge", children: "\u0441\u043A\u0440\u044B\u0442\u0430 \u043D\u0430 \u0433\u0440\u0430\u0444\u0435" }),
+            /* @__PURE__ */ jsxs364(
+              "span",
+              {
+                className: "lf-card__badge" + (usages.length === 0 ? " lf-card__badge--warn" : ""),
+                title: usages.length === 0 ? "\u0421\u0432\u044F\u0437\u044C \u043D\u0438\u0433\u0434\u0435 \u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F" : "\u0413\u0434\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u2014 \u0440\u0430\u0441\u043A\u0440\u043E\u0439\u0442\u0435 \u0434\u0435\u0442\u0430\u043B\u0438",
+                children: [
+                  "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u0439: ",
+                  usages.length
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsx567("button", { className: "btn btn--icon btn--small", onClick: onCopy, title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", children: /* @__PURE__ */ jsx567(MIcon, { name: "content_copy", size: "sm" }) }),
+            /* @__PURE__ */ jsx567("button", { className: "btn btn--icon btn--small", onClick: onOpenYaml, title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", children: /* @__PURE__ */ jsx567(MIcon, { name: "code", size: "sm" }) }),
+            /* @__PURE__ */ jsx567(
+              "button",
+              {
+                className: "btn btn--icon btn--small",
+                onClick: onToggleExpanded,
+                title: expanded ? "\u0421\u0432\u0435\u0440\u043D\u0443\u0442\u044C \u0434\u0435\u0442\u0430\u043B\u0438" : "\u041F\u043E\u0434\u0440\u043E\u0431\u043D\u0435\u0435",
+                children: /* @__PURE__ */ jsx567(MIcon, { name: expanded ? "expand_less" : "expand_more", size: "sm" })
+              }
+            )
+          ] })
+        ] }),
+        expanded && /* @__PURE__ */ jsxs364("div", { className: "lf-card__details", children: [
+          /* @__PURE__ */ jsxs364("div", { className: "lf-card__detail-block", children: [
+            /* @__PURE__ */ jsxs364("div", { className: "lf-card__detail-title", children: [
+              "\u0413\u0434\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F (",
+              usages.length,
+              ")"
+            ] }),
+            usages.length === 0 && /* @__PURE__ */ jsx567("div", { className: "lf-card__detail-line", children: "\u0421\u0441\u044B\u043B\u043E\u043A \u043D\u0430 \u0441\u0432\u044F\u0437\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E (views, dataRules, \u0434\u0435\u0440\u0435\u0432\u044C\u044F, \u0442\u0440\u0430\u043D\u0437\u0438\u0442\u0438\u0432\u043D\u044B\u0435 \u0441\u0432\u044F\u0437\u0438, \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F, \u043F\u0440\u0438\u043C\u0435\u0441\u0438)." }),
+            usages.map((u, i) => /* @__PURE__ */ jsxs364(
+              "button",
+              {
+                className: "lf-card__usage",
+                title: `${u.ownerFqid} \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML`,
+                onClick: () => onOpenUsage(u),
+                children: [
+                  /* @__PURE__ */ jsx567("span", { className: "lf-card__usage-group", children: u.group }),
+                  /* @__PURE__ */ jsx567("span", { className: "lf-card__usage-title", children: u.title }),
+                  /* @__PURE__ */ jsx567("span", { className: "lf-card__usage-hint", children: u.hint }),
+                  /* @__PURE__ */ jsx567("span", { className: "lf-card__usage-domain", children: u.domainId })
+                ]
+              },
+              i
+            ))
+          ] }),
+          attrCount > 0 && /* @__PURE__ */ jsxs364("div", { className: "lf-card__detail-block", children: [
+            /* @__PURE__ */ jsx567("div", { className: "lf-card__detail-title", children: "\u0410\u0442\u0440\u0438\u0431\u0443\u0442\u044B \u0441\u0432\u044F\u0437\u0438" }),
+            l.attributes.map((a) => /* @__PURE__ */ jsxs364("div", { className: "lf-card__attr", children: [
+              /* @__PURE__ */ jsx567("span", { className: "lf-card__attr-id", children: a.id }),
+              /* @__PURE__ */ jsx567("span", { className: "lf-card__attr-type", children: a.dataType }),
+              /* @__PURE__ */ jsx567("span", { className: "lf-card__attr-name", children: a.name })
+            ] }, a.id))
+          ] }),
+          l.nameFrom && (l.nameFrom.side1 || l.nameFrom.side2) && /* @__PURE__ */ jsxs364("div", { className: "lf-card__detail-block", children: [
+            /* @__PURE__ */ jsx567("div", { className: "lf-card__detail-title", children: "nameFrom" }),
+            /* @__PURE__ */ jsxs364("div", { className: "lf-card__detail-line", children: [
+              "\u0441\u0442\u043E\u0440\u043E\u043D\u0430 1: ",
+              l.nameFrom.side1 || "\u2014",
+              " \xB7 \u0441\u0442\u043E\u0440\u043E\u043D\u0430 2: ",
+              l.nameFrom.side2 || "\u2014"
+            ] })
+          ] }),
+          l.side1Descendants?.length || l.side2Descendants?.length ? /* @__PURE__ */ jsxs364("div", { className: "lf-card__detail-block", children: [
+            /* @__PURE__ */ jsx567("div", { className: "lf-card__detail-title", children: "\u041F\u043E\u0442\u043E\u043C\u043A\u0438 (auto-only)" }),
+            /* @__PURE__ */ jsxs364("div", { className: "lf-card__detail-line", children: [
+              l.side1Descendants?.length ? `\u0441\u0442\u043E\u0440\u043E\u043D\u0430 1: ${l.side1Descendants.join(", ")}` : "",
+              l.side1Descendants?.length && l.side2Descendants?.length ? " \xB7 " : "",
+              l.side2Descendants?.length ? `\u0441\u0442\u043E\u0440\u043E\u043D\u0430 2: ${l.side2Descendants.join(", ")}` : ""
+            ] })
+          ] }) : null
+        ] })
+      ]
+    }
+  );
+}
+function SideButton({
+  fqid,
+  entity,
+  label: label2,
+  onOpen
+}) {
+  return /* @__PURE__ */ jsxs364(
+    "button",
+    {
+      className: "lf-side",
+      title: `${fqid} \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439`,
+      onClick: () => onOpen(fqid),
+      children: [
+        /* @__PURE__ */ jsx567("span", { className: "lf-side__num", children: label2 }),
+        /* @__PURE__ */ jsx567("span", { className: "lf-side__id", children: localId9(fqid) }),
+        entity?.name && /* @__PURE__ */ jsx567("span", { className: "lf-side__name", children: entity.name }),
+        !entity && /* @__PURE__ */ jsx567("span", { className: "lf-side__missing", children: "\u043D\u0435\u0442 \u0432 \u043C\u043E\u0434\u0435\u043B\u0438" })
+      ]
+    }
+  );
+}
+function ChainEntity({
+  fqid,
+  index,
+  onOpen
+}) {
+  const e = index.entitiesByFqid[fqid.toLowerCase()];
+  return /* @__PURE__ */ jsxs364(
+    "button",
+    {
+      className: "lf-chain__entity",
+      title: `${fqid} \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439`,
+      onClick: () => onOpen(fqid),
+      children: [
+        e?.entityId || localId9(fqid),
+        /* @__PURE__ */ jsx567("span", { className: "lf-chain__entity-domain", children: domainOf3(fqid) })
+      ]
+    }
+  );
+}
+function ChainVia({
+  step,
+  onOpenYaml,
+  onOpenEntity
+}) {
+  if (step.kind === "linkage" && step.linkage) {
+    const l = step.linkage;
+    return /* @__PURE__ */ jsxs364(
+      "button",
+      {
+        className: "lf-chain__via lf-chain__via--linkage",
+        title: `${l.domainId}/${l.id} (${l.type}) \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML`,
+        onClick: () => onOpenYaml(l),
+        children: [
+          /* @__PURE__ */ jsx567("span", { className: "lf-chain__via-arrow", children: step.forward ? "\u2192" : "\u2190" }),
+          /* @__PURE__ */ jsx567("span", { className: "lf-chain__via-label", children: l.id }),
+          /* @__PURE__ */ jsx567("span", { className: "lf-chain__via-type", children: l.type })
+        ]
+      }
+    );
+  }
+  if (step.kind === "reference") {
+    return /* @__PURE__ */ jsxs364(
+      "button",
+      {
+        className: "lf-chain__via lf-chain__via--reference",
+        title: `Reference-\u0430\u0442\u0440\u0438\u0431\u0443\u0442 ${step.attributeId} \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 ${step.fromFqid}`,
+        onClick: () => onOpenEntity(step.fromFqid),
+        children: [
+          /* @__PURE__ */ jsx567("span", { className: "lf-chain__via-arrow", children: "\u21E2" }),
+          /* @__PURE__ */ jsxs364("span", { className: "lf-chain__via-label", children: [
+            "attr: ",
+            step.attributeId
+          ] })
+        ]
+      }
+    );
+  }
+  if (step.kind === "transitive") {
+    return /* @__PURE__ */ jsxs364(
+      "button",
+      {
+        className: "lf-chain__via lf-chain__via--transitive",
+        title: `\u041E\u0431\u044A\u044F\u0432\u043B\u0435\u043D\u043D\u0430\u044F \u0442\u0440\u0430\u043D\u0437\u0438\u0442\u0438\u0432\u043D\u0430\u044F \u0441\u0432\u044F\u0437\u044C ${step.transitiveDomainId}/${step.transitiveId} \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML`,
+        onClick: () => {
+          const st = useGraphStore.getState();
+          const node = st.nodes.find(
+            (n) => (n.data.domainId || "").toLowerCase() === (step.transitiveDomainId || "").toLowerCase()
+          );
+          if (!node?.data.filePath) {
+            st.showSnackbar("\u0424\u0430\u0439\u043B \u0441\u0445\u0435\u043C\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+            return;
+          }
+          st.setLinkageFinderOpen(false);
+          openFileInEditor(
+            node.data.filePath,
+            `${step.transitiveDomainId}/${step.transitiveId}`,
+            step.transitiveDomainId
+          );
+        },
+        children: [
+          /* @__PURE__ */ jsx567("span", { className: "lf-chain__via-arrow", children: "\u21C9" }),
+          /* @__PURE__ */ jsxs364("span", { className: "lf-chain__via-label", children: [
+            "join: ",
+            step.transitiveId
+          ] })
+        ]
+      }
+    );
+  }
+  return /* @__PURE__ */ jsxs364("span", { className: "lf-chain__via lf-chain__via--inheritance", title: "\u041F\u0435\u0440\u0435\u0445\u043E\u0434 \u043F\u043E \u043D\u0430\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u044E (is-a)", children: [
+    /* @__PURE__ */ jsx567("span", { className: "lf-chain__via-arrow", children: "\u21E1" }),
+    /* @__PURE__ */ jsx567("span", { className: "lf-chain__via-label", children: "inherits" })
+  ] });
+}
+var localId9, domainOf3;
+var init_LinkageFinderModal = __esm({
+  "src/web/components/modals/LinkageFinderModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_linkage_search();
+    init_linkage_chains();
+    init_linkage_usages();
+    init_linkage_snippets();
+    init_open_file();
+    localId9 = (fqid) => {
+      const slash = fqid.lastIndexOf("/");
+      return slash >= 0 ? fqid.slice(slash + 1) : fqid;
+    };
+    domainOf3 = (fqid) => {
+      const slash = fqid.indexOf("/");
+      return slash >= 0 ? fqid.slice(0, slash) : "";
+    };
+  }
+});
+
+// src/web/lib/model/datatype-catalog.ts
+function hasActiveDataTypeFilters(f) {
+  return !!f.query.trim() || !!f.domainQuery.trim() || f.kinds.size > 0 || f.onlyUnused || f.onlyDuplicates;
+}
+function buildDataTypeUsage(index) {
+  const map3 = /* @__PURE__ */ new Map();
+  const add = (key, attrKey2) => {
+    const e = map3.get(key);
+    if (e) {
+      e.count++;
+      if (e.keys.length < 8)
+        e.keys.push(attrKey2);
+    } else {
+      map3.set(key, { count: 1, keys: [attrKey2] });
+    }
+  };
+  for (const ent of index.entities) {
+    const dom = ent.domainId.toLowerCase();
+    const visit3 = (a) => {
+      const dt = (a.dataType || "").toLowerCase();
+      if (dt) {
+        const key = dt.includes("/") ? dt.replace("/", "#") : `${dom}#${dt}`;
+        add(key, `${ent.fqid}#${a.id}`);
+      }
+      for (const na of a.nestedAttributes || [])
+        visit3(na);
+    };
+    for (const a of ent.attributes)
+      visit3(a);
+  }
+  return map3;
+}
+function buildSequenceUsage(index) {
+  const map3 = /* @__PURE__ */ new Map();
+  const add = (key, attrKey2) => {
+    const e = map3.get(key);
+    if (e) {
+      e.count++;
+      if (e.keys.length < 8)
+        e.keys.push(attrKey2);
+    } else {
+      map3.set(key, { count: 1, keys: [attrKey2] });
+    }
+  };
+  for (const ent of index.entities) {
+    const dom = ent.domainId.toLowerCase();
+    const visit3 = (a) => {
+      const seq3 = (a.sequence || "").toLowerCase();
+      if (seq3)
+        add(seq3.includes("/") ? seq3 : `${dom}/${seq3}`, `${ent.fqid}#${a.id}`);
+      for (const na of a.nestedAttributes || [])
+        visit3(na);
+    };
+    for (const a of ent.attributes)
+      visit3(a);
+  }
+  return map3;
+}
+function searchDataTypes(index, filters, usage, limit = 300) {
+  const q = filters.query.trim().toLowerCase();
+  const domainQ = filters.domainQuery.trim().toLowerCase();
+  const domainsById = /* @__PURE__ */ new Map();
+  for (const t of index.dataTypes) {
+    const id = t.id.toLowerCase();
+    const set3 = domainsById.get(id) || /* @__PURE__ */ new Set();
+    set3.add(t.domainId);
+    domainsById.set(id, set3);
+  }
+  const all = [];
+  for (const t of index.dataTypes) {
+    if (q) {
+      const hay = `${t.id} ${t.name} ${t.description}`.toLowerCase();
+      if (!hay.includes(q))
+        continue;
+    }
+    const u = usage.get(`${t.domainId}#${t.id}`.toLowerCase());
+    const dupDomains = [...domainsById.get(t.id.toLowerCase()) || []].filter(
+      (d) => d !== t.domainId
+    );
+    all.push({
+      key: `${t.domainId}#${t.id}`,
+      record: t,
+      usageCount: u?.count || 0,
+      usedBy: u?.keys || [],
+      duplicateDomains: dupDomains
+    });
+  }
+  const passes = (h, except) => {
+    if (domainQ && !h.record.domainId.toLowerCase().includes(domainQ))
+      return false;
+    if (except !== "kinds" && filters.kinds.size > 0 && !filters.kinds.has(h.record.kind.toLowerCase()))
+      return false;
+    if (except !== "onlyUnused" && filters.onlyUnused && h.usageCount > 0)
+      return false;
+    if (except !== "onlyDuplicates" && filters.onlyDuplicates && h.duplicateDomains.length === 0)
+      return false;
+    return true;
+  };
+  const kindCount = /* @__PURE__ */ new Map();
+  for (const h of all) {
+    if (passes(h, "kinds")) {
+      kindCount.set(h.record.kind, (kindCount.get(h.record.kind) || 0) + 1);
+    }
+  }
+  const kinds = [...kindCount.entries()].map(([value, count]) => ({
+    value,
+    count,
+    active: filters.kinds.has(value.toLowerCase())
+  })).sort((a, b) => {
+    if (a.active !== b.active)
+      return a.active ? -1 : 1;
+    return b.count - a.count || a.value.localeCompare(b.value);
+  });
+  const filtered = all.filter((h) => passes(h, ""));
+  filtered.sort(
+    (a, b) => b.usageCount - a.usageCount || a.record.id.localeCompare(b.record.id) || a.key.localeCompare(b.key)
+  );
+  return {
+    hits: filtered.slice(0, limit),
+    facets: {
+      kinds,
+      flags: {
+        total: filtered.length,
+        unused: all.filter((h) => h.usageCount === 0 && passes(h, "onlyUnused")).length,
+        duplicates: all.filter((h) => h.duplicateDomains.length > 0 && passes(h, "onlyDuplicates")).length
+      }
+    },
+    total: filtered.length,
+    truncated: filtered.length > limit
+  };
+}
+function searchSequences(index, query, domainQuery, onlyUnused, usage, limit = 300) {
+  const q = query.trim().toLowerCase();
+  const domainQ = domainQuery.trim().toLowerCase();
+  const all = [];
+  for (const s of index.sequences) {
+    if (q && !`${s.id} ${s.description}`.toLowerCase().includes(q))
+      continue;
+    if (domainQ && !s.domainId.toLowerCase().includes(domainQ))
+      continue;
+    const u = usage.get(`${s.domainId}/${s.id}`.toLowerCase());
+    const usageCount = u?.count || 0;
+    if (onlyUnused && usageCount > 0)
+      continue;
+    all.push({
+      key: `${s.domainId}#${s.id}`,
+      record: s,
+      usageCount,
+      usedBy: u?.keys || []
+    });
+  }
+  all.sort(
+    (a, b) => b.usageCount - a.usageCount || a.record.id.localeCompare(b.record.id)
+  );
+  return {
+    hits: all.slice(0, limit),
+    total: all.length,
+    truncated: all.length > limit
+  };
+}
+var EMPTY_DATATYPE_FILTERS;
+var init_datatype_catalog = __esm({
+  "src/web/lib/model/datatype-catalog.ts"() {
+    "use strict";
+    EMPTY_DATATYPE_FILTERS = {
+      query: "",
+      domainQuery: "",
+      kinds: /* @__PURE__ */ new Set(),
+      onlyUnused: false,
+      onlyDuplicates: false
+    };
+  }
+});
+
+// src/web/components/modals/analysis-ui.tsx
+import { useCallback as useCallback61, useState as useState185 } from "react";
+import { jsx as jsx568, jsxs as jsxs365 } from "react/jsx-runtime";
+function useOpenYaml(close) {
+  return useCallback61(
+    (fqid, domainId) => {
+      const st = useGraphStore.getState();
+      const dom = (domainId || fqid.split("/")[0] || "").toLowerCase();
+      const node = st.nodes.find(
+        (n) => (n.data.domainId || "").toLowerCase() === dom
+      );
+      if (!node?.data.filePath) {
+        st.showSnackbar("\u0424\u0430\u0439\u043B \u0441\u0445\u0435\u043C\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+        return;
+      }
+      close();
+      openFileInEditor(node.data.filePath, fqid, dom);
+    },
+    [close]
+  );
+}
+async function copyToClipboard(text2, label2) {
+  try {
+    await navigator.clipboard.writeText(text2);
+    useGraphStore.getState().showSnackbar(label2 || `\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E: ${text2}`);
+  } catch {
+  }
+}
+function AnalysisShell({
+  open,
+  onClose,
+  icon,
+  title,
+  badge,
+  tabs,
+  activeTab,
+  onTab,
+  children
+}) {
+  if (!open)
+    return null;
+  return /* @__PURE__ */ jsx568("div", { className: "help-overlay help-overlay--fullscreen help-overlay--above-yaml", onMouseDown: onClose, children: /* @__PURE__ */ jsxs365(
+    "div",
+    {
+      className: "help-modal entity-hierarchy-modal attribute-finder-modal analysis-modal",
+      onMouseDown: (e) => e.stopPropagation(),
+      children: [
+        /* @__PURE__ */ jsxs365("div", { className: "help-modal__header", children: [
+          /* @__PURE__ */ jsxs365("div", { className: "help-modal__title", children: [
+            /* @__PURE__ */ jsx568(MIcon, { name: icon, size: "sm" }),
+            /* @__PURE__ */ jsx568("span", { className: "icon-label", children: title }),
+            badge != null && /* @__PURE__ */ jsx568("span", { className: "help-modal__badge", children: badge })
+          ] }),
+          tabs && tabs.length > 1 && /* @__PURE__ */ jsx568("div", { className: "lf-tabs", children: tabs.map((t) => /* @__PURE__ */ jsxs365(
+            "button",
+            {
+              className: "lf-tab" + (activeTab === t.id ? " active" : ""),
+              onClick: () => onTab?.(t.id),
+              children: [
+                t.icon && /* @__PURE__ */ jsx568(MIcon, { name: t.icon, size: "sm" }),
+                " ",
+                t.label
+              ]
+            },
+            t.id
+          )) }),
+          /* @__PURE__ */ jsx568("button", { className: "help-modal__close", onClick: onClose, children: "\u2715" })
+        ] }),
+        children
+      ]
+    }
+  ) });
+}
+function FilterGroup4({
+  id,
+  icon,
+  title,
+  activeCount,
+  collapsed,
+  onToggle,
+  children
+}) {
+  return /* @__PURE__ */ jsxs365("div", { className: "entity-catalog-group entity-catalog-group--collapsible", children: [
+    /* @__PURE__ */ jsxs365(
+      "button",
+      {
+        type: "button",
+        className: "entity-catalog-group__header",
+        onClick: () => onToggle(id),
+        "aria-expanded": !collapsed,
+        children: [
+          /* @__PURE__ */ jsx568("span", { className: "material-symbols-outlined mi-sm entity-catalog-group__chevron", children: "chevron_right" }),
+          /* @__PURE__ */ jsx568("span", { className: "material-symbols-outlined mi-sm", children: icon }),
+          /* @__PURE__ */ jsx568("span", { className: "entity-catalog-group__title-text", children: title }),
+          !!activeCount && /* @__PURE__ */ jsx568("span", { className: "entity-catalog-group__active-badge", children: activeCount })
+        ]
+      }
+    ),
+    !collapsed && /* @__PURE__ */ jsx568("div", { className: "entity-catalog-group__body", children })
+  ] });
+}
+function useCollapsedGroups() {
+  const [collapsed, setCollapsed] = useState185(/* @__PURE__ */ new Set());
+  const toggle = useCallback61((id) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id))
+        next.delete(id);
+      else
+        next.add(id);
+      return next;
+    });
+  }, []);
+  return { collapsed, toggle };
+}
+function Chips({
+  items,
+  onToggle
+}) {
+  if (!items.length)
+    return /* @__PURE__ */ jsx568("div", { className: "attribute-finder-empty-facet", children: "\u041D\u0435\u0442 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0439" });
+  return /* @__PURE__ */ jsx568("div", { className: "entity-catalog-chips entity-catalog-chips--scrollable", children: items.map((it) => /* @__PURE__ */ jsxs365(
+    "button",
+    {
+      type: "button",
+      className: "entity-catalog-chip" + (it.active ? " active" : ""),
+      onClick: () => onToggle(it.value),
+      children: [
+        /* @__PURE__ */ jsx568("span", { className: "entity-catalog-chip__label", children: it.value }),
+        /* @__PURE__ */ jsx568("span", { className: "entity-catalog-chip__count", children: it.count })
+      ]
+    },
+    it.value
+  )) });
+}
+function Flag({
+  checked,
+  onChange,
+  label: label2,
+  count
+}) {
+  return /* @__PURE__ */ jsxs365("label", { className: "attribute-finder-toggle lf-flag", children: [
+    /* @__PURE__ */ jsx568("input", { type: "checkbox", checked, onChange }),
+    /* @__PURE__ */ jsx568("span", { children: label2 }),
+    count !== void 0 && /* @__PURE__ */ jsx568("span", { className: "attribute-finder-flag-count", children: count })
+  ] });
+}
+function SearchInput({
+  value,
+  onChange,
+  placeholder,
+  inputRef,
+  onKeyDown
+}) {
+  return /* @__PURE__ */ jsxs365("div", { className: "entity-search-input-wrap", children: [
+    /* @__PURE__ */ jsx568("span", { className: "entity-search-icon", children: "\u{1F50D}" }),
+    /* @__PURE__ */ jsx568(
+      "input",
+      {
+        ref: inputRef,
+        className: "entity-search-input",
+        type: "text",
+        placeholder,
+        value,
+        onChange: (e) => onChange(e.target.value),
+        onKeyDown,
+        autoFocus: true
+      }
+    ),
+    value && /* @__PURE__ */ jsx568("button", { className: "entity-search-clear", onClick: () => onChange(""), title: "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C", children: "\u2715" })
+  ] });
+}
+function DomainInput({
+  value,
+  onChange
+}) {
+  return /* @__PURE__ */ jsxs365("div", { className: "entity-search-input-wrap attribute-finder-ns-input", children: [
+    /* @__PURE__ */ jsx568(
+      "input",
+      {
+        className: "entity-search-input",
+        type: "text",
+        placeholder: "\u0447\u0430\u0441\u0442\u044C ID \u0434\u043E\u043C\u0435\u043D\u0430\u2026",
+        value,
+        onChange: (e) => onChange(e.target.value)
+      }
+    ),
+    value && /* @__PURE__ */ jsx568("button", { className: "entity-search-clear", onClick: () => onChange(""), title: "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C", children: "\u2715" })
+  ] });
+}
+function EmptyState4({ text: text2 }) {
+  return /* @__PURE__ */ jsx568("div", { className: "attribute-finder-empty", children: text2 });
+}
+function AttrUsageRef({
+  attrKey: attrKey2,
+  index,
+  onOpen
+}) {
+  const hash2 = attrKey2.indexOf("#");
+  const entFqid = hash2 >= 0 ? attrKey2.slice(0, hash2) : attrKey2;
+  const attrId = hash2 >= 0 ? attrKey2.slice(hash2 + 1) : "";
+  const ent = index.entitiesByFqid?.[entFqid.toLowerCase()];
+  const domain = entFqid.split("/")[0] || "";
+  const label2 = ent ? `${ent.entityId}${attrId ? `.${attrId}` : ""}` : attrKey2;
+  return /* @__PURE__ */ jsxs365(
+    "button",
+    {
+      className: "analysis-usage-ref",
+      title: `${attrKey2} \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML`,
+      onClick: () => onOpen(entFqid, domain),
+      children: [
+        /* @__PURE__ */ jsx568("span", { className: "analysis-usage-ref__name", children: label2 }),
+        /* @__PURE__ */ jsx568("span", { className: "analysis-usage-ref__domain", children: domain })
+      ]
+    }
+  );
+}
+function MoreButton({
+  shown,
+  total,
+  onMore
+}) {
+  if (shown >= total)
+    return null;
+  return /* @__PURE__ */ jsxs365("div", { className: "attribute-finder-more", children: [
+    "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E ",
+    shown,
+    " \u0438\u0437 ",
+    total,
+    ".",
+    " ",
+    /* @__PURE__ */ jsx568("button", { className: "btn btn--small", onClick: onMore, children: "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451" })
+  ] });
+}
+var init_analysis_ui = __esm({
+  "src/web/components/modals/analysis-ui.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_MIcon();
+    init_open_file();
+  }
+});
+
+// src/web/components/modals/DataTypeCatalogModal.tsx
+import { useDeferredValue as useDeferredValue9, useMemo as useMemo195, useState as useState186 } from "react";
+import { Fragment as Fragment125, jsx as jsx569, jsxs as jsxs366 } from "react/jsx-runtime";
+function DataTypeCatalogModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.dataTypeCatalogOpen);
+  const setOpen = useGraphStore((s) => s.setDataTypeCatalogOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const [tab, setTab] = useState186("types");
+  const [query, setQuery] = useState186("");
+  const deferredQuery = useDeferredValue9(query);
+  const [filters, setFilters] = useState186(EMPTY_DATATYPE_FILTERS);
+  const deferredDomain = useDeferredValue9(filters.domainQuery);
+  const [limit, setLimit] = useState186(300);
+  const [expanded, setExpanded] = useState186(/* @__PURE__ */ new Set());
+  const { collapsed, toggle } = useCollapsedGroups();
+  const usage = useMemo195(() => index ? buildDataTypeUsage(index) : /* @__PURE__ */ new Map(), [index]);
+  const seqUsage = useMemo195(() => index ? buildSequenceUsage(index) : /* @__PURE__ */ new Map(), [index]);
+  const effFilters = useMemo195(
+    () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
+    [filters, deferredQuery, deferredDomain]
+  );
+  const result = useMemo195(
+    () => index ? searchDataTypes(index, effFilters, usage, limit) : null,
+    [index, effFilters, usage, limit]
+  );
+  const seqResult = useMemo195(
+    () => index ? searchSequences(index, deferredQuery, deferredDomain, filters.onlyUnused, seqUsage, limit) : null,
+    [index, deferredQuery, deferredDomain, filters.onlyUnused, seqUsage, limit]
+  );
+  const toggleKind = (v) => setFilters((p) => {
+    const next = new Set(p.kinds);
+    const n = v.toLowerCase();
+    if (next.has(n))
+      next.delete(n);
+    else
+      next.add(n);
+    return { ...p, kinds: next };
+  });
+  const toggleExp = (key) => setExpanded((p) => {
+    const next = new Set(p);
+    if (next.has(key))
+      next.delete(key);
+    else
+      next.add(key);
+    return next;
+  });
+  const badge = tab === "types" ? result?.total : seqResult?.total;
+  return /* @__PURE__ */ jsxs366(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "data_object",
+      title: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u0442\u0438\u043F\u043E\u0432 \u0434\u0430\u043D\u043D\u044B\u0445",
+      badge,
+      tabs: [
+        { id: "types", label: "\u0422\u0438\u043F\u044B \u0434\u0430\u043D\u043D\u044B\u0445", icon: "data_object" },
+        { id: "sequences", label: "\u041F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438", icon: "linear_scale" }
+      ],
+      activeTab: tab,
+      onTab: (t) => {
+        setTab(t);
+        setLimit(300);
+      },
+      children: [
+        loading && /* @__PURE__ */ jsx569("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx569("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx569("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs366("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && /* @__PURE__ */ jsxs366("div", { className: "entity-hierarchy-body", children: [
+          /* @__PURE__ */ jsxs366("div", { className: "attribute-filters", children: [
+            /* @__PURE__ */ jsx569(SearchInput, { value: query, onChange: setQuery, placeholder: tab === "types" ? "id, \u0438\u043C\u044F \u0442\u0438\u043F\u0430\u2026" : "id \u043F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438\u2026" }),
+            /* @__PURE__ */ jsxs366("div", { className: "entity-catalog-filter-body", children: [
+              hasActiveDataTypeFilters(filters) && /* @__PURE__ */ jsxs366("button", { className: "btn btn--small attribute-finder-reset", onClick: () => {
+                setFilters(EMPTY_DATATYPE_FILTERS);
+                setQuery("");
+              }, children: [
+                /* @__PURE__ */ jsx569(MIcon, { name: "filter_alt_off", size: "sm" }),
+                " \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+              ] }),
+              /* @__PURE__ */ jsx569(FilterGroup4, { id: "domain", icon: "category", title: "\u0414\u043E\u043C\u0435\u043D", activeCount: filters.domainQuery.trim() ? 1 : 0, collapsed: collapsed.has("domain"), onToggle: toggle, children: /* @__PURE__ */ jsx569(DomainInput, { value: filters.domainQuery, onChange: (v) => setFilters((p) => ({ ...p, domainQuery: v })) }) }),
+              tab === "types" && result && /* @__PURE__ */ jsx569(FilterGroup4, { id: "kinds", icon: "category", title: "\u0412\u0438\u0434 \u0442\u0438\u043F\u0430", activeCount: filters.kinds.size, collapsed: collapsed.has("kinds"), onToggle: toggle, children: /* @__PURE__ */ jsx569(Chips, { items: result.facets.kinds, onToggle: toggleKind }) }),
+              /* @__PURE__ */ jsxs366(FilterGroup4, { id: "flags", icon: "tune", title: "\u0421\u0432\u043E\u0439\u0441\u0442\u0432\u0430", activeCount: (filters.onlyUnused ? 1 : 0) + (filters.onlyDuplicates ? 1 : 0), collapsed: collapsed.has("flags"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsx569(Flag, { checked: filters.onlyUnused, onChange: () => setFilters((p) => ({ ...p, onlyUnused: !p.onlyUnused })), label: "\u041D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F", count: tab === "types" ? result?.facets.flags.unused : void 0 }),
+                tab === "types" && /* @__PURE__ */ jsx569(Flag, { checked: filters.onlyDuplicates, onChange: () => setFilters((p) => ({ ...p, onlyDuplicates: !p.onlyDuplicates })), label: "\u0414\u0443\u0431\u043B\u0438 \u0432 \u0434\u0440\u0443\u0433\u0438\u0445 \u0434\u043E\u043C\u0435\u043D\u0430\u0445", count: result?.facets.flags.duplicates })
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx569("div", { className: "attribute-panel", children: /* @__PURE__ */ jsxs366("div", { className: "attribute-hits", children: [
+            tab === "types" && result && /* @__PURE__ */ jsxs366(Fragment125, { children: [
+              result.hits.length === 0 && /* @__PURE__ */ jsx569(EmptyState4, { text: "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+              result.hits.map((h) => {
+                const t = h.record;
+                const isExp = expanded.has(h.key);
+                const members = t.kind === "Enum" ? t.values : t.kind === "Workflow" ? t.statuses : t.columns;
+                return /* @__PURE__ */ jsxs366("div", { className: "lf-card", children: [
+                  /* @__PURE__ */ jsxs366("div", { className: "lf-card__row", children: [
+                    /* @__PURE__ */ jsx569("button", { className: "lf-card__id", onClick: () => openYaml(`${t.domainId}/${t.id}`, t.domainId), children: t.id }),
+                    t.name && /* @__PURE__ */ jsx569("span", { className: "lf-card__name", children: t.name }),
+                    /* @__PURE__ */ jsx569("span", { className: "lf-card__type", children: t.kind }),
+                    h.usageCount === 0 && /* @__PURE__ */ jsx569("span", { className: "lf-card__badge lf-card__badge--warn", children: "\u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F" }),
+                    h.duplicateDomains.length > 0 && /* @__PURE__ */ jsxs366("span", { className: "lf-card__badge", title: h.duplicateDomains.join(", "), children: [
+                      "\u0434\u0443\u0431\u043B\u044C \u0432 ",
+                      h.duplicateDomains.length,
+                      " \u0434\u043E\u043C\u0435\u043D\u0430\u0445"
+                    ] }),
+                    /* @__PURE__ */ jsx569("span", { className: "lf-card__domain", children: t.domainId })
+                  ] }),
+                  /* @__PURE__ */ jsxs366("div", { className: "lf-card__row lf-card__sides", children: [
+                    /* @__PURE__ */ jsxs366("span", { className: "lf-card__badge", children: [
+                      "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u0439: ",
+                      h.usageCount
+                    ] }),
+                    members && /* @__PURE__ */ jsxs366("span", { className: "lf-card__badge", children: [
+                      t.kind === "Enum" ? "\u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0439" : t.kind === "Workflow" ? "\u0441\u0442\u0430\u0442\u0443\u0441\u043E\u0432" : "\u043A\u043E\u043B\u043E\u043D\u043E\u043A",
+                      ": ",
+                      members.length
+                    ] }),
+                    /* @__PURE__ */ jsxs366("div", { className: "lf-card__actions", children: [
+                      /* @__PURE__ */ jsx569("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(`${t.domainId}/${t.id}`), children: /* @__PURE__ */ jsx569(MIcon, { name: "content_copy", size: "sm" }) }),
+                      /* @__PURE__ */ jsx569("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(`${t.domainId}/${t.id}`, t.domainId), children: /* @__PURE__ */ jsx569(MIcon, { name: "code", size: "sm" }) }),
+                      /* @__PURE__ */ jsx569("button", { className: "btn btn--icon btn--small", title: "\u041F\u043E\u0434\u0440\u043E\u0431\u043D\u0435\u0435", onClick: () => toggleExp(h.key), children: /* @__PURE__ */ jsx569(MIcon, { name: isExp ? "expand_less" : "expand_more", size: "sm" }) })
+                    ] })
+                  ] }),
+                  isExp && /* @__PURE__ */ jsxs366("div", { className: "lf-card__details", children: [
+                    members && members.length > 0 && /* @__PURE__ */ jsxs366("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx569("div", { className: "lf-card__detail-title", children: t.kind === "Enum" ? "\u0417\u043D\u0430\u0447\u0435\u043D\u0438\u044F" : t.kind === "Workflow" ? "\u0421\u0442\u0430\u0442\u0443\u0441\u044B" : "\u041A\u043E\u043B\u043E\u043D\u043A\u0438" }),
+                      /* @__PURE__ */ jsx569("div", { className: "lf-card__detail-line", children: members.join(", ") })
+                    ] }),
+                    t.kind === "Workflow" && t.transitions && /* @__PURE__ */ jsxs366("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsxs366("div", { className: "lf-card__detail-title", children: [
+                        "\u041F\u0435\u0440\u0435\u0445\u043E\u0434\u044B (",
+                        t.transitions.length,
+                        ")"
+                      ] }),
+                      /* @__PURE__ */ jsx569("div", { className: "lf-card__detail-line", children: t.transitions.map((tr) => `${tr.from} \u2192 ${tr.to}`).join("; ") })
+                    ] }),
+                    h.usedBy.length > 0 && /* @__PURE__ */ jsxs366("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsxs366("div", { className: "lf-card__detail-title", children: [
+                        "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0442 (",
+                        h.usageCount,
+                        ")"
+                      ] }),
+                      h.usedBy.map((k) => /* @__PURE__ */ jsx569(AttrUsageRef, { attrKey: k, index, onOpen: openYaml }, k))
+                    ] }),
+                    h.duplicateDomains.length > 0 && /* @__PURE__ */ jsxs366("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx569("div", { className: "lf-card__detail-title", children: "\u0414\u0443\u0431\u043B\u0438 \u0432 \u0434\u043E\u043C\u0435\u043D\u0430\u0445" }),
+                      /* @__PURE__ */ jsx569("div", { className: "lf-card__detail-line", children: h.duplicateDomains.join(", ") })
+                    ] })
+                  ] })
+                ] }, h.key);
+              }),
+              /* @__PURE__ */ jsx569(MoreButton, { shown: result.hits.length, total: result.total, onMore: () => setLimit((l) => l + 300) })
+            ] }),
+            tab === "sequences" && seqResult && /* @__PURE__ */ jsxs366(Fragment125, { children: [
+              seqResult.hits.length === 0 && /* @__PURE__ */ jsx569(EmptyState4, { text: "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+              seqResult.hits.map((h) => {
+                const s = h.record;
+                const isExp = expanded.has(h.key);
+                return /* @__PURE__ */ jsxs366("div", { className: "lf-card", children: [
+                  /* @__PURE__ */ jsxs366("div", { className: "lf-card__row", children: [
+                    /* @__PURE__ */ jsx569("button", { className: "lf-card__id", onClick: () => openYaml(`${s.domainId}/${s.id}`, s.domainId), children: s.id }),
+                    /* @__PURE__ */ jsxs366("span", { className: "lf-card__type", children: [
+                      "startFrom: ",
+                      s.startFrom
+                    ] }),
+                    h.usageCount === 0 && /* @__PURE__ */ jsx569("span", { className: "lf-card__badge lf-card__badge--warn", children: "\u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F" }),
+                    /* @__PURE__ */ jsx569("span", { className: "lf-card__domain", children: s.domainId })
+                  ] }),
+                  /* @__PURE__ */ jsxs366("div", { className: "lf-card__row lf-card__sides", children: [
+                    /* @__PURE__ */ jsxs366("span", { className: "lf-card__badge", children: [
+                      "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u0439: ",
+                      h.usageCount
+                    ] }),
+                    /* @__PURE__ */ jsxs366("div", { className: "lf-card__actions", children: [
+                      /* @__PURE__ */ jsx569("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(`${s.domainId}/${s.id}`), children: /* @__PURE__ */ jsx569(MIcon, { name: "content_copy", size: "sm" }) }),
+                      /* @__PURE__ */ jsx569("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(`${s.domainId}/${s.id}`, s.domainId), children: /* @__PURE__ */ jsx569(MIcon, { name: "code", size: "sm" }) }),
+                      h.usedBy.length > 0 && /* @__PURE__ */ jsx569("button", { className: "btn btn--icon btn--small", title: "\u041F\u043E\u0434\u0440\u043E\u0431\u043D\u0435\u0435", onClick: () => toggleExp(h.key), children: /* @__PURE__ */ jsx569(MIcon, { name: isExp ? "expand_less" : "expand_more", size: "sm" }) })
+                    ] })
+                  ] }),
+                  isExp && h.usedBy.length > 0 && /* @__PURE__ */ jsx569("div", { className: "lf-card__details", children: /* @__PURE__ */ jsxs366("div", { className: "lf-card__detail-block", children: [
+                    /* @__PURE__ */ jsx569("div", { className: "lf-card__detail-title", children: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0442" }),
+                    h.usedBy.map((k) => /* @__PURE__ */ jsx569(AttrUsageRef, { attrKey: k, index, onOpen: openYaml }, k))
+                  ] }) })
+                ] }, h.key);
+              }),
+              /* @__PURE__ */ jsx569(MoreButton, { shown: seqResult.hits.length, total: seqResult.total, onMore: () => setLimit((l) => l + 300) })
+            ] })
+          ] }) })
+        ] })
+      ]
+    }
+  );
+}
+var init_DataTypeCatalogModal = __esm({
+  "src/web/components/modals/DataTypeCatalogModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_datatype_catalog();
+    init_analysis_ui();
+  }
+});
+
+// src/web/lib/model/model-cleanup.ts
+function buildCleanupReport(index) {
+  const sections = [];
+  const orph = index.orphans;
+  sections.push({
+    id: "dataTypes",
+    label: "\u0422\u0438\u043F\u044B \u0434\u0430\u043D\u043D\u044B\u0445",
+    icon: "data_object",
+    items: (orph?.dataTypes || []).map(
+      (d) => item("dataTypes", d.domainId, d.id, d.name, d.kind)
+    )
+  });
+  sections.push({
+    id: "sequences",
+    label: "\u041F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438",
+    icon: "linear_scale",
+    items: (orph?.sequences || []).map(
+      (s) => item("sequences", s.domainId, s.id, "", `startFrom: ${s.startFrom}`)
+    )
+  });
+  sections.push({
+    id: "views",
+    label: "\u041F\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0438\u044F",
+    icon: "view_quilt",
+    items: (orph?.views || []).map(
+      (v) => item("views", v.domainId, v.id, "", v.type + (v.entity ? ` \xB7 ${v.entity}` : ""))
+    )
+  });
+  sections.push({
+    id: "actions",
+    label: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F",
+    icon: "bolt",
+    items: (orph?.actions || []).map(
+      (a) => item("actions", a.domainId, a.id, a.name, a.type)
+    )
+  });
+  sections.push({
+    id: "medias",
+    label: "\u0418\u043A\u043E\u043D\u043A\u0438",
+    icon: "image",
+    items: (orph?.medias || []).map(
+      (m) => item("medias", m.domainId, m.id, m.iconName || "", "media")
+    )
+  });
+  const usageIndex = buildLinkageUsageIndex(index);
+  sections.push({
+    id: "linkages",
+    label: "\u0421\u0432\u044F\u0437\u0438",
+    icon: "hub",
+    items: index.entityLinkages.filter((l) => !usageIndex.has(linkageKey(l.domainId, l.id))).map(
+      (l) => item("linkages", l.domainId, l.id, l.name, `${l.type} \xB7 ${l.side1Fqid} \u2194 ${l.side2Fqid}`)
+    )
+  });
+  const usedPresetsByDomain = /* @__PURE__ */ new Map();
+  const markPreset = (domainId, ref) => {
+    const d = domainId.toLowerCase();
+    const id = (ref || "").toLowerCase();
+    if (!id)
+      return;
+    const set3 = usedPresetsByDomain.get(d) || /* @__PURE__ */ new Set();
+    set3.add(id);
+    usedPresetsByDomain.set(d, set3);
+  };
+  for (const r of index.uiRules || []) {
+    for (const p of r.presets || [])
+      markPreset(r.domainId, p);
+    for (const w of r.widgets || [])
+      for (const p of w.presets || [])
+        markPreset(r.domainId, p);
+    for (const g of r.groups || [])
+      for (const p of g.presets || [])
+        markPreset(r.domainId, p);
+    for (const c of r.columns || [])
+      for (const p of c.presets || [])
+        markPreset(r.domainId, p);
+  }
+  sections.push({
+    id: "uiPresets",
+    label: "\u041F\u0440\u0435\u0441\u0435\u0442\u044B UI",
+    icon: "palette",
+    items: (index.uiPresets || []).filter((p) => !usedPresetsByDomain.get(p.domainId.toLowerCase())?.has(p.id.toLowerCase())).map((p) => item("uiPresets", p.domainId, p.id, p.name, "\u043F\u0440\u0435\u0441\u0435\u0442"))
+  });
+  sections.push({
+    id: "attributes",
+    label: "\u0410\u0442\u0440\u0438\u0431\u0443\u0442\u044B",
+    icon: "tag",
+    items: (index.stats?.attributesWithoutViews || []).map(
+      (a) => item("attributes", a.entityFqid.split("/")[0], a.attributeId, a.name, `${a.entityFqid} \xB7 ${a.dataType}`)
+    )
+  });
+  const st = index.stats;
+  const issues = [];
+  if (st) {
+    if (st.orphanEntities?.length)
+      issues.push({ kind: "orphanEntities", label: "\u0421\u0443\u0449\u043D\u043E\u0441\u0442\u0438-\u0441\u0438\u0440\u043E\u0442\u044B (\u0431\u0435\u0437 \u0441\u0432\u044F\u0437\u0435\u0439 \u0438 \u043D\u0430\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u044F)", count: st.orphanEntities.length, details: st.orphanEntities });
+    if (st.duplicateEntityIds?.length)
+      issues.push({ kind: "duplicateEntityIds", label: "\u041E\u0434\u0438\u043D\u0430\u043A\u043E\u0432\u044B\u0435 entityId \u0432 \u0440\u0430\u0437\u043D\u044B\u0445 \u0434\u043E\u043C\u0435\u043D\u0430\u0445", count: st.duplicateEntityIds.length, details: st.duplicateEntityIds.map((d) => `${d.entityId}: ${d.domains.join(", ")}`) });
+    if (st.unknownReferences?.length)
+      issues.push({ kind: "unknownReferences", label: "\u0421\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u043D\u0435\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438", count: st.unknownReferences.length, details: st.unknownReferences.map((r) => `${r.from} \u2192 ${r.ref} (${r.kind})`) });
+    if (st.mixinConflicts?.length)
+      issues.push({ kind: "mixinConflicts", label: "\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442\u044B \u043F\u0440\u0438\u043C\u0435\u0441\u0435\u0439 (\u043E\u0434\u043D\u0438 \u0432\u043A\u043B\u0430\u0434\u043A\u0438)", count: st.mixinConflicts.length, details: st.mixinConflicts.map((m) => `${m.targetFqid}: ${m.addedTabs.join(", ")}`) });
+    if (st.emptyDomains?.length)
+      issues.push({ kind: "emptyDomains", label: "\u0414\u043E\u043C\u0435\u043D\u044B \u0431\u0435\u0437 \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0445 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439", count: st.emptyDomains.length, details: st.emptyDomains });
+    if (st.entitiesWithoutAttributes?.length)
+      issues.push({ kind: "entitiesWithoutAttributes", label: "\u0421\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u0431\u0435\u0437 \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0445 \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u043E\u0432", count: st.entitiesWithoutAttributes.length, details: st.entitiesWithoutAttributes });
+    if (st.circularInheritance?.length)
+      issues.push({ kind: "circularInheritance", label: "\u0426\u0438\u043A\u043B\u044B \u043D\u0430\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u044F", count: st.circularInheritance.length, details: st.circularInheritance });
+  }
+  const total = sections.reduce((n, s) => n + s.items.length, 0);
+  return { sections, issues, total };
+}
+var item;
+var init_model_cleanup = __esm({
+  "src/web/lib/model/model-cleanup.ts"() {
+    "use strict";
+    init_linkage_usages();
+    item = (section, domainId, id, name, hint) => ({
+      section,
+      id,
+      domainId,
+      fqid: `${domainId}/${id}`,
+      name: name || id,
+      hint
+    });
+  }
+});
+
+// src/web/components/modals/ModelCleanupModal.tsx
+import { useDeferredValue as useDeferredValue10, useMemo as useMemo196, useState as useState187 } from "react";
+import { jsx as jsx570, jsxs as jsxs367 } from "react/jsx-runtime";
+function cleanupJump(detail) {
+  const fq = detail.match(/[a-z0-9.-]+\/[A-Za-z0-9_-]+/i);
+  if (fq)
+    return { fqid: fq[0], domainId: fq[0].split("/")[0] };
+  const dm = detail.match(/^[a-z0-9.-]+\.[a-z]{2,}/i);
+  if (dm)
+    return { fqid: dm[0], domainId: dm[0] };
+  return null;
+}
+function ModelCleanupModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.modelCleanupOpen);
+  const setOpen = useGraphStore((s) => s.setModelCleanupOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const [query, setQuery] = useState187("");
+  const deferredQuery = useDeferredValue10(query);
+  const [domainQuery, setDomainQuery] = useState187("");
+  const deferredDomain = useDeferredValue10(domainQuery);
+  const [sections, setSections] = useState187(/* @__PURE__ */ new Set());
+  const [limit, setLimit] = useState187(300);
+  const [showIssues, setShowIssues] = useState187(true);
+  const { collapsed, toggle } = useCollapsedGroups();
+  const report = useMemo196(() => index ? buildCleanupReport(index) : null, [index]);
+  const sectionCounts = useMemo196(() => {
+    const m = /* @__PURE__ */ new Map();
+    for (const s of report?.sections || [])
+      m.set(s.id, s.items.length);
+    return m;
+  }, [report]);
+  const items = useMemo196(() => {
+    if (!report)
+      return [];
+    const q = deferredQuery.trim().toLowerCase();
+    const dq = deferredDomain.trim().toLowerCase();
+    const out = [];
+    for (const s of report.sections) {
+      if (sections.size > 0 && !sections.has(s.id))
+        continue;
+      for (const it of s.items) {
+        if (dq && !it.domainId.toLowerCase().includes(dq))
+          continue;
+        if (q && !`${it.id} ${it.name} ${it.hint}`.toLowerCase().includes(q))
+          continue;
+        out.push(it);
+      }
+    }
+    return out;
+  }, [report, sections, deferredQuery, deferredDomain]);
+  const toggleSection = (id) => setSections((p) => {
+    const next = new Set(p);
+    if (next.has(id))
+      next.delete(id);
+    else
+      next.add(id);
+    return next;
+  });
+  const sectionLabel = (id) => report?.sections.find((s) => s.id === id)?.label || id;
+  const sectionIcon = (id) => report?.sections.find((s) => s.id === id)?.icon || "label";
+  return /* @__PURE__ */ jsxs367(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "cleaning_services",
+      title: "\u0427\u0438\u0441\u0442\u043A\u0430 \u043C\u043E\u0434\u0435\u043B\u0438",
+      badge: report ? `${report.total} \u043D\u0435\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u043C\u044B\u0445` : void 0,
+      children: [
+        loading && /* @__PURE__ */ jsx570("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx570("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx570("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs367("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && report && /* @__PURE__ */ jsxs367("div", { className: "entity-hierarchy-body", children: [
+          /* @__PURE__ */ jsxs367("div", { className: "attribute-filters", children: [
+            /* @__PURE__ */ jsx570(SearchInput, { value: query, onChange: setQuery, placeholder: "id, \u0438\u043C\u044F \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u0430\u2026" }),
+            /* @__PURE__ */ jsxs367("div", { className: "entity-catalog-filter-body", children: [
+              (sections.size > 0 || query || domainQuery) && /* @__PURE__ */ jsxs367("button", { className: "btn btn--small attribute-finder-reset", onClick: () => {
+                setSections(/* @__PURE__ */ new Set());
+                setQuery("");
+                setDomainQuery("");
+              }, children: [
+                /* @__PURE__ */ jsx570(MIcon, { name: "filter_alt_off", size: "sm" }),
+                " \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+              ] }),
+              /* @__PURE__ */ jsx570(FilterGroup4, { id: "domain", icon: "category", title: "\u0414\u043E\u043C\u0435\u043D", activeCount: domainQuery.trim() ? 1 : 0, collapsed: collapsed.has("domain"), onToggle: toggle, children: /* @__PURE__ */ jsx570(DomainInput, { value: domainQuery, onChange: setDomainQuery }) }),
+              /* @__PURE__ */ jsx570(FilterGroup4, { id: "sections", icon: "folder", title: "\u0421\u0435\u043A\u0446\u0438\u0438", activeCount: sections.size, collapsed: collapsed.has("sections"), onToggle: toggle, children: /* @__PURE__ */ jsx570("div", { className: "entity-catalog-chips entity-catalog-chips--scrollable", children: report.sections.map((s) => /* @__PURE__ */ jsxs367(
+                "button",
+                {
+                  type: "button",
+                  className: "entity-catalog-chip" + (sections.has(s.id) ? " active" : ""),
+                  onClick: () => toggleSection(s.id),
+                  children: [
+                    /* @__PURE__ */ jsx570("span", { className: "entity-catalog-chip__label", children: s.label }),
+                    /* @__PURE__ */ jsx570("span", { className: "entity-catalog-chip__count", children: s.items.length })
+                  ]
+                },
+                s.id
+              )) }) }),
+              /* @__PURE__ */ jsxs367(FilterGroup4, { id: "issues", icon: "report", title: "\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u044B \u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u044B", activeCount: report.issues.length, collapsed: collapsed.has("issues"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsx570(Flag, { checked: showIssues, onChange: () => setShowIssues((v) => !v), label: "\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u0441\u0432\u043E\u0434\u043A\u0438" }),
+                report.issues.map((i) => /* @__PURE__ */ jsxs367("div", { className: "cleanup-issue", children: [
+                  /* @__PURE__ */ jsx570("span", { className: "cleanup-issue__label", children: i.label }),
+                  /* @__PURE__ */ jsx570("span", { className: "attribute-finder-flag-count", children: i.count })
+                ] }, i.kind))
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxs367("div", { className: "attribute-panel", children: [
+            /* @__PURE__ */ jsxs367("div", { className: "attribute-finder-toolbar", children: [
+              /* @__PURE__ */ jsxs367("span", { className: "attribute-finder-toolbar__label", children: [
+                "\u041D\u0435\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u043C\u044B\u0445: ",
+                items.length
+              ] }),
+              /* @__PURE__ */ jsx570("div", { className: "attribute-finder-actions", children: /* @__PURE__ */ jsxs367(
+                "button",
+                {
+                  className: "btn btn--small",
+                  disabled: items.length === 0,
+                  title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0441\u043F\u0438\u0441\u043E\u043A \u0432 Markdown",
+                  onClick: () => {
+                    const lines = ["# \u0427\u0438\u0441\u0442\u043A\u0430 \u043C\u043E\u0434\u0435\u043B\u0438 \u2014 \u043D\u0435\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u043C\u044B\u0435 \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u044B", "", `\u0412\u0441\u0435\u0433\u043E: ${items.length}`, ""];
+                    for (const s of report.sections) {
+                      const group = items.filter((it) => it.section === s.id);
+                      if (!group.length)
+                        continue;
+                      lines.push(`## ${s.label} (${group.length})`);
+                      for (const it of group)
+                        lines.push(`- \`${it.fqid}\`${it.name && it.name !== it.id ? ` \u2014 ${it.name}` : ""}${it.hint ? ` (${it.hint})` : ""}`);
+                      lines.push("");
+                    }
+                    copyToClipboard(lines.join("\n"), "Markdown-\u0441\u043F\u0438\u0441\u043E\u043A \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D");
+                  },
+                  children: [
+                    /* @__PURE__ */ jsx570(MIcon, { name: "description", size: "sm" }),
+                    " Markdown"
+                  ]
+                }
+              ) })
+            ] }),
+            /* @__PURE__ */ jsxs367("div", { className: "attribute-hits", children: [
+              showIssues && report.issues.length > 0 && /* @__PURE__ */ jsx570("div", { className: "cleanup-issues", children: report.issues.map((i) => /* @__PURE__ */ jsxs367("details", { className: "cleanup-issue-card", children: [
+                /* @__PURE__ */ jsxs367("summary", { children: [
+                  /* @__PURE__ */ jsx570(MIcon, { name: "warning", size: "sm" }),
+                  /* @__PURE__ */ jsx570("span", { className: "cleanup-issue-card__label", children: i.label }),
+                  /* @__PURE__ */ jsx570("span", { className: "help-modal__badge", children: i.count })
+                ] }),
+                /* @__PURE__ */ jsxs367("div", { className: "cleanup-issue-card__body", children: [
+                  i.details.slice(0, 50).map((d, k) => {
+                    const jump = cleanupJump(d);
+                    return jump ? /* @__PURE__ */ jsx570(
+                      "button",
+                      {
+                        className: "cleanup-issue-card__line cleanup-issue-card__line--link",
+                        title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML",
+                        onClick: () => openYaml(jump.fqid, jump.domainId),
+                        children: d
+                      },
+                      k
+                    ) : /* @__PURE__ */ jsx570("div", { className: "cleanup-issue-card__line", children: d }, k);
+                  }),
+                  i.details.length > 50 && /* @__PURE__ */ jsxs367("div", { className: "cleanup-issue-card__line", children: [
+                    "\u2026\u0438 \u0435\u0449\u0451 ",
+                    i.details.length - 50
+                  ] })
+                ] })
+              ] }, i.kind)) }),
+              items.length === 0 && /* @__PURE__ */ jsx570(EmptyState4, { text: "\u041D\u0435\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u043C\u044B\u0445 \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E \u2014 \u043C\u043E\u0434\u0435\u043B\u044C \u0432 \u043F\u043E\u0440\u044F\u0434\u043A\u0435." }),
+              items.slice(0, limit).map((it, i) => /* @__PURE__ */ jsxs367("div", { className: "lf-card", children: [
+                /* @__PURE__ */ jsxs367("div", { className: "lf-card__row", children: [
+                  /* @__PURE__ */ jsxs367("span", { className: "cleanup-section-badge", title: sectionLabel(it.section), children: [
+                    /* @__PURE__ */ jsx570(MIcon, { name: sectionIcon(it.section), size: "sm" }),
+                    " ",
+                    sectionLabel(it.section)
+                  ] }),
+                  /* @__PURE__ */ jsx570("button", { className: "lf-card__id", onClick: () => openYaml(it.fqid, it.domainId), children: it.id }),
+                  it.name && it.name !== it.id && /* @__PURE__ */ jsx570("span", { className: "lf-card__name", children: it.name }),
+                  /* @__PURE__ */ jsx570("span", { className: "lf-card__domain", children: it.domainId })
+                ] }),
+                /* @__PURE__ */ jsxs367("div", { className: "lf-card__row lf-card__sides", children: [
+                  /* @__PURE__ */ jsx570("span", { className: "lf-card__match", children: it.hint }),
+                  /* @__PURE__ */ jsxs367("div", { className: "lf-card__actions", children: [
+                    /* @__PURE__ */ jsx570("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(it.fqid), children: /* @__PURE__ */ jsx570(MIcon, { name: "content_copy", size: "sm" }) }),
+                    /* @__PURE__ */ jsx570("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(it.fqid, it.domainId), children: /* @__PURE__ */ jsx570(MIcon, { name: "code", size: "sm" }) })
+                  ] })
+                ] })
+              ] }, `${it.section}-${it.fqid}-${i}`)),
+              /* @__PURE__ */ jsx570(MoreButton, { shown: Math.min(limit, items.length), total: items.length, onMore: () => setLimit((l) => l + 300) })
+            ] })
+          ] })
+        ] })
+      ]
+    }
+  );
+}
+var init_ModelCleanupModal = __esm({
+  "src/web/components/modals/ModelCleanupModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_model_cleanup();
+    init_analysis_ui();
+  }
+});
+
+// src/web/lib/model/datarules-map.ts
+function conditionKindOf(r) {
+  if (r.condition === true)
+    return "always";
+  if (r.condition === false)
+    return "never";
+  return "rql";
+}
+function rqlComplexity(src) {
+  if (!src)
+    return 0;
+  const calls = (src.match(/[A-Za-z_]\w*\s*\(/g) || []).length;
+  let depth = 0;
+  let max = 0;
+  for (const ch of src) {
+    if (ch === "(") {
+      depth++;
+      max = Math.max(max, depth);
+    } else if (ch === ")")
+      depth = Math.max(0, depth - 1);
+  }
+  return calls + max + Math.floor(src.length / 60);
+}
+function groupOf(r) {
+  if (r.target === "linkage" && r.linkage) {
+    const ref = r.linkage.toLowerCase();
+    const domainId2 = ref.includes("/") ? ref.slice(0, ref.indexOf("/")) : r.domainId;
+    const id2 = ref.includes("/") ? ref.slice(ref.lastIndexOf("/") + 1) : ref;
+    return { key: `${domainId2}#${id2}`, name: id2, domainId: domainId2 };
+  }
+  const ent = (r.entity || "").toLowerCase();
+  const domainId = ent.includes("/") ? ent.slice(0, ent.indexOf("/")) : r.domainId;
+  const id = ent.includes("/") ? ent.slice(ent.lastIndexOf("/") + 1) : ent;
+  return { key: `${domainId}#${id || "\u2014"}`, name: id || "\u2014", domainId };
+}
+function affectedAttrs(r) {
+  const out = [];
+  if (r.attribute)
+    out.push(r.attribute.toLowerCase());
+  for (const a of r.attributes || [])
+    if (a.attribute)
+      out.push(a.attribute.toLowerCase());
+  const nested = r.nested;
+  for (const a of nested?.attributes || [])
+    if (a.attribute)
+      out.push(a.attribute.toLowerCase());
+  return out.length ? out : ["*"];
+}
+function buildDataRulesMap(index, filters) {
+  const q = filters.query.trim().toLowerCase();
+  const domainQ = filters.domainQuery.trim().toLowerCase();
+  const hits = [];
+  for (const r of index.dataRules || []) {
+    if (domainQ && !r.domainId.toLowerCase().includes(domainQ))
+      continue;
+    if (filters.effects.size > 0 && !filters.effects.has((r.effect || "").toLowerCase()))
+      continue;
+    if (filters.targets.size > 0 && !filters.targets.has((r.target || "").toLowerCase()))
+      continue;
+    const ck = conditionKindOf(r);
+    if (filters.condition && ck !== filters.condition)
+      continue;
+    if (q) {
+      const hay = `${r.id} ${r.name} ${r.description} ${r.entity || ""} ${r.linkage || ""}`.toLowerCase();
+      if (!hay.includes(q))
+        continue;
+    }
+    const g = groupOf(r);
+    hits.push({
+      key: `${r.domainId}#${r.id}`,
+      record: r,
+      conditionKind: ck,
+      complexity: ck === "rql" ? rqlComplexity(String(r.condition)) : 0,
+      groupKey: g.key,
+      groupName: g.name
+    });
+  }
+  const byGroup = /* @__PURE__ */ new Map();
+  for (const h of hits) {
+    const list2 = byGroup.get(h.groupKey);
+    if (list2)
+      list2.push(h);
+    else
+      byGroup.set(h.groupKey, [h]);
+  }
+  const groups = [];
+  let conflicts = 0;
+  for (const [key, rules] of byGroup) {
+    const effects = {};
+    const attrEffects = /* @__PURE__ */ new Map();
+    for (const h of rules) {
+      const eff = (h.record.effect || "").toLowerCase();
+      effects[eff] = (effects[eff] || 0) + 1;
+      for (const attr of affectedAttrs(h.record)) {
+        const set3 = attrEffects.get(attr) || /* @__PURE__ */ new Set();
+        set3.add(eff);
+        attrEffects.set(attr, set3);
+      }
+    }
+    let conflict = false;
+    for (const set3 of attrEffects.values()) {
+      if (set3.has("allowed") && set3.has("default"))
+        conflict = true;
+    }
+    if (conflict)
+      conflicts++;
+    if (filters.onlyConflicts && !conflict)
+      continue;
+    rules.sort((a, b) => b.complexity - a.complexity || a.record.id.localeCompare(b.record.id));
+    const domainId = rules[0].record.domainId;
+    groups.push({ key, domainId, name: rules[0].groupName, rules, effects, conflict });
+  }
+  groups.sort((a, b) => b.rules.length - a.rules.length || a.key.localeCompare(b.key));
+  const stats = {
+    total: hits.length,
+    byEffect: {},
+    byTarget: {},
+    always: hits.filter((h) => h.conditionKind === "always").length,
+    never: hits.filter((h) => h.conditionKind === "never").length,
+    conflicts
+  };
+  for (const h of hits) {
+    const eff = (h.record.effect || "").toLowerCase();
+    stats.byEffect[eff] = (stats.byEffect[eff] || 0) + 1;
+    const tg = (h.record.target || "").toLowerCase();
+    stats.byTarget[tg] = (stats.byTarget[tg] || 0) + 1;
+  }
+  return { groups, stats, total: hits.length };
+}
+var EMPTY_DATARULES_FILTERS;
+var init_datarules_map = __esm({
+  "src/web/lib/model/datarules-map.ts"() {
+    "use strict";
+    EMPTY_DATARULES_FILTERS = {
+      query: "",
+      domainQuery: "",
+      effects: /* @__PURE__ */ new Set(),
+      targets: /* @__PURE__ */ new Set(),
+      condition: "",
+      onlyConflicts: false
+    };
+  }
+});
+
+// src/web/components/modals/DataRulesMapModal.tsx
+import { useDeferredValue as useDeferredValue11, useMemo as useMemo197, useState as useState188 } from "react";
+import { jsx as jsx571, jsxs as jsxs368 } from "react/jsx-runtime";
+function DataRulesMapModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.dataRulesMapOpen);
+  const setOpen = useGraphStore((s) => s.setDataRulesMapOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const [query, setQuery] = useState188("");
+  const deferredQuery = useDeferredValue11(query);
+  const [filters, setFilters] = useState188(EMPTY_DATARULES_FILTERS);
+  const deferredDomain = useDeferredValue11(filters.domainQuery);
+  const [expanded, setExpanded] = useState188(/* @__PURE__ */ new Set());
+  const { collapsed, toggle } = useCollapsedGroups();
+  const effFilters = useMemo197(
+    () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
+    [filters, deferredQuery, deferredDomain]
+  );
+  const result = useMemo197(
+    () => index ? buildDataRulesMap(index, effFilters) : null,
+    [index, effFilters]
+  );
+  const effectChips = useMemo197(() => {
+    if (!result)
+      return [];
+    return Object.entries(result.stats.byEffect).map(([value, count]) => ({ value, count, active: filters.effects.has(value) })).sort((a, b) => b.count - a.count);
+  }, [result, filters.effects]);
+  const targetChips = useMemo197(() => {
+    if (!result)
+      return [];
+    return Object.entries(result.stats.byTarget).map(([value, count]) => ({ value, count, active: filters.targets.has(value) })).sort((a, b) => b.count - a.count);
+  }, [result, filters.targets]);
+  const toggleSet = (key, v) => setFilters((p) => {
+    const next = new Set(p[key]);
+    const n = v.toLowerCase();
+    if (next.has(n))
+      next.delete(n);
+    else
+      next.add(n);
+    return { ...p, [key]: next };
+  });
+  const toggleExp = (key) => setExpanded((p) => {
+    const next = new Set(p);
+    if (next.has(key))
+      next.delete(key);
+    else
+      next.add(key);
+    return next;
+  });
+  return /* @__PURE__ */ jsxs368(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "rule",
+      title: "\u041A\u0430\u0440\u0442\u0430 \u043F\u0440\u0430\u0432\u0438\u043B \u0434\u0430\u043D\u043D\u044B\u0445",
+      badge: result ? `${result.stats.total} \u043F\u0440\u0430\u0432\u0438\u043B` : void 0,
+      children: [
+        loading && /* @__PURE__ */ jsx571("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx571("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx571("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs368("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && result && /* @__PURE__ */ jsxs368("div", { className: "entity-hierarchy-body", children: [
+          /* @__PURE__ */ jsxs368("div", { className: "attribute-filters", children: [
+            /* @__PURE__ */ jsx571(SearchInput, { value: query, onChange: setQuery, placeholder: "id, \u0438\u043C\u044F, \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C\u2026" }),
+            /* @__PURE__ */ jsxs368("div", { className: "entity-catalog-filter-body", children: [
+              (filters.effects.size > 0 || filters.targets.size > 0 || filters.condition || filters.onlyConflicts || query || filters.domainQuery) && /* @__PURE__ */ jsxs368("button", { className: "btn btn--small attribute-finder-reset", onClick: () => {
+                setFilters(EMPTY_DATARULES_FILTERS);
+                setQuery("");
+              }, children: [
+                /* @__PURE__ */ jsx571(MIcon, { name: "filter_alt_off", size: "sm" }),
+                " \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+              ] }),
+              /* @__PURE__ */ jsx571(FilterGroup4, { id: "domain", icon: "category", title: "\u0414\u043E\u043C\u0435\u043D", activeCount: filters.domainQuery.trim() ? 1 : 0, collapsed: collapsed.has("domain"), onToggle: toggle, children: /* @__PURE__ */ jsx571(DomainInput, { value: filters.domainQuery, onChange: (v) => setFilters((p) => ({ ...p, domainQuery: v })) }) }),
+              /* @__PURE__ */ jsx571(FilterGroup4, { id: "effects", icon: "bolt", title: "\u042D\u0444\u0444\u0435\u043A\u0442", activeCount: filters.effects.size, collapsed: collapsed.has("effects"), onToggle: toggle, children: /* @__PURE__ */ jsx571(Chips, { items: effectChips, onToggle: (v) => toggleSet("effects", v) }) }),
+              /* @__PURE__ */ jsx571(FilterGroup4, { id: "targets", icon: "ads_click", title: "Target", activeCount: filters.targets.size, collapsed: collapsed.has("targets"), onToggle: toggle, children: /* @__PURE__ */ jsx571(Chips, { items: targetChips, onToggle: (v) => toggleSet("targets", v) }) }),
+              /* @__PURE__ */ jsxs368(FilterGroup4, { id: "condition", icon: "code", title: "\u0423\u0441\u043B\u043E\u0432\u0438\u0435", activeCount: filters.condition ? 1 : 0, collapsed: collapsed.has("condition"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsx571("div", { className: "lf-segmented", children: [["", "\u0412\u0441\u0435"], ["always", "\u0412\u0441\u0435\u0433\u0434\u0430"], ["never", "\u041D\u0438\u043A\u043E\u0433\u0434\u0430"], ["rql", "RQL"]].map(([v, l]) => /* @__PURE__ */ jsx571("button", { type: "button", className: "lf-segmented__btn" + (filters.condition === v ? " active" : ""), onClick: () => setFilters((p) => ({ ...p, condition: v })), children: l }, v)) }),
+                /* @__PURE__ */ jsxs368("div", { className: "cleanup-issue", children: [
+                  /* @__PURE__ */ jsx571("span", { className: "cleanup-issue__label", children: "\u0412\u0441\u0435\u0433\u0434\u0430 / \u043D\u0438\u043A\u043E\u0433\u0434\u0430" }),
+                  /* @__PURE__ */ jsxs368("span", { className: "attribute-finder-flag-count", children: [
+                    result.stats.always,
+                    " / ",
+                    result.stats.never
+                  ] })
+                ] })
+              ] }),
+              /* @__PURE__ */ jsx571(FilterGroup4, { id: "flags", icon: "report", title: "\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442\u044B", activeCount: filters.onlyConflicts ? 1 : 0, collapsed: collapsed.has("flags"), onToggle: toggle, children: /* @__PURE__ */ jsx571(Flag, { checked: filters.onlyConflicts, onChange: () => setFilters((p) => ({ ...p, onlyConflicts: !p.onlyConflicts })), label: "\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442 allowed + default", count: result.stats.conflicts }) })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx571("div", { className: "attribute-panel", children: /* @__PURE__ */ jsxs368("div", { className: "attribute-hits", children: [
+            result.groups.length === 0 && /* @__PURE__ */ jsx571(EmptyState4, { text: filters.onlyConflicts ? "\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442\u043E\u0432 allowed + default \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." : "\u041F\u0440\u0430\u0432\u0438\u043B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+            result.groups.map((g) => /* @__PURE__ */ jsxs368("div", { className: "analysis-group", children: [
+              /* @__PURE__ */ jsxs368("div", { className: "analysis-group__head", children: [
+                /* @__PURE__ */ jsxs368("button", { className: "analysis-group__title", onClick: () => openYaml(`${g.domainId}/${g.name}`, g.domainId), title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C \u0432 YAML", children: [
+                  /* @__PURE__ */ jsx571(MIcon, { name: "table_chart", size: "sm" }),
+                  " ",
+                  g.name
+                ] }),
+                /* @__PURE__ */ jsx571("span", { className: "lf-card__domain", children: g.domainId }),
+                /* @__PURE__ */ jsx571("span", { className: "help-modal__badge", children: g.rules.length }),
+                g.conflict && /* @__PURE__ */ jsx571("span", { className: "lf-card__badge lf-card__badge--warn", children: "\u043A\u043E\u043D\u0444\u043B\u0438\u043A\u0442 allowed+default" }),
+                /* @__PURE__ */ jsx571("span", { className: "analysis-group__effects", children: Object.entries(g.effects).map(([e, n]) => `${e}:${n}`).join(" \xB7 ") })
+              ] }),
+              g.rules.map((h) => {
+                const r = h.record;
+                const isExp = expanded.has(h.key);
+                return /* @__PURE__ */ jsxs368("div", { className: "lf-card analysis-rule", children: [
+                  /* @__PURE__ */ jsxs368("div", { className: "lf-card__row", children: [
+                    /* @__PURE__ */ jsx571("button", { className: "lf-card__id", onClick: () => openYaml(`${r.domainId}/${r.id}`, r.domainId), children: r.id }),
+                    r.name && /* @__PURE__ */ jsx571("span", { className: "lf-card__name", children: r.name }),
+                    /* @__PURE__ */ jsx571("span", { className: "lf-card__type", children: r.effect }),
+                    /* @__PURE__ */ jsx571("span", { className: "lf-card__badge", children: r.target }),
+                    /* @__PURE__ */ jsx571("span", { className: "lf-card__badge analysis-cond analysis-cond--" + h.conditionKind, children: CONDITION_LABEL[h.conditionKind] }),
+                    h.conditionKind === "rql" && /* @__PURE__ */ jsxs368("span", { className: "lf-card__badge", title: "\u042D\u0432\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0441\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u044C RQL", children: [
+                      "\u0441\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u044C: ",
+                      h.complexity
+                    ] }),
+                    r.attribute && /* @__PURE__ */ jsxs368("span", { className: "lf-card__match", children: [
+                      "\u0430\u0442\u0440\u0438\u0431\u0443\u0442: ",
+                      r.attribute
+                    ] }),
+                    /* @__PURE__ */ jsxs368("div", { className: "lf-card__actions", children: [
+                      /* @__PURE__ */ jsx571("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(`${r.domainId}/${r.id}`), children: /* @__PURE__ */ jsx571(MIcon, { name: "content_copy", size: "sm" }) }),
+                      /* @__PURE__ */ jsx571("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(`${r.domainId}/${r.id}`, r.domainId), children: /* @__PURE__ */ jsx571(MIcon, { name: "code", size: "sm" }) }),
+                      h.conditionKind === "rql" && /* @__PURE__ */ jsx571("button", { className: "btn btn--icon btn--small", title: "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0443\u0441\u043B\u043E\u0432\u0438\u0435", onClick: () => toggleExp(h.key), children: /* @__PURE__ */ jsx571(MIcon, { name: isExp ? "expand_less" : "expand_more", size: "sm" }) })
+                    ] })
+                  ] }),
+                  isExp && h.conditionKind === "rql" && /* @__PURE__ */ jsx571("div", { className: "lf-card__details", children: /* @__PURE__ */ jsx571("pre", { className: "analysis-rql", children: String(r.condition) }) })
+                ] }, h.key);
+              })
+            ] }, g.key))
+          ] }) })
+        ] })
+      ]
+    }
+  );
+}
+var CONDITION_LABEL;
+var init_DataRulesMapModal = __esm({
+  "src/web/components/modals/DataRulesMapModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_datarules_map();
+    init_analysis_ui();
+    CONDITION_LABEL = {
+      always: "\u0432\u0441\u0435\u0433\u0434\u0430",
+      never: "\u043D\u0438\u043A\u043E\u0433\u0434\u0430",
+      rql: "RQL"
+    };
+  }
+});
+
+// src/web/lib/model/domain-matrix.ts
+function buildDomainMatrix(index) {
+  const cells = /* @__PURE__ */ new Map();
+  const domainSet = /* @__PURE__ */ new Set();
+  for (const d of index.domains || [])
+    domainSet.add(d.id.toLowerCase());
+  const add = (source, target, kind, detail) => {
+    if (!source || !target || source === target)
+      return;
+    domainSet.add(source);
+    domainSet.add(target);
+    let row = cells.get(source);
+    if (!row) {
+      row = /* @__PURE__ */ new Map();
+      cells.set(source, row);
+    }
+    let cell = row.get(target);
+    if (!cell) {
+      cell = emptyCell();
+      row.set(target, cell);
+    }
+    cell[kind]++;
+    cell.total++;
+    if (cell.details.length < 40)
+      cell.details.push({ kind, ...detail });
+  };
+  for (const e of index.entities) {
+    const src = e.domainId.toLowerCase();
+    const visit3 = (a) => {
+      for (const ref of [a.referenceEntity, a.itemReferenceEntity]) {
+        const tgt = domainOf4(ref || "");
+        if (tgt)
+          add(src, tgt, "reference", { label: `${e.entityId}.${a.id} \u2192 ${ref}`, fqid: e.fqid, subject: `${e.entityId}.${a.id}`, object: ref });
+      }
+      for (const na of a.nestedAttributes || [])
+        visit3(na);
+    };
+    for (const a of e.attributes)
+      visit3(a);
+    const visitSeq = (a) => {
+      const tgt = domainOf4(a.sequence || "");
+      if (tgt)
+        add(src, tgt, "sequence", { label: `${e.entityId}.${a.id} \u2192 ${a.sequence}`, fqid: e.fqid, subject: `${e.entityId}.${a.id}`, object: a.sequence });
+      for (const na of a.nestedAttributes || [])
+        visitSeq(na);
+    };
+    for (const a of e.attributes)
+      visitSeq(a);
+  }
+  for (const l of index.entityLinkages) {
+    const s1 = domainOf4(l.side1Fqid);
+    const s2 = domainOf4(l.side2Fqid);
+    if (s1 && s2 && s1 !== s2) {
+      add(s1, s2, "linkage", { label: `${l.id}: ${l.side1Fqid} \u2194 ${l.side2Fqid}`, fqid: `${l.domainId}/${l.id}`, subject: l.id, sides: [l.side1Fqid, l.side2Fqid] });
+    }
+  }
+  for (const m of index.mixins || []) {
+    const consumer = domainOf4(m.targetEntityFqid);
+    const provider = m.domainId.toLowerCase();
+    if (consumer && provider && consumer !== provider) {
+      add(consumer, provider, "mixin", { label: `${m.id} \u2192 ${m.targetEntityFqid}`, fqid: `${m.domainId}/${m.id}`, subject: m.id, object: m.targetEntityFqid });
+    }
+  }
+  const walkJoins = (joins, src, ownerFqid, path) => {
+    for (const j of joins ?? []) {
+      const ref = String(j.linkage || "");
+      const tgt = domainOf4(ref);
+      const p = path ? `${path}/${j.id}` : String(j.id);
+      if (tgt && tgt !== src)
+        add(src, tgt, "transitive", { label: `${p}: ${ref}`, fqid: ownerFqid, subject: p, object: ref });
+      walkJoins(j.joins, src, ownerFqid, p);
+    }
+  };
+  for (const t of index.transitiveLinkages || []) {
+    const ent = String(t.entity || "").toLowerCase();
+    const src = ent.includes("/") ? domainOf4(ent) : t.domainId.toLowerCase();
+    walkJoins(t.joins, src, `${t.domainId}/${t.id}`, "");
+  }
+  const domains = [...domainSet].sort((a, b) => a.localeCompare(b));
+  const outTotal = /* @__PURE__ */ new Map();
+  const inTotal = /* @__PURE__ */ new Map();
+  for (const [src, row] of cells) {
+    for (const [tgt, cell] of row) {
+      outTotal.set(src, (outTotal.get(src) || 0) + cell.total);
+      inTotal.set(tgt, (inTotal.get(tgt) || 0) + cell.total);
+    }
+  }
+  return { domains, cells, outTotal, inTotal };
+}
+var domainOf4, emptyCell;
+var init_domain_matrix = __esm({
+  "src/web/lib/model/domain-matrix.ts"() {
+    "use strict";
+    domainOf4 = (fqid) => {
+      const s = (fqid || "").toLowerCase();
+      const slash = s.indexOf("/");
+      return slash > 0 ? s.slice(0, slash) : "";
+    };
+    emptyCell = () => ({
+      reference: 0,
+      linkage: 0,
+      mixin: 0,
+      transitive: 0,
+      sequence: 0,
+      total: 0,
+      details: []
+    });
+  }
+});
+
+// src/web/components/modals/DomainMatrixModal.tsx
+import { useMemo as useMemo198, useState as useState189 } from "react";
+import { Fragment as Fragment126, jsx as jsx572, jsxs as jsxs369 } from "react/jsx-runtime";
+function DomainMatrixModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.domainMatrixOpen);
+  const setOpen = useGraphStore((s) => s.setDomainMatrixOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const matrix = useMemo198(() => index ? buildDomainMatrix(index) : null, [index]);
+  const [selected, setSelected] = useState189(null);
+  const [kindFilter, setKindFilter] = useState189("all");
+  const maxTotal = useMemo198(() => {
+    if (!matrix)
+      return 1;
+    let m = 1;
+    for (const row of matrix.cells.values())
+      for (const c of row.values())
+        m = Math.max(m, c.total);
+    return m;
+  }, [matrix]);
+  const cellOf = (src, tgt) => matrix?.cells.get(src)?.get(tgt) || null;
+  const selectedCell = selected ? cellOf(selected.src, selected.tgt) : null;
+  const short = (d) => d.split(".").slice(0, 2).join(".");
+  return /* @__PURE__ */ jsxs369(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "grid_on",
+      title: "\u041C\u0430\u0442\u0440\u0438\u0446\u0430 \u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0441\u0442\u0435\u0439 \u0434\u043E\u043C\u0435\u043D\u043E\u0432",
+      badge: matrix ? `${matrix.domains.length} \u0434\u043E\u043C\u0435\u043D\u043E\u0432` : void 0,
+      children: [
+        loading && /* @__PURE__ */ jsx572("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx572("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx572("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs369("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && matrix && /* @__PURE__ */ jsxs369("div", { className: "domain-matrix-body", children: [
+          /* @__PURE__ */ jsxs369("div", { className: "domain-matrix-main", children: [
+            /* @__PURE__ */ jsxs369("div", { className: "domain-matrix-legend", children: [
+              /* @__PURE__ */ jsx572("span", { children: "\u0421\u0442\u0440\u043E\u043A\u0430 \u0437\u0430\u0432\u0438\u0441\u0438\u0442 \u043E\u0442 \u0441\u0442\u043E\u043B\u0431\u0446\u0430:" }),
+              Object.keys(KIND_LABEL4).map((k) => /* @__PURE__ */ jsxs369(
+                "button",
+                {
+                  className: "domain-matrix-kind" + (kindFilter === k ? " active" : ""),
+                  onClick: () => setKindFilter((f) => f === k ? "all" : k),
+                  children: [
+                    /* @__PURE__ */ jsx572(MIcon, { name: KIND_ICON2[k], size: "sm" }),
+                    " ",
+                    KIND_LABEL4[k]
+                  ]
+                },
+                k
+              ))
+            ] }),
+            /* @__PURE__ */ jsx572("div", { className: "domain-matrix-scroll", children: /* @__PURE__ */ jsxs369("table", { className: "domain-matrix-table", children: [
+              /* @__PURE__ */ jsx572("thead", { children: /* @__PURE__ */ jsxs369("tr", { children: [
+                /* @__PURE__ */ jsx572("th", { className: "domain-matrix-corner", children: "\u2193 \u0437\u0430\u0432\u0438\u0441\u0438\u0442 \u043E\u0442 \u2192" }),
+                matrix.domains.map((d) => /* @__PURE__ */ jsx572("th", { title: d, children: /* @__PURE__ */ jsx572("span", { children: short(d) }) }, d)),
+                /* @__PURE__ */ jsx572("th", { children: "\u0418\u0441\u0445\u043E\u0434\u044F\u0449\u0438\u0435" })
+              ] }) }),
+              /* @__PURE__ */ jsxs369("tbody", { children: [
+                matrix.domains.map((src) => /* @__PURE__ */ jsxs369("tr", { children: [
+                  /* @__PURE__ */ jsx572("th", { className: "domain-matrix-rowhead", title: src, children: short(src) }),
+                  matrix.domains.map((tgt) => {
+                    const cell = cellOf(src, tgt);
+                    const val = cell ? kindFilter === "all" ? cell.total : cell[kindFilter] : 0;
+                    const intensity = val > 0 ? 0.15 + 0.6 * (val / maxTotal) : 0;
+                    const isSel = selected?.src === src && selected?.tgt === tgt;
+                    return /* @__PURE__ */ jsx572(
+                      "td",
+                      {
+                        className: "domain-matrix-cell" + (isSel ? " selected" : "") + (src === tgt ? " diagonal" : ""),
+                        style: val > 0 ? { background: `rgba(99,102,241,${intensity})` } : void 0,
+                        onClick: () => cell && setSelected({ src, tgt }),
+                        title: cell ? `${src} \u2192 ${tgt}: ${cell.total}` : void 0,
+                        children: val > 0 ? val : ""
+                      },
+                      tgt
+                    );
+                  }),
+                  /* @__PURE__ */ jsx572("td", { className: "domain-matrix-total", children: matrix.outTotal.get(src) || 0 })
+                ] }, src)),
+                /* @__PURE__ */ jsxs369("tr", { className: "domain-matrix-footer-row", children: [
+                  /* @__PURE__ */ jsx572("th", { className: "domain-matrix-rowhead domain-matrix-footer", children: "\u0412\u0445\u043E\u0434\u044F\u0449\u0438\u0435" }),
+                  matrix.domains.map((d) => /* @__PURE__ */ jsx572("td", { className: "domain-matrix-total domain-matrix-footer", children: matrix.inTotal.get(d) || 0 }, d)),
+                  /* @__PURE__ */ jsx572("td", { className: "domain-matrix-footer" })
+                ] })
+              ] })
+            ] }) })
+          ] }),
+          /* @__PURE__ */ jsx572("div", { className: "domain-matrix-detail", children: !selectedCell || !selected ? /* @__PURE__ */ jsx572(EmptyState4, { text: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u044F\u0447\u0435\u0439\u043A\u0443 \u043C\u0430\u0442\u0440\u0438\u0446\u044B, \u0447\u0442\u043E\u0431\u044B \u0443\u0432\u0438\u0434\u0435\u0442\u044C \u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0441\u0442\u0438." }) : /* @__PURE__ */ jsxs369(Fragment126, { children: [
+            /* @__PURE__ */ jsxs369("div", { className: "domain-matrix-detail__head", children: [
+              /* @__PURE__ */ jsx572("b", { children: short(selected.src) }),
+              /* @__PURE__ */ jsx572(MIcon, { name: "arrow_forward", size: "sm" }),
+              /* @__PURE__ */ jsx572("b", { children: short(selected.tgt) }),
+              /* @__PURE__ */ jsx572("span", { className: "help-modal__badge", children: selectedCell.total }),
+              /* @__PURE__ */ jsx572(
+                "button",
+                {
+                  className: "btn btn--icon btn--small",
+                  title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0430\u043D\u0435\u043B\u044C \u0432 Markdown-\u043E\u0442\u0447\u0451\u0442",
+                  onClick: () => {
+                    const deps = selectedCell.details.filter((d) => kindFilter === "all" || d.kind === kindFilter);
+                    const lines = [`# \u0417\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0441\u0442\u0438: ${selected.src} \u2192 ${selected.tgt}`, "", `\u0412\u0441\u0435\u0433\u043E: ${deps.length}`, ""];
+                    for (const k of Object.keys(KIND_LABEL4)) {
+                      const group = deps.filter((d) => d.kind === k);
+                      if (!group.length)
+                        continue;
+                      lines.push(`## ${KIND_LABEL4[k]} (${group.length})`);
+                      for (const d of group)
+                        lines.push(`- ${d.label}`);
+                      lines.push("");
+                    }
+                    copyToClipboard(lines.join("\n"), "Markdown-\u043E\u0442\u0447\u0451\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D");
+                  },
+                  children: /* @__PURE__ */ jsx572(MIcon, { name: "description", size: "sm" })
+                }
+              )
+            ] }),
+            /* @__PURE__ */ jsx572("div", { className: "domain-matrix-detail__counts", children: Object.keys(KIND_LABEL4).map((k) => selectedCell[k] > 0 && /* @__PURE__ */ jsxs369("span", { className: "lf-card__badge", children: [
+              /* @__PURE__ */ jsx572(MIcon, { name: KIND_ICON2[k], size: "sm" }),
+              " ",
+              KIND_LABEL4[k],
+              ": ",
+              selectedCell[k]
+            ] }, k)) }),
+            /* @__PURE__ */ jsx572("div", { className: "domain-matrix-detail__list", children: selectedCell.details.filter((d) => kindFilter === "all" || d.kind === kindFilter).map((d, i) => /* @__PURE__ */ jsxs369("div", { className: "dm-dep", children: [
+              /* @__PURE__ */ jsxs369(
+                "button",
+                {
+                  className: "dm-dep__subject",
+                  onClick: () => openYaml(d.fqid, d.fqid.split("/")[0]),
+                  title: `${d.label} \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML`,
+                  children: [
+                    /* @__PURE__ */ jsx572(MIcon, { name: KIND_ICON2[d.kind], size: "sm" }),
+                    /* @__PURE__ */ jsx572("span", { className: "dm-dep__subject-text", children: d.subject })
+                  ]
+                }
+              ),
+              d.sides ? /* @__PURE__ */ jsxs369("div", { className: "dm-dep__sides", children: [
+                /* @__PURE__ */ jsx572("span", { className: "dm-dep__side", title: d.sides[0], children: d.sides[0] }),
+                /* @__PURE__ */ jsx572("span", { className: "dm-dep__sep", children: "\u2194" }),
+                /* @__PURE__ */ jsx572("span", { className: "dm-dep__side", title: d.sides[1], children: d.sides[1] })
+              ] }) : d.object ? /* @__PURE__ */ jsxs369("div", { className: "dm-dep__sides", children: [
+                /* @__PURE__ */ jsx572("span", { className: "dm-dep__sep", children: "\u2192" }),
+                /* @__PURE__ */ jsx572("span", { className: "dm-dep__side", title: d.object, children: d.object })
+              ] }) : null
+            ] }, i)) })
+          ] }) })
+        ] })
+      ]
+    }
+  );
+}
+var KIND_LABEL4, KIND_ICON2;
+var init_DomainMatrixModal = __esm({
+  "src/web/components/modals/DomainMatrixModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_domain_matrix();
+    init_analysis_ui();
+    KIND_LABEL4 = {
+      reference: "Reference",
+      linkage: "\u0421\u0432\u044F\u0437\u0438",
+      mixin: "\u041F\u0440\u0438\u043C\u0435\u0441\u0438",
+      transitive: "\u0422\u0440\u0430\u043D\u0437\u0438\u0442\u0438\u0432\u043D\u044B\u0435",
+      sequence: "\u041F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438"
+    };
+    KIND_ICON2 = {
+      reference: "arrow_forward",
+      linkage: "hub",
+      mixin: "extension",
+      transitive: "account_tree",
+      sequence: "linear_scale"
+    };
+  }
+});
+
+// src/web/lib/model/uirules-analysis.ts
+function presetRefsOf(r) {
+  const out = [...r.presets || []];
+  for (const w of r.widgets || [])
+    out.push(...w.presets || []);
+  for (const g of r.groups || [])
+    out.push(...g.presets || []);
+  for (const c of r.columns || [])
+    out.push(...c.presets || []);
+  return out;
+}
+function targetKeysOf(r) {
+  const out = [];
+  for (const w of r.widgets || [])
+    out.push(`w:${w.widget}`);
+  for (const g of r.groups || [])
+    out.push(`g:${g.group}`);
+  for (const c of r.columns || [])
+    out.push(`c:${c.column}`);
+  return out;
+}
+function analyzeUiRules(index, filters) {
+  const q = filters.query.trim().toLowerCase();
+  const domainQ = filters.domainQuery.trim().toLowerCase();
+  const hits = [];
+  for (const r of index.uiRules || []) {
+    if (domainQ && !r.domainId.toLowerCase().includes(domainQ))
+      continue;
+    if (filters.effects.size > 0 && !filters.effects.has((r.effect || "").toLowerCase()))
+      continue;
+    if (filters.targets.size > 0 && !filters.targets.has((r.target || "").toLowerCase()))
+      continue;
+    if (q) {
+      const hay = `${r.id} ${r.name} ${r.view} ${r.description}`.toLowerCase();
+      if (!hay.includes(q))
+        continue;
+    }
+    hits.push({
+      key: `${r.domainId}#${r.id}`,
+      record: r,
+      targetsCount: targetKeysOf(r).length,
+      presetRefs: presetRefsOf(r)
+    });
+  }
+  const byView = /* @__PURE__ */ new Map();
+  for (const h of hits) {
+    const key = `${h.record.domainId}#${h.record.view || "\u2014"}`.toLowerCase();
+    const list2 = byView.get(key);
+    if (list2)
+      list2.push(h);
+    else
+      byView.set(key, [h]);
+  }
+  const groups = [];
+  let overlaps = 0;
+  for (const [key, rules] of byView) {
+    const effects = {};
+    const targetCount = /* @__PURE__ */ new Map();
+    for (const h of rules) {
+      const eff = (h.record.effect || "").toLowerCase();
+      effects[eff] = (effects[eff] || 0) + 1;
+      for (const tk of targetKeysOf(h.record)) {
+        targetCount.set(tk, (targetCount.get(tk) || 0) + 1);
+      }
+    }
+    let overlap = false;
+    for (const n of targetCount.values())
+      if (n > 1)
+        overlap = true;
+    if (overlap)
+      overlaps++;
+    if (filters.onlyOverlaps && !overlap)
+      continue;
+    rules.sort((a, b) => b.targetsCount - a.targetsCount || a.record.id.localeCompare(b.record.id));
+    groups.push({
+      key,
+      domainId: rules[0].record.domainId,
+      view: rules[0].record.view || "\u2014",
+      rules,
+      effects,
+      overlap
+    });
+  }
+  groups.sort((a, b) => b.rules.length - a.rules.length || a.key.localeCompare(b.key));
+  const presetUsage = /* @__PURE__ */ new Map();
+  for (const h of hits) {
+    for (const p of h.presetRefs) {
+      const pk = `${h.record.domainId}#${p}`.toLowerCase();
+      const e = presetUsage.get(pk);
+      if (e) {
+        e.count++;
+        if (e.usedBy.length < 8)
+          e.usedBy.push(h.record.id);
+      } else
+        presetUsage.set(pk, { count: 1, usedBy: [h.record.id] });
+    }
+  }
+  const presets = (index.uiPresets || []).map((p) => {
+    const u = presetUsage.get(`${p.domainId}#${p.id}`.toLowerCase());
+    return {
+      key: `${p.domainId}#${p.id}`,
+      record: p,
+      usageCount: u?.count || 0,
+      usedBy: u?.usedBy || []
+    };
+  });
+  presets.sort((a, b) => b.usageCount - a.usageCount || a.record.id.localeCompare(b.record.id));
+  const stats = {
+    total: hits.length,
+    byEffect: {},
+    byTarget: {},
+    overlaps,
+    unusedPresets: presets.filter((p) => p.usageCount === 0).length
+  };
+  for (const h of hits) {
+    const eff = (h.record.effect || "").toLowerCase();
+    stats.byEffect[eff] = (stats.byEffect[eff] || 0) + 1;
+    const tg = (h.record.target || "").toLowerCase();
+    stats.byTarget[tg] = (stats.byTarget[tg] || 0) + 1;
+  }
+  return { groups, presets, stats };
+}
+var EMPTY_UIRULES_FILTERS;
+var init_uirules_analysis = __esm({
+  "src/web/lib/model/uirules-analysis.ts"() {
+    "use strict";
+    EMPTY_UIRULES_FILTERS = {
+      query: "",
+      domainQuery: "",
+      effects: /* @__PURE__ */ new Set(),
+      targets: /* @__PURE__ */ new Set(),
+      onlyOverlaps: false
+    };
+  }
+});
+
+// src/web/components/modals/UiRulesAnalyzerModal.tsx
+import { useDeferredValue as useDeferredValue12, useMemo as useMemo199, useState as useState190 } from "react";
+import { Fragment as Fragment127, jsx as jsx573, jsxs as jsxs370 } from "react/jsx-runtime";
+function UiRulesAnalyzerModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.uiRulesAnalyzerOpen);
+  const setOpen = useGraphStore((s) => s.setUiRulesAnalyzerOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const [tab, setTab] = useState190("rules");
+  const [query, setQuery] = useState190("");
+  const deferredQuery = useDeferredValue12(query);
+  const [filters, setFilters] = useState190(EMPTY_UIRULES_FILTERS);
+  const deferredDomain = useDeferredValue12(filters.domainQuery);
+  const [expanded, setExpanded] = useState190(/* @__PURE__ */ new Set());
+  const { collapsed, toggle } = useCollapsedGroups();
+  const effFilters = useMemo199(
+    () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
+    [filters, deferredQuery, deferredDomain]
+  );
+  const result = useMemo199(
+    () => index ? analyzeUiRules(index, effFilters) : null,
+    [index, effFilters]
+  );
+  const effectChips = useMemo199(() => {
+    if (!result)
+      return [];
+    return Object.entries(result.stats.byEffect).map(([value, count]) => ({ value, count, active: filters.effects.has(value) })).sort((a, b) => b.count - a.count);
+  }, [result, filters.effects]);
+  const targetChips = useMemo199(() => {
+    if (!result)
+      return [];
+    return Object.entries(result.stats.byTarget).map(([value, count]) => ({ value, count, active: filters.targets.has(value) })).sort((a, b) => b.count - a.count);
+  }, [result, filters.targets]);
+  const toggleSet = (key, v) => setFilters((p) => {
+    const next = new Set(p[key]);
+    const n = v.toLowerCase();
+    if (next.has(n))
+      next.delete(n);
+    else
+      next.add(n);
+    return { ...p, [key]: next };
+  });
+  const toggleExp = (key) => setExpanded((p) => {
+    const next = new Set(p);
+    if (next.has(key))
+      next.delete(key);
+    else
+      next.add(key);
+    return next;
+  });
+  const presetsFiltered = useMemo199(() => {
+    if (!result)
+      return [];
+    const q = deferredQuery.trim().toLowerCase();
+    const dq = deferredDomain.trim().toLowerCase();
+    return result.presets.filter((p) => {
+      if (dq && !p.record.domainId.toLowerCase().includes(dq))
+        return false;
+      if (q && !`${p.record.id} ${p.record.name}`.toLowerCase().includes(q))
+        return false;
+      return true;
+    });
+  }, [result, deferredQuery, deferredDomain]);
+  return /* @__PURE__ */ jsxs370(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "tune",
+      title: "\u0410\u043D\u0430\u043B\u0438\u0437\u0430\u0442\u043E\u0440 UI-\u043F\u0440\u0430\u0432\u0438\u043B",
+      badge: tab === "rules" ? result?.stats.total : presetsFiltered.length,
+      tabs: [
+        { id: "rules", label: "\u041F\u0440\u0430\u0432\u0438\u043B\u0430", icon: "tune" },
+        { id: "presets", label: "\u041F\u0440\u0435\u0441\u0435\u0442\u044B", icon: "palette" }
+      ],
+      activeTab: tab,
+      onTab: (t) => setTab(t),
+      children: [
+        loading && /* @__PURE__ */ jsx573("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx573("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx573("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs370("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && result && /* @__PURE__ */ jsxs370("div", { className: "entity-hierarchy-body", children: [
+          /* @__PURE__ */ jsxs370("div", { className: "attribute-filters", children: [
+            /* @__PURE__ */ jsx573(SearchInput, { value: query, onChange: setQuery, placeholder: tab === "rules" ? "id, \u0438\u043C\u044F, view\u2026" : "id \u043F\u0440\u0435\u0441\u0435\u0442\u0430\u2026" }),
+            /* @__PURE__ */ jsxs370("div", { className: "entity-catalog-filter-body", children: [
+              (filters.effects.size > 0 || filters.targets.size > 0 || filters.onlyOverlaps || query || filters.domainQuery) && /* @__PURE__ */ jsxs370("button", { className: "btn btn--small attribute-finder-reset", onClick: () => {
+                setFilters(EMPTY_UIRULES_FILTERS);
+                setQuery("");
+              }, children: [
+                /* @__PURE__ */ jsx573(MIcon, { name: "filter_alt_off", size: "sm" }),
+                " \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+              ] }),
+              /* @__PURE__ */ jsx573(FilterGroup4, { id: "domain", icon: "category", title: "\u0414\u043E\u043C\u0435\u043D", activeCount: filters.domainQuery.trim() ? 1 : 0, collapsed: collapsed.has("domain"), onToggle: toggle, children: /* @__PURE__ */ jsx573(DomainInput, { value: filters.domainQuery, onChange: (v) => setFilters((p) => ({ ...p, domainQuery: v })) }) }),
+              tab === "rules" && /* @__PURE__ */ jsxs370(Fragment127, { children: [
+                /* @__PURE__ */ jsx573(FilterGroup4, { id: "effects", icon: "visibility", title: "\u042D\u0444\u0444\u0435\u043A\u0442", activeCount: filters.effects.size, collapsed: collapsed.has("effects"), onToggle: toggle, children: /* @__PURE__ */ jsx573(Chips, { items: effectChips, onToggle: (v) => toggleSet("effects", v) }) }),
+                /* @__PURE__ */ jsx573(FilterGroup4, { id: "targets", icon: "ads_click", title: "Target", activeCount: filters.targets.size, collapsed: collapsed.has("targets"), onToggle: toggle, children: /* @__PURE__ */ jsx573(Chips, { items: targetChips, onToggle: (v) => toggleSet("targets", v) }) }),
+                /* @__PURE__ */ jsxs370(FilterGroup4, { id: "flags", icon: "report", title: "\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u044B", activeCount: filters.onlyOverlaps ? 1 : 0, collapsed: collapsed.has("flags"), onToggle: toggle, children: [
+                  /* @__PURE__ */ jsx573(Flag, { checked: filters.onlyOverlaps, onChange: () => setFilters((p) => ({ ...p, onlyOverlaps: !p.onlyOverlaps })), label: "\u041F\u0435\u0440\u0435\u0441\u0435\u0447\u0435\u043D\u0438\u0435 \u0446\u0435\u043B\u0435\u0439", count: result.stats.overlaps }),
+                  /* @__PURE__ */ jsxs370("div", { className: "cleanup-issue", children: [
+                    /* @__PURE__ */ jsx573("span", { className: "cleanup-issue__label", children: "\u041D\u0435\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u043C\u044B\u0445 \u043F\u0440\u0435\u0441\u0435\u0442\u043E\u0432" }),
+                    /* @__PURE__ */ jsx573("span", { className: "attribute-finder-flag-count", children: result.stats.unusedPresets })
+                  ] })
+                ] })
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx573("div", { className: "attribute-panel", children: /* @__PURE__ */ jsxs370("div", { className: "attribute-hits", children: [
+            tab === "rules" && /* @__PURE__ */ jsxs370(Fragment127, { children: [
+              result.groups.length === 0 && /* @__PURE__ */ jsx573(EmptyState4, { text: "UI-\u043F\u0440\u0430\u0432\u0438\u043B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+              result.groups.map((g) => /* @__PURE__ */ jsxs370("div", { className: "analysis-group", children: [
+                /* @__PURE__ */ jsxs370("div", { className: "analysis-group__head", children: [
+                  /* @__PURE__ */ jsxs370("button", { className: "analysis-group__title", onClick: () => openYaml(`${g.domainId}/${g.view}`, g.domainId), title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C view \u0432 YAML", children: [
+                    /* @__PURE__ */ jsx573(MIcon, { name: "view_quilt", size: "sm" }),
+                    " ",
+                    g.view
+                  ] }),
+                  /* @__PURE__ */ jsx573("span", { className: "lf-card__domain", children: g.domainId }),
+                  /* @__PURE__ */ jsx573("span", { className: "help-modal__badge", children: g.rules.length }),
+                  g.overlap && /* @__PURE__ */ jsx573("span", { className: "lf-card__badge lf-card__badge--warn", children: "\u043F\u0435\u0440\u0435\u0441\u0435\u0447\u0435\u043D\u0438\u0435 \u0446\u0435\u043B\u0435\u0439" }),
+                  /* @__PURE__ */ jsx573("span", { className: "analysis-group__effects", children: Object.entries(g.effects).map(([e, n]) => `${e}:${n}`).join(" \xB7 ") })
+                ] }),
+                g.rules.map((h) => {
+                  const r = h.record;
+                  const isExp = expanded.has(h.key);
+                  return /* @__PURE__ */ jsxs370("div", { className: "lf-card analysis-rule", children: [
+                    /* @__PURE__ */ jsxs370("div", { className: "lf-card__row", children: [
+                      /* @__PURE__ */ jsx573("button", { className: "lf-card__id", onClick: () => openYaml(`${r.domainId}/${r.id}`, r.domainId), children: r.id }),
+                      r.name && /* @__PURE__ */ jsx573("span", { className: "lf-card__name", children: r.name }),
+                      /* @__PURE__ */ jsx573("span", { className: "lf-card__type", children: r.effect }),
+                      /* @__PURE__ */ jsx573("span", { className: "lf-card__badge", children: r.target }),
+                      /* @__PURE__ */ jsxs370("span", { className: "lf-card__badge", children: [
+                        "\u0446\u0435\u043B\u0435\u0439: ",
+                        h.targetsCount
+                      ] }),
+                      h.presetRefs.length > 0 && /* @__PURE__ */ jsxs370("span", { className: "lf-card__badge", children: [
+                        "\u043F\u0440\u0435\u0441\u0435\u0442\u043E\u0432: ",
+                        h.presetRefs.length
+                      ] }),
+                      /* @__PURE__ */ jsxs370("div", { className: "lf-card__actions", children: [
+                        /* @__PURE__ */ jsx573("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(`${r.domainId}/${r.id}`), children: /* @__PURE__ */ jsx573(MIcon, { name: "content_copy", size: "sm" }) }),
+                        /* @__PURE__ */ jsx573("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(`${r.domainId}/${r.id}`, r.domainId), children: /* @__PURE__ */ jsx573(MIcon, { name: "code", size: "sm" }) }),
+                        /* @__PURE__ */ jsx573("button", { className: "btn btn--icon btn--small", title: "\u041F\u043E\u0434\u0440\u043E\u0431\u043D\u0435\u0435", onClick: () => toggleExp(h.key), children: /* @__PURE__ */ jsx573(MIcon, { name: isExp ? "expand_less" : "expand_more", size: "sm" }) })
+                      ] })
+                    ] }),
+                    isExp && /* @__PURE__ */ jsxs370("div", { className: "lf-card__details", children: [
+                      r.condition && /* @__PURE__ */ jsxs370("div", { className: "lf-card__detail-block", children: [
+                        /* @__PURE__ */ jsx573("div", { className: "lf-card__detail-title", children: "\u0423\u0441\u043B\u043E\u0432\u0438\u0435" }),
+                        /* @__PURE__ */ jsx573("pre", { className: "analysis-rql", children: r.condition })
+                      ] }),
+                      /* @__PURE__ */ jsxs370("div", { className: "lf-card__detail-block", children: [
+                        /* @__PURE__ */ jsx573("div", { className: "lf-card__detail-title", children: "\u0426\u0435\u043B\u0438" }),
+                        /* @__PURE__ */ jsx573("div", { className: "lf-card__detail-line", children: [
+                          ...r.widgets.map((w) => `\u0432\u0438\u0434\u0436\u0435\u0442: ${w.widget}`),
+                          ...r.groups.map((x) => `\u0433\u0440\u0443\u043F\u043F\u0430: ${x.group}`),
+                          ...r.columns.map((c) => `\u043A\u043E\u043B\u043E\u043D\u043A\u0430: ${c.column}`)
+                        ].join("; ") || "\u2014" })
+                      ] }),
+                      h.presetRefs.length > 0 && /* @__PURE__ */ jsxs370("div", { className: "lf-card__detail-block", children: [
+                        /* @__PURE__ */ jsx573("div", { className: "lf-card__detail-title", children: "\u041F\u0440\u0435\u0441\u0435\u0442\u044B" }),
+                        /* @__PURE__ */ jsx573("div", { className: "lf-card__detail-line", children: h.presetRefs.join(", ") })
+                      ] })
+                    ] })
+                  ] }, h.key);
+                })
+              ] }, g.key))
+            ] }),
+            tab === "presets" && /* @__PURE__ */ jsxs370(Fragment127, { children: [
+              presetsFiltered.length === 0 && /* @__PURE__ */ jsx573(EmptyState4, { text: "\u041F\u0440\u0435\u0441\u0435\u0442\u043E\u0432 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+              presetsFiltered.map((p) => {
+                const isExp = expanded.has(p.key);
+                const props = Object.entries(p.record.props || {});
+                return /* @__PURE__ */ jsxs370("div", { className: "lf-card", children: [
+                  /* @__PURE__ */ jsxs370("div", { className: "lf-card__row", children: [
+                    /* @__PURE__ */ jsx573("button", { className: "lf-card__id", onClick: () => openYaml(`${p.record.domainId}/${p.record.id}`, p.record.domainId), children: p.record.id }),
+                    p.record.name && /* @__PURE__ */ jsx573("span", { className: "lf-card__name", children: p.record.name }),
+                    p.usageCount === 0 && /* @__PURE__ */ jsx573("span", { className: "lf-card__badge lf-card__badge--warn", children: "\u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F" }),
+                    /* @__PURE__ */ jsxs370("span", { className: "lf-card__badge", children: [
+                      "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u0439: ",
+                      p.usageCount
+                    ] }),
+                    /* @__PURE__ */ jsx573("span", { className: "lf-card__domain", children: p.record.domainId })
+                  ] }),
+                  /* @__PURE__ */ jsxs370("div", { className: "lf-card__row lf-card__sides", children: [
+                    /* @__PURE__ */ jsxs370("span", { className: "lf-card__match", children: [
+                      "\u0441\u0432\u043E\u0439\u0441\u0442\u0432: ",
+                      props.length
+                    ] }),
+                    /* @__PURE__ */ jsxs370("div", { className: "lf-card__actions", children: [
+                      /* @__PURE__ */ jsx573("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(`${p.record.domainId}/${p.record.id}`), children: /* @__PURE__ */ jsx573(MIcon, { name: "content_copy", size: "sm" }) }),
+                      /* @__PURE__ */ jsx573("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(`${p.record.domainId}/${p.record.id}`, p.record.domainId), children: /* @__PURE__ */ jsx573(MIcon, { name: "code", size: "sm" }) }),
+                      props.length > 0 && /* @__PURE__ */ jsx573("button", { className: "btn btn--icon btn--small", title: "\u0421\u0432\u043E\u0439\u0441\u0442\u0432\u0430", onClick: () => toggleExp(p.key), children: /* @__PURE__ */ jsx573(MIcon, { name: isExp ? "expand_less" : "expand_more", size: "sm" }) })
+                    ] })
+                  ] }),
+                  isExp && props.length > 0 && /* @__PURE__ */ jsxs370("div", { className: "lf-card__details", children: [
+                    /* @__PURE__ */ jsxs370("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx573("div", { className: "lf-card__detail-title", children: "\u0421\u0432\u043E\u0439\u0441\u0442\u0432\u0430 \u043F\u0440\u0435\u0441\u0435\u0442\u0430" }),
+                      props.map(([k, v]) => /* @__PURE__ */ jsxs370("div", { className: "lf-card__attr", children: [
+                        /* @__PURE__ */ jsx573("span", { className: "lf-card__attr-id", children: k }),
+                        /* @__PURE__ */ jsx573("span", { className: "lf-card__attr-name", children: String(v) })
+                      ] }, k))
+                    ] }),
+                    p.usedBy.length > 0 && /* @__PURE__ */ jsxs370("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx573("div", { className: "lf-card__detail-title", children: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0442 \u043F\u0440\u0430\u0432\u0438\u043B\u0430" }),
+                      /* @__PURE__ */ jsx573("div", { className: "lf-card__detail-line", children: p.usedBy.join(", ") })
+                    ] })
+                  ] })
+                ] }, p.key);
+              })
+            ] })
+          ] }) })
+        ] })
+      ]
+    }
+  );
+}
+var init_UiRulesAnalyzerModal = __esm({
+  "src/web/components/modals/UiRulesAnalyzerModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_uirules_analysis();
+    init_analysis_ui();
+  }
+});
+
+// src/web/lib/model/rql-map.ts
+function extractFunctions(src) {
+  const out = /* @__PURE__ */ new Set();
+  let m;
+  FN_RE.lastIndex = 0;
+  while (m = FN_RE.exec(src)) {
+    const name = m[1].toLowerCase();
+    if (!NOT_FN.has(name))
+      out.add(name);
+  }
+  return [...out];
+}
+function extractAliases(src) {
+  const out = /* @__PURE__ */ new Set();
+  let m;
+  ALIAS_RE.lastIndex = 0;
+  while (m = ALIAS_RE.exec(src))
+    out.add("@" + m[1].toLowerCase());
+  return [...out];
+}
+function cleanSrc(src) {
+  return src.replace(/<<RQL>>/g, "").trim();
+}
+function buildRqlMap(index, filters, limit = 400) {
+  const all = [];
+  const push10 = (raw, kind, field, domainId, ownerId, ownerName, entity) => {
+    if (typeof raw !== "string")
+      return;
+    const source = cleanSrc(raw);
+    if (!source)
+      return;
+    all.push({
+      key: `${domainId}#${ownerId}#${field}#${all.length}`,
+      source,
+      kind,
+      field,
+      domainId,
+      ownerId,
+      ownerFqid: `${domainId}/${ownerId}`,
+      ownerName: ownerName || ownerId,
+      entity,
+      complexity: rqlComplexity(source),
+      functions: extractFunctions(source),
+      aliases: extractAliases(source)
+    });
+  };
+  for (const r of index.dataRules || []) {
+    const ent = r.entity || null;
+    push10(r.condition, "dataRule", "condition", r.domainId, r.id, r.name, ent);
+    for (const a of r.attributes || []) {
+      push10(a.expression, "dataRule", "expression", r.domainId, r.id, r.name, ent);
+      push10(a.constraint, "dataRule", "constraint", r.domainId, r.id, r.name, ent);
+    }
+    for (const l of r.linkages || []) {
+      push10(l.expression, "dataRule", "expression", r.domainId, r.id, r.name, ent);
+      push10(l.constraint, "dataRule", "constraint", r.domainId, r.id, r.name, ent);
+    }
+    const nested = r.nested;
+    for (const a of nested?.attributes || []) {
+      push10(a.expression, "dataRule", "expression", r.domainId, r.id, r.name, ent);
+      push10(a.constraint, "dataRule", "constraint", r.domainId, r.id, r.name, ent);
+    }
+    for (const it of nested?.items || []) {
+      push10(it.expression, "dataRule", "expression", r.domainId, r.id, r.name, ent);
+      push10(it.constraint, "dataRule", "constraint", r.domainId, r.id, r.name, ent);
+    }
+  }
+  for (const r of index.uiRules || []) {
+    push10(r.condition, "uiRule", "condition", r.domainId, r.id, r.name, r.view || null);
+  }
+  const q = filters.query.trim().toLowerCase();
+  const dq = filters.domainQuery.trim().toLowerCase();
+  const filtered = all.filter((e) => {
+    if (dq && !e.domainId.toLowerCase().includes(dq))
+      return false;
+    if (filters.kinds.size > 0 && !filters.kinds.has(e.kind))
+      return false;
+    if (e.complexity < filters.minComplexity)
+      return false;
+    if (q && !`${e.source} ${e.ownerId} ${e.ownerName} ${e.entity || ""}`.toLowerCase().includes(q))
+      return false;
+    return true;
+  });
+  filtered.sort((a, b) => {
+    if (filters.sortBy === "domain")
+      return a.domainId.localeCompare(b.domainId) || b.complexity - a.complexity;
+    if (filters.sortBy === "kind")
+      return a.kind.localeCompare(b.kind) || b.complexity - a.complexity;
+    return b.complexity - a.complexity || a.ownerFqid.localeCompare(b.ownerFqid);
+  });
+  const byKind = {};
+  const fnCount = /* @__PURE__ */ new Map();
+  const aliasCount = /* @__PURE__ */ new Map();
+  let maxComplexity = 0;
+  for (const e of filtered) {
+    byKind[e.kind] = (byKind[e.kind] || 0) + 1;
+    maxComplexity = Math.max(maxComplexity, e.complexity);
+    for (const f of e.functions)
+      fnCount.set(f, (fnCount.get(f) || 0) + 1);
+    for (const a of e.aliases)
+      aliasCount.set(a, (aliasCount.get(a) || 0) + 1);
+  }
+  const top = (m) => [...m.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 12);
+  return {
+    expressions: filtered.slice(0, limit),
+    stats: {
+      total: filtered.length,
+      byKind,
+      topFunctions: top(fnCount),
+      topAliases: top(aliasCount),
+      maxComplexity
+    },
+    total: filtered.length,
+    truncated: filtered.length > limit
+  };
+}
+var EMPTY_RQL_FILTERS, FN_RE, ALIAS_RE, NOT_FN;
+var init_rql_map = __esm({
+  "src/web/lib/model/rql-map.ts"() {
+    "use strict";
+    init_datarules_map();
+    EMPTY_RQL_FILTERS = {
+      query: "",
+      domainQuery: "",
+      kinds: /* @__PURE__ */ new Set(),
+      minComplexity: 0,
+      sortBy: "complexity"
+    };
+    FN_RE = /([A-Za-z_]\w*)\s*\(/g;
+    ALIAS_RE = /@([A-Za-z_]\w*)/g;
+    NOT_FN = /* @__PURE__ */ new Set(["if", "and", "or", "not", "in", "is", "like", "between"]);
+  }
+});
+
+// src/web/components/modals/RqlMapModal.tsx
+import { useDeferredValue as useDeferredValue13, useMemo as useMemo200, useState as useState191 } from "react";
+import { jsx as jsx574, jsxs as jsxs371 } from "react/jsx-runtime";
+function RqlMapModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.rqlMapOpen);
+  const setOpen = useGraphStore((s) => s.setRqlMapOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const [query, setQuery] = useState191("");
+  const deferredQuery = useDeferredValue13(query);
+  const [filters, setFilters] = useState191(EMPTY_RQL_FILTERS);
+  const deferredDomain = useDeferredValue13(filters.domainQuery);
+  const [limit, setLimit] = useState191(400);
+  const [groupBy, setGroupBy] = useState191("none");
+  const { collapsed, toggle } = useCollapsedGroups();
+  const effFilters = useMemo200(
+    () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
+    [filters, deferredQuery, deferredDomain]
+  );
+  const result = useMemo200(
+    () => index ? buildRqlMap(index, effFilters, limit) : null,
+    [index, effFilters, limit]
+  );
+  const kindChips = useMemo200(() => {
+    if (!result)
+      return [];
+    return Object.entries(result.stats.byKind).map(([value, count]) => ({ value, count, active: filters.kinds.has(value) })).sort((a, b) => b.count - a.count);
+  }, [result, filters.kinds]);
+  const toggleKind = (v) => setFilters((p) => {
+    const next = new Set(p.kinds);
+    if (next.has(v))
+      next.delete(v);
+    else
+      next.add(v);
+    return { ...p, kinds: next };
+  });
+  const groups = useMemo200(() => {
+    if (!result)
+      return [];
+    if (groupBy === "none")
+      return [{ key: "__all", label: "", items: result.expressions }];
+    const m = /* @__PURE__ */ new Map();
+    for (const e of result.expressions) {
+      const key = groupBy === "domain" ? e.domainId : `${e.domainId}/${e.entity || "\u2014"}`;
+      const list2 = m.get(key);
+      if (list2)
+        list2.push(e);
+      else
+        m.set(key, [e]);
+    }
+    return [...m.entries()].map(([key, items]) => ({ key, label: key, items })).sort((a, b) => b.items.length - a.items.length || a.key.localeCompare(b.key));
+  }, [result, groupBy]);
+  const exportMd = () => {
+    if (!result)
+      return;
+    const lines = ["# \u041A\u0430\u0440\u0442\u0430 RQL", "", `\u0412\u044B\u0440\u0430\u0436\u0435\u043D\u0438\u0439: ${result.total}`, ""];
+    for (const e of result.expressions) {
+      lines.push(`## ${e.ownerFqid} \xB7 ${e.field} (\u0441\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u044C ${e.complexity})`);
+      lines.push("```");
+      lines.push(e.source);
+      lines.push("```");
+      lines.push("");
+    }
+    copyToClipboard(lines.join("\n"), "Markdown-\u043E\u0442\u0447\u0451\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D");
+  };
+  return /* @__PURE__ */ jsxs371(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "code",
+      title: "\u041A\u0430\u0440\u0442\u0430 RQL",
+      badge: result ? `${result.total} \u0432\u044B\u0440\u0430\u0436\u0435\u043D\u0438\u0439` : void 0,
+      children: [
+        loading && /* @__PURE__ */ jsx574("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx574("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx574("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs371("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && result && /* @__PURE__ */ jsxs371("div", { className: "entity-hierarchy-body", children: [
+          /* @__PURE__ */ jsxs371("div", { className: "attribute-filters", children: [
+            /* @__PURE__ */ jsx574(SearchInput, { value: query, onChange: setQuery, placeholder: "\u0442\u0435\u043A\u0441\u0442 RQL, \u043F\u0440\u0430\u0432\u0438\u043B\u043E, \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C\u2026" }),
+            /* @__PURE__ */ jsxs371("div", { className: "entity-catalog-filter-body", children: [
+              (filters.kinds.size > 0 || filters.minComplexity > 0 || query || filters.domainQuery) && /* @__PURE__ */ jsxs371("button", { className: "btn btn--small attribute-finder-reset", onClick: () => {
+                setFilters(EMPTY_RQL_FILTERS);
+                setQuery("");
+              }, children: [
+                /* @__PURE__ */ jsx574(MIcon, { name: "filter_alt_off", size: "sm" }),
+                " \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+              ] }),
+              /* @__PURE__ */ jsx574(FilterGroup4, { id: "domain", icon: "category", title: "\u0414\u043E\u043C\u0435\u043D", activeCount: filters.domainQuery.trim() ? 1 : 0, collapsed: collapsed.has("domain"), onToggle: toggle, children: /* @__PURE__ */ jsx574(DomainInput, { value: filters.domainQuery, onChange: (v) => setFilters((p) => ({ ...p, domainQuery: v })) }) }),
+              /* @__PURE__ */ jsx574(FilterGroup4, { id: "kinds", icon: "rule", title: "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A", activeCount: filters.kinds.size, collapsed: collapsed.has("kinds"), onToggle: toggle, children: /* @__PURE__ */ jsx574(Chips, { items: kindChips, onToggle: toggleKind }) }),
+              /* @__PURE__ */ jsxs371(FilterGroup4, { id: "complexity", icon: "speed", title: "\u0421\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u044C", activeCount: filters.minComplexity > 0 ? 1 : 0, collapsed: collapsed.has("complexity"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsxs371("label", { className: "attribute-finder-select", children: [
+                  /* @__PURE__ */ jsx574("span", { children: "\u041C\u0438\u043D\u0438\u043C\u0443\u043C:" }),
+                  /* @__PURE__ */ jsx574("select", { value: filters.minComplexity, onChange: (e) => setFilters((p) => ({ ...p, minComplexity: Number(e.target.value) })), children: [0, 1, 2, 3, 5, 8, 12].map((n) => /* @__PURE__ */ jsx574("option", { value: n, children: n === 0 ? "\u043B\u044E\u0431\u0430\u044F" : `\u2265 ${n}` }, n)) })
+                ] }),
+                /* @__PURE__ */ jsxs371("div", { className: "cleanup-issue", children: [
+                  /* @__PURE__ */ jsx574("span", { className: "cleanup-issue__label", children: "\u041C\u0430\u043A\u0441\u0438\u043C\u0430\u043B\u044C\u043D\u0430\u044F" }),
+                  /* @__PURE__ */ jsx574("span", { className: "attribute-finder-flag-count", children: result.stats.maxComplexity })
+                ] })
+              ] }),
+              /* @__PURE__ */ jsxs371(FilterGroup4, { id: "hotspots", icon: "local_fire_department", title: "\u0413\u043E\u0440\u044F\u0447\u0438\u0435 \u0442\u043E\u0447\u043A\u0438", collapsed: collapsed.has("hotspots"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsx574("div", { className: "lf-card__detail-title", children: "\u0424\u0443\u043D\u043A\u0446\u0438\u0438" }),
+                /* @__PURE__ */ jsx574("div", { className: "entity-catalog-chips", children: result.stats.topFunctions.map((f) => /* @__PURE__ */ jsxs371("span", { className: "entity-catalog-chip", children: [
+                  /* @__PURE__ */ jsx574("span", { className: "entity-catalog-chip__label", children: f.name }),
+                  /* @__PURE__ */ jsx574("span", { className: "entity-catalog-chip__count", children: f.count })
+                ] }, f.name)) }),
+                /* @__PURE__ */ jsx574("div", { className: "lf-card__detail-title", style: { marginTop: 6 }, children: "\u0410\u043B\u0438\u0430\u0441\u044B" }),
+                /* @__PURE__ */ jsx574("div", { className: "entity-catalog-chips", children: result.stats.topAliases.map((a) => /* @__PURE__ */ jsxs371("span", { className: "entity-catalog-chip", children: [
+                  /* @__PURE__ */ jsx574("span", { className: "entity-catalog-chip__label", children: a.name }),
+                  /* @__PURE__ */ jsx574("span", { className: "entity-catalog-chip__count", children: a.count })
+                ] }, a.name)) })
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxs371("div", { className: "attribute-panel", children: [
+            /* @__PURE__ */ jsxs371("div", { className: "attribute-finder-toolbar", children: [
+              /* @__PURE__ */ jsxs371("label", { className: "attribute-finder-select", children: [
+                /* @__PURE__ */ jsx574("span", { children: "\u0421\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0430:" }),
+                /* @__PURE__ */ jsxs371("select", { value: filters.sortBy, onChange: (e) => setFilters((p) => ({ ...p, sortBy: e.target.value })), children: [
+                  /* @__PURE__ */ jsx574("option", { value: "complexity", children: "\u041F\u043E \u0441\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u0438" }),
+                  /* @__PURE__ */ jsx574("option", { value: "domain", children: "\u041F\u043E \u0434\u043E\u043C\u0435\u043D\u0443" }),
+                  /* @__PURE__ */ jsx574("option", { value: "kind", children: "\u041F\u043E \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0443" })
+                ] })
+              ] }),
+              /* @__PURE__ */ jsxs371("label", { className: "attribute-finder-select", children: [
+                /* @__PURE__ */ jsx574("span", { children: "\u0413\u0440\u0443\u043F\u043F\u0438\u0440\u043E\u0432\u043A\u0430:" }),
+                /* @__PURE__ */ jsxs371("select", { value: groupBy, onChange: (e) => setGroupBy(e.target.value), children: [
+                  /* @__PURE__ */ jsx574("option", { value: "none", children: "\u041D\u0435\u0442" }),
+                  /* @__PURE__ */ jsx574("option", { value: "domain", children: "\u041F\u043E \u0434\u043E\u043C\u0435\u043D\u0443" }),
+                  /* @__PURE__ */ jsx574("option", { value: "entity", children: "\u041F\u043E \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438" })
+                ] })
+              ] }),
+              /* @__PURE__ */ jsx574("div", { className: "attribute-finder-actions", children: /* @__PURE__ */ jsxs371("button", { className: "btn btn--small", onClick: exportMd, disabled: result.expressions.length === 0, title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0432 Markdown", children: [
+                /* @__PURE__ */ jsx574(MIcon, { name: "description", size: "sm" }),
+                " Markdown"
+              ] }) })
+            ] }),
+            /* @__PURE__ */ jsxs371("div", { className: "attribute-hits", children: [
+              result.expressions.length === 0 && /* @__PURE__ */ jsx574(EmptyState4, { text: "RQL-\u0432\u044B\u0440\u0430\u0436\u0435\u043D\u0438\u0439 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+              groups.map((g) => /* @__PURE__ */ jsxs371("div", { className: groupBy === "none" ? void 0 : "analysis-group", children: [
+                groupBy !== "none" && /* @__PURE__ */ jsxs371("div", { className: "analysis-group__head", children: [
+                  /* @__PURE__ */ jsx574("span", { className: "analysis-group__title", style: { cursor: "default" }, children: g.label }),
+                  /* @__PURE__ */ jsx574("span", { className: "help-modal__badge", children: g.items.length })
+                ] }),
+                g.items.map((e) => /* @__PURE__ */ jsxs371("div", { className: "lf-card rql-expr", children: [
+                  /* @__PURE__ */ jsxs371("div", { className: "lf-card__row", children: [
+                    /* @__PURE__ */ jsx574("button", { className: "lf-card__id", onClick: () => openYaml(e.ownerFqid, e.domainId), title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0440\u0430\u0432\u0438\u043B\u043E \u0432 YAML", children: e.ownerId }),
+                    /* @__PURE__ */ jsx574("span", { className: "lf-card__type", children: KIND_LABEL5[e.kind] || e.kind }),
+                    /* @__PURE__ */ jsx574("span", { className: "lf-card__badge", children: e.field }),
+                    /* @__PURE__ */ jsxs371("span", { className: "lf-card__badge rql-complexity", title: "\u042D\u0432\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0441\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u044C", children: [
+                      "\u0441\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u044C: ",
+                      e.complexity
+                    ] }),
+                    e.entity && /* @__PURE__ */ jsx574("span", { className: "lf-card__match", children: e.entity }),
+                    /* @__PURE__ */ jsx574("span", { className: "lf-card__domain", children: e.domainId })
+                  ] }),
+                  /* @__PURE__ */ jsx574("pre", { className: "analysis-rql rql-expr__source", children: e.source }),
+                  (e.functions.length > 0 || e.aliases.length > 0) && /* @__PURE__ */ jsxs371("div", { className: "rql-expr__tags", children: [
+                    e.functions.map((f) => /* @__PURE__ */ jsxs371("span", { className: "rql-tag rql-tag--fn", children: [
+                      f,
+                      "()"
+                    ] }, "f" + f)),
+                    e.aliases.map((a) => /* @__PURE__ */ jsx574("span", { className: "rql-tag rql-tag--alias", children: a }, "a" + a))
+                  ] })
+                ] }, e.key))
+              ] }, g.key)),
+              /* @__PURE__ */ jsx574(MoreButton, { shown: result.expressions.length, total: result.total, onMore: () => setLimit((l) => l + 400) })
+            ] })
+          ] })
+        ] })
+      ]
+    }
+  );
+}
+var KIND_LABEL5;
+var init_RqlMapModal = __esm({
+  "src/web/components/modals/RqlMapModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_rql_map();
+    init_analysis_ui();
+    KIND_LABEL5 = { dataRule: "\u041F\u0440\u0430\u0432\u0438\u043B\u043E \u0434\u0430\u043D\u043D\u044B\u0445", uiRule: "UI-\u043F\u0440\u0430\u0432\u0438\u043B\u043E" };
+  }
+});
+
+// src/web/lib/model/action-catalog.ts
+function hasActiveActionFilters(f) {
+  return !!f.query.trim() || !!f.domainQuery.trim() || f.types.size > 0 || f.onlyUnused || f.onlyAutomation || f.onlyScenario || f.onlyBulk;
+}
+function refKey2(ref, ownerDomain) {
+  const r = (ref || "").trim().toLowerCase();
+  if (!r)
+    return null;
+  if (r.includes("/")) {
+    const slash = r.indexOf("/");
+    return `${r.slice(0, slash)}#${r.slice(slash + 1)}`;
+  }
+  return `${ownerDomain.toLowerCase()}#${r}`;
+}
+function buildActionUsageIndex(index) {
+  const map3 = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  const add = (ref, ownerDomain, usage) => {
+    const key = refKey2(ref, ownerDomain);
+    if (!key)
+      return;
+    const dedup = `${key}|${usage.group}|${usage.title}`;
+    if (seen.has(dedup))
+      return;
+    seen.add(dedup);
+    const list2 = map3.get(key);
+    const entry = { ...usage, domainId: ownerDomain };
+    if (list2)
+      list2.push(entry);
+    else
+      map3.set(key, [entry]);
+  };
+  for (const w of index.viewWidgets || []) {
+    for (const aid of w.actionIds || []) {
+      add(aid, w.domainId, {
+        group: "\u0412\u0438\u0434\u0436\u0435\u0442\u044B",
+        title: `${w.parentViewId} \xB7 ${w.id}`,
+        hint: w.type,
+        ownerFqid: `${w.domainId}/${w.parentViewId}`
+      });
+    }
+  }
+  for (const p of index.viewActionPanels || []) {
+    add(p.id, p.domainId, {
+      group: "\u041F\u0430\u043D\u0435\u043B\u044C \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439",
+      title: `${p.viewId} \xB7 ${p.widget}`,
+      hint: "actionPanel",
+      ownerFqid: `${p.domainId}/${p.viewId}`
+    });
+  }
+  for (const m of index.viewMenuActions || []) {
+    add(m.action, m.domainId, {
+      group: "\u041C\u0435\u043D\u044E \u043F\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0438\u044F",
+      title: m.viewId,
+      hint: `panel: ${m.panelViewId}`,
+      ownerFqid: `${m.domainId}/${m.viewId}`
+    });
+  }
+  for (const ar of index.accessRules || []) {
+    if (ar.target === "action" && ar.actionId) {
+      add(ar.actionId, ar.domainId, {
+        group: "\u041F\u0440\u0430\u0432\u0438\u043B\u0430 \u0434\u043E\u0441\u0442\u0443\u043F\u0430",
+        title: ar.actionId,
+        hint: "accessRules",
+        ownerFqid: `${ar.domainId}/${ar.actionId}`
+      });
+    }
+  }
+  return map3;
+}
+function searchActions(index, filters, usageIndex, limit = 300) {
+  const q = filters.query.trim().toLowerCase();
+  const dq = filters.domainQuery.trim().toLowerCase();
+  const all = [];
+  for (const a of index.actions || []) {
+    if (q && !`${a.id} ${a.name} ${a.description} ${a.type}`.toLowerCase().includes(q))
+      continue;
+    const usages = usageIndex.get(actionKey(a.domainId, a.id)) || [];
+    all.push({ key: `${a.domainId}#${a.id}`, record: a, usages, usageCount: usages.length });
+  }
+  const passes = (h, except) => {
+    const a = h.record;
+    if (dq && !a.domainId.toLowerCase().includes(dq))
+      return false;
+    if (except !== "types" && filters.types.size > 0 && !filters.types.has((a.type || "").toLowerCase()))
+      return false;
+    if (except !== "onlyUnused" && filters.onlyUnused && h.usageCount > 0)
+      return false;
+    if (except !== "onlyAutomation" && filters.onlyAutomation && !a.automationId)
+      return false;
+    if (except !== "onlyScenario" && filters.onlyScenario && !a.scenario)
+      return false;
+    if (except !== "onlyBulk" && filters.onlyBulk && !(a.bulkSettings && a.bulkSettings.length > 0))
+      return false;
+    return true;
+  };
+  const typeCount = /* @__PURE__ */ new Map();
+  for (const h of all) {
+    if (passes(h, "types")) {
+      const t = h.record.type || "\u2014";
+      typeCount.set(t, (typeCount.get(t) || 0) + 1);
+    }
+  }
+  const types2 = [...typeCount.entries()].map(([value, count]) => ({ value, count, active: filters.types.has(value.toLowerCase()) })).sort((a, b) => {
+    if (a.active !== b.active)
+      return a.active ? -1 : 1;
+    return b.count - a.count || a.value.localeCompare(b.value);
+  });
+  const filtered = all.filter((h) => passes(h, ""));
+  filtered.sort((a, b) => b.usageCount - a.usageCount || a.record.id.localeCompare(b.record.id) || a.key.localeCompare(b.key));
+  return {
+    hits: filtered.slice(0, limit),
+    facets: {
+      types: types2,
+      flags: {
+        total: filtered.length,
+        unused: all.filter((h) => h.usageCount === 0 && passes(h, "onlyUnused")).length,
+        automation: all.filter((h) => !!h.record.automationId && passes(h, "onlyAutomation")).length,
+        scenario: all.filter((h) => !!h.record.scenario && passes(h, "onlyScenario")).length,
+        bulk: all.filter((h) => (h.record.bulkSettings?.length || 0) > 0 && passes(h, "onlyBulk")).length
+      }
+    },
+    total: filtered.length,
+    truncated: filtered.length > limit
+  };
+}
+var EMPTY_ACTION_FILTERS, actionKey;
+var init_action_catalog = __esm({
+  "src/web/lib/model/action-catalog.ts"() {
+    "use strict";
+    EMPTY_ACTION_FILTERS = {
+      query: "",
+      domainQuery: "",
+      types: /* @__PURE__ */ new Set(),
+      onlyUnused: false,
+      onlyAutomation: false,
+      onlyScenario: false,
+      onlyBulk: false
+    };
+    actionKey = (domainId, id) => `${domainId}#${id}`.toLowerCase();
+  }
+});
+
+// src/web/components/modals/ActionCatalogModal.tsx
+import { useDeferredValue as useDeferredValue14, useMemo as useMemo201, useState as useState192 } from "react";
+import { jsx as jsx575, jsxs as jsxs372 } from "react/jsx-runtime";
+function ActionCatalogModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.actionCatalogOpen);
+  const setOpen = useGraphStore((s) => s.setActionCatalogOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const [query, setQuery] = useState192("");
+  const deferredQuery = useDeferredValue14(query);
+  const [filters, setFilters] = useState192(EMPTY_ACTION_FILTERS);
+  const deferredDomain = useDeferredValue14(filters.domainQuery);
+  const [limit, setLimit] = useState192(300);
+  const [expanded, setExpanded] = useState192(/* @__PURE__ */ new Set());
+  const { collapsed, toggle } = useCollapsedGroups();
+  const usageIndex = useMemo201(() => index ? buildActionUsageIndex(index) : /* @__PURE__ */ new Map(), [index]);
+  const effFilters = useMemo201(
+    () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
+    [filters, deferredQuery, deferredDomain]
+  );
+  const result = useMemo201(
+    () => index ? searchActions(index, effFilters, usageIndex, limit) : null,
+    [index, effFilters, usageIndex, limit]
+  );
+  const toggleType = (v) => setFilters((p) => {
+    const next = new Set(p.types);
+    const n = v.toLowerCase();
+    if (next.has(n))
+      next.delete(n);
+    else
+      next.add(n);
+    return { ...p, types: next };
+  });
+  const setFlag = (key) => setFilters((p) => ({ ...p, [key]: !p[key] }));
+  const toggleExp = (key) => setExpanded((p) => {
+    const next = new Set(p);
+    if (next.has(key))
+      next.delete(key);
+    else
+      next.add(key);
+    return next;
+  });
+  return /* @__PURE__ */ jsxs372(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "bolt",
+      title: "\u041A\u0430\u0442\u0430\u043B\u043E\u0433 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439",
+      badge: result?.total,
+      children: [
+        loading && /* @__PURE__ */ jsx575("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx575("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx575("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs372("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && result && /* @__PURE__ */ jsxs372("div", { className: "entity-hierarchy-body", children: [
+          /* @__PURE__ */ jsxs372("div", { className: "attribute-filters", children: [
+            /* @__PURE__ */ jsx575(SearchInput, { value: query, onChange: setQuery, placeholder: "id, \u0438\u043C\u044F, \u0442\u0438\u043F \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F\u2026" }),
+            /* @__PURE__ */ jsxs372("div", { className: "entity-catalog-filter-body", children: [
+              hasActiveActionFilters(filters) && /* @__PURE__ */ jsxs372("button", { className: "btn btn--small attribute-finder-reset", onClick: () => {
+                setFilters(EMPTY_ACTION_FILTERS);
+                setQuery("");
+              }, children: [
+                /* @__PURE__ */ jsx575(MIcon, { name: "filter_alt_off", size: "sm" }),
+                " \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+              ] }),
+              /* @__PURE__ */ jsx575(FilterGroup4, { id: "domain", icon: "category", title: "\u0414\u043E\u043C\u0435\u043D", activeCount: filters.domainQuery.trim() ? 1 : 0, collapsed: collapsed.has("domain"), onToggle: toggle, children: /* @__PURE__ */ jsx575(DomainInput, { value: filters.domainQuery, onChange: (v) => setFilters((p) => ({ ...p, domainQuery: v })) }) }),
+              /* @__PURE__ */ jsx575(FilterGroup4, { id: "types", icon: "category", title: "\u0422\u0438\u043F \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F", activeCount: filters.types.size, collapsed: collapsed.has("types"), onToggle: toggle, children: /* @__PURE__ */ jsx575(Chips, { items: result.facets.types, onToggle: toggleType }) }),
+              /* @__PURE__ */ jsxs372(FilterGroup4, { id: "flags", icon: "tune", title: "\u0421\u0432\u043E\u0439\u0441\u0442\u0432\u0430", activeCount: (filters.onlyUnused ? 1 : 0) + (filters.onlyAutomation ? 1 : 0) + (filters.onlyScenario ? 1 : 0) + (filters.onlyBulk ? 1 : 0), collapsed: collapsed.has("flags"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsx575(Flag, { checked: filters.onlyUnused, onChange: () => setFlag("onlyUnused"), label: "\u041D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F", count: result.facets.flags.unused }),
+                /* @__PURE__ */ jsx575(Flag, { checked: filters.onlyAutomation, onChange: () => setFlag("onlyAutomation"), label: "Automation", count: result.facets.flags.automation }),
+                /* @__PURE__ */ jsx575(Flag, { checked: filters.onlyScenario, onChange: () => setFlag("onlyScenario"), label: "Scenario", count: result.facets.flags.scenario }),
+                /* @__PURE__ */ jsx575(Flag, { checked: filters.onlyBulk, onChange: () => setFlag("onlyBulk"), label: "Bulk-\u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438", count: result.facets.flags.bulk })
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx575("div", { className: "attribute-panel", children: /* @__PURE__ */ jsxs372("div", { className: "attribute-hits", children: [
+            result.hits.length === 0 && /* @__PURE__ */ jsx575(EmptyState4, { text: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0439 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+            result.hits.map((h) => {
+              const a = h.record;
+              const isExp = expanded.has(h.key);
+              const target = a.view || a.modal || a.panel || a.entity || "";
+              return /* @__PURE__ */ jsxs372("div", { className: "lf-card", children: [
+                /* @__PURE__ */ jsxs372("div", { className: "lf-card__row", children: [
+                  /* @__PURE__ */ jsx575("button", { className: "lf-card__id", onClick: () => openYaml(`${a.domainId}/${a.id}`, a.domainId), children: a.id }),
+                  a.name && /* @__PURE__ */ jsx575("span", { className: "lf-card__name", children: a.name }),
+                  /* @__PURE__ */ jsx575("span", { className: "lf-card__type", children: a.type }),
+                  a.operation && /* @__PURE__ */ jsx575("span", { className: "lf-card__badge", children: a.operation }),
+                  h.usageCount === 0 && /* @__PURE__ */ jsx575("span", { className: "lf-card__badge lf-card__badge--warn", children: "\u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F" }),
+                  /* @__PURE__ */ jsx575("span", { className: "lf-card__domain", children: a.domainId })
+                ] }),
+                /* @__PURE__ */ jsxs372("div", { className: "lf-card__row lf-card__sides", children: [
+                  /* @__PURE__ */ jsxs372("span", { className: "lf-card__badge", children: [
+                    "\u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u0439: ",
+                    h.usageCount
+                  ] }),
+                  a.automationId && /* @__PURE__ */ jsxs372("span", { className: "lf-card__badge", children: [
+                    "automation: ",
+                    a.automationId
+                  ] }),
+                  a.scenario && /* @__PURE__ */ jsxs372("span", { className: "lf-card__badge", children: [
+                    "scenario: ",
+                    a.scenario
+                  ] }),
+                  (a.bulkSettings?.length || 0) > 0 && /* @__PURE__ */ jsxs372("span", { className: "lf-card__badge", children: [
+                    "bulk: ",
+                    a.bulkSettings.length
+                  ] }),
+                  target && /* @__PURE__ */ jsxs372("span", { className: "lf-card__match", title: target, children: [
+                    "\u2192 ",
+                    target
+                  ] }),
+                  /* @__PURE__ */ jsxs372("div", { className: "lf-card__actions", children: [
+                    /* @__PURE__ */ jsx575("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(`${a.domainId}/${a.id}`), children: /* @__PURE__ */ jsx575(MIcon, { name: "content_copy", size: "sm" }) }),
+                    /* @__PURE__ */ jsx575("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(`${a.domainId}/${a.id}`, a.domainId), children: /* @__PURE__ */ jsx575(MIcon, { name: "code", size: "sm" }) }),
+                    h.usages.length > 0 && /* @__PURE__ */ jsx575("button", { className: "btn btn--icon btn--small", title: "\u0413\u0434\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F", onClick: () => toggleExp(h.key), children: /* @__PURE__ */ jsx575(MIcon, { name: isExp ? "expand_less" : "expand_more", size: "sm" }) })
+                  ] })
+                ] }),
+                isExp && h.usages.length > 0 && /* @__PURE__ */ jsx575("div", { className: "lf-card__details", children: /* @__PURE__ */ jsxs372("div", { className: "lf-card__detail-block", children: [
+                  /* @__PURE__ */ jsxs372("div", { className: "lf-card__detail-title", children: [
+                    "\u0413\u0434\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F (",
+                    h.usageCount,
+                    ")"
+                  ] }),
+                  h.usages.map((u, i) => /* @__PURE__ */ jsxs372("button", { className: "lf-card__usage", title: `${u.ownerFqid} \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML`, onClick: () => openYaml(u.ownerFqid, u.domainId), children: [
+                    /* @__PURE__ */ jsx575("span", { className: "lf-card__usage-group", children: u.group }),
+                    /* @__PURE__ */ jsx575("span", { className: "lf-card__usage-title", children: u.title }),
+                    /* @__PURE__ */ jsx575("span", { className: "lf-card__usage-hint", children: u.hint })
+                  ] }, i))
+                ] }) })
+              ] }, h.key);
+            }),
+            /* @__PURE__ */ jsx575(MoreButton, { shown: result.hits.length, total: result.total, onMore: () => setLimit((l) => l + 300) })
+          ] }) })
+        ] })
+      ]
+    }
+  );
+}
+var init_ActionCatalogModal = __esm({
+  "src/web/components/modals/ActionCatalogModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_action_catalog();
+    init_analysis_ui();
+  }
+});
+
+// src/web/lib/model/mixin-map.ts
+function addsOf(m) {
+  const add = m.view?.change?.add;
+  const tabs = [
+    ...(add?.tabs || []).map((t) => t.tab),
+    ...m.addedTabs || []
+  ];
+  const menu = (add?.menu || []).map((a) => a.action);
+  const actionPanel = (add?.actionPanel || []).map((a) => a.action);
+  const components = (add?.components?.length || 0) + (m.addedComponents?.length || 0) + (m.addedBlocks?.length || 0);
+  return {
+    tabs: [...new Set(tabs)],
+    menu: [...new Set(menu)],
+    actionPanel: [...new Set(actionPanel)],
+    components
+  };
+}
+function buildMixinMap(index, filters) {
+  const q = filters.query.trim().toLowerCase();
+  const dq = filters.domainQuery.trim().toLowerCase();
+  const conflictByTarget = /* @__PURE__ */ new Map();
+  for (const c of index.stats?.mixinConflicts || []) {
+    const key = c.targetFqid.toLowerCase();
+    const e = conflictByTarget.get(key) || { tabs: /* @__PURE__ */ new Set(), with: /* @__PURE__ */ new Set() };
+    for (const t of c.addedTabs || [])
+      e.tabs.add(t);
+    for (const w of c.conflictsWith || [])
+      e.with.add(w);
+    if (c.source)
+      e.with.add(c.source);
+    conflictByTarget.set(key, e);
+  }
+  const conflictTargets = new Set(conflictByTarget.keys());
+  const linkageKeys = /* @__PURE__ */ new Set();
+  for (const l of index.entityLinkages) {
+    linkageKeys.add(`${l.domainId}/${l.id}`.toLowerCase());
+    linkageKeys.add(`${l.domainId}#${l.id}`.toLowerCase());
+  }
+  const hasLinkage = (ref) => {
+    const r = ref.toLowerCase();
+    return r.includes("/") ? linkageKeys.has(r) : linkageKeys.has(`${r}`);
+  };
+  const hits = [];
+  for (const m of index.mixins || []) {
+    const targetDomain = domainOf5(m.targetEntityFqid);
+    const targetExists = !!index.entitiesByFqid[m.targetEntityFqid.toLowerCase()];
+    const crossDomain = !!targetDomain && targetDomain !== m.domainId.toLowerCase();
+    const broken = [];
+    if (!targetExists)
+      broken.push("\u0446\u0435\u043B\u0435\u0432\u0430\u044F \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+    if (m.type === "linkage" && m.linkageFqid && !hasLinkage(m.linkageFqid)) {
+      broken.push("\u0441\u0432\u044F\u0437\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+    }
+    const adds = addsOf(m);
+    if (q) {
+      const hay = `${m.id} ${m.targetEntityFqid} ${m.sourceEntityFqid || ""} ${m.description}`.toLowerCase();
+      if (!hay.includes(q))
+        continue;
+    }
+    const ci = conflictByTarget.get(m.targetEntityFqid.toLowerCase());
+    hits.push({
+      key: `${m.domainId}#${m.id}#${m.targetEntityFqid}`,
+      record: m,
+      targetDomain,
+      targetExists,
+      crossDomain,
+      adds,
+      conflict: conflictTargets.has(m.targetEntityFqid.toLowerCase()),
+      conflictInfo: ci ? { tabs: [...ci.tabs], with: [...ci.with] } : null,
+      broken
+    });
+  }
+  const passes = (h) => {
+    if (dq && !h.record.domainId.toLowerCase().includes(dq) && !h.targetDomain.includes(dq))
+      return false;
+    if (filters.types.size > 0 && !filters.types.has(h.record.type))
+      return false;
+    if (filters.onlyCrossDomain && !h.crossDomain)
+      return false;
+    if (filters.onlyConflicts && !h.conflict)
+      return false;
+    if (filters.onlyBroken && h.broken.length === 0)
+      return false;
+    return true;
+  };
+  const filtered = hits.filter(passes);
+  const byTarget = /* @__PURE__ */ new Map();
+  for (const h of filtered) {
+    const key = h.record.targetEntityFqid.toLowerCase();
+    const list2 = byTarget.get(key);
+    if (list2)
+      list2.push(h);
+    else
+      byTarget.set(key, [h]);
+  }
+  const groups = [...byTarget.entries()].map(([targetFqid, mixins2]) => {
+    const ent = index.entitiesByFqid[targetFqid];
+    return {
+      targetFqid,
+      targetName: ent?.entityId || targetFqid.split("/")[1] || targetFqid,
+      domainId: domainOf5(targetFqid),
+      mixins: mixins2.sort((a, b) => a.record.domainId.localeCompare(b.record.domainId))
+    };
+  });
+  groups.sort((a, b) => b.mixins.length - a.mixins.length || a.targetFqid.localeCompare(b.targetFqid));
+  const stats = {
+    total: filtered.length,
+    crossDomain: filtered.filter((h) => h.crossDomain).length,
+    conflicts: filtered.filter((h) => h.conflict).length,
+    broken: filtered.filter((h) => h.broken.length > 0).length,
+    byType: {}
+  };
+  for (const h of filtered)
+    stats.byType[h.record.type] = (stats.byType[h.record.type] || 0) + 1;
+  return { groups, hits: filtered, stats, total: filtered.length };
+}
+var EMPTY_MIXIN_FILTERS, domainOf5;
+var init_mixin_map = __esm({
+  "src/web/lib/model/mixin-map.ts"() {
+    "use strict";
+    EMPTY_MIXIN_FILTERS = {
+      query: "",
+      domainQuery: "",
+      types: /* @__PURE__ */ new Set(),
+      onlyCrossDomain: false,
+      onlyConflicts: false,
+      onlyBroken: false
+    };
+    domainOf5 = (fqid) => {
+      const s = (fqid || "").toLowerCase();
+      const slash = s.indexOf("/");
+      return slash > 0 ? s.slice(0, slash) : "";
+    };
+  }
+});
+
+// src/web/components/modals/MixinMapModal.tsx
+import { useDeferredValue as useDeferredValue15, useMemo as useMemo202, useState as useState193 } from "react";
+import { jsx as jsx576, jsxs as jsxs373 } from "react/jsx-runtime";
+function MixinMapModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.mixinMapOpen);
+  const setOpen = useGraphStore((s) => s.setMixinMapOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const [query, setQuery] = useState193("");
+  const deferredQuery = useDeferredValue15(query);
+  const [filters, setFilters] = useState193(EMPTY_MIXIN_FILTERS);
+  const deferredDomain = useDeferredValue15(filters.domainQuery);
+  const [expanded, setExpanded] = useState193(/* @__PURE__ */ new Set());
+  const { collapsed, toggle } = useCollapsedGroups();
+  const effFilters = useMemo202(
+    () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
+    [filters, deferredQuery, deferredDomain]
+  );
+  const result = useMemo202(
+    () => index ? buildMixinMap(index, effFilters) : null,
+    [index, effFilters]
+  );
+  const typeChips = useMemo202(() => {
+    if (!result)
+      return [];
+    return Object.entries(result.stats.byType).map(([value, count]) => ({ value, count, active: filters.types.has(value) })).sort((a, b) => b.count - a.count);
+  }, [result, filters.types]);
+  const toggleType = (v) => setFilters((p) => {
+    const next = new Set(p.types);
+    if (next.has(v))
+      next.delete(v);
+    else
+      next.add(v);
+    return { ...p, types: next };
+  });
+  const setFlag = (key) => setFilters((p) => ({ ...p, [key]: !p[key] }));
+  const toggleExp = (key) => setExpanded((p) => {
+    const next = new Set(p);
+    if (next.has(key))
+      next.delete(key);
+    else
+      next.add(key);
+    return next;
+  });
+  return /* @__PURE__ */ jsxs373(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "extension",
+      title: "\u041A\u0430\u0440\u0442\u0430 \u043F\u0440\u0438\u043C\u0435\u0441\u0435\u0439",
+      badge: result ? `${result.total} \u043F\u0440\u0438\u043C\u0435\u0441\u0435\u0439` : void 0,
+      children: [
+        loading && /* @__PURE__ */ jsx576("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx576("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx576("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs373("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && result && /* @__PURE__ */ jsxs373("div", { className: "entity-hierarchy-body", children: [
+          /* @__PURE__ */ jsxs373("div", { className: "attribute-filters", children: [
+            /* @__PURE__ */ jsx576(SearchInput, { value: query, onChange: setQuery, placeholder: "id \u043F\u0440\u0438\u043C\u0435\u0441\u0438, \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C\u2026" }),
+            /* @__PURE__ */ jsxs373("div", { className: "entity-catalog-filter-body", children: [
+              (filters.types.size > 0 || filters.onlyCrossDomain || filters.onlyConflicts || filters.onlyBroken || query || filters.domainQuery) && /* @__PURE__ */ jsxs373("button", { className: "btn btn--small attribute-finder-reset", onClick: () => {
+                setFilters(EMPTY_MIXIN_FILTERS);
+                setQuery("");
+              }, children: [
+                /* @__PURE__ */ jsx576(MIcon, { name: "filter_alt_off", size: "sm" }),
+                " \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+              ] }),
+              /* @__PURE__ */ jsx576(FilterGroup4, { id: "domain", icon: "category", title: "\u0414\u043E\u043C\u0435\u043D", activeCount: filters.domainQuery.trim() ? 1 : 0, collapsed: collapsed.has("domain"), onToggle: toggle, children: /* @__PURE__ */ jsx576(DomainInput, { value: filters.domainQuery, onChange: (v) => setFilters((p) => ({ ...p, domainQuery: v })) }) }),
+              /* @__PURE__ */ jsx576(FilterGroup4, { id: "types", icon: "category", title: "\u0422\u0438\u043F \u043F\u0440\u0438\u043C\u0435\u0441\u0438", activeCount: filters.types.size, collapsed: collapsed.has("types"), onToggle: toggle, children: /* @__PURE__ */ jsx576(Chips, { items: typeChips, onToggle: toggleType }) }),
+              /* @__PURE__ */ jsxs373(FilterGroup4, { id: "flags", icon: "report", title: "\u0421\u0432\u043E\u0439\u0441\u0442\u0432\u0430", activeCount: (filters.onlyCrossDomain ? 1 : 0) + (filters.onlyConflicts ? 1 : 0) + (filters.onlyBroken ? 1 : 0), collapsed: collapsed.has("flags"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsx576(Flag, { checked: filters.onlyCrossDomain, onChange: () => setFlag("onlyCrossDomain"), label: "\u041A\u0440\u043E\u0441\u0441-\u0434\u043E\u043C\u0435\u043D\u043D\u044B\u0435", count: result.stats.crossDomain }),
+                /* @__PURE__ */ jsx576(Flag, { checked: filters.onlyConflicts, onChange: () => setFlag("onlyConflicts"), label: "\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442\u044B \u0432\u043A\u043B\u0430\u0434\u043E\u043A", count: result.stats.conflicts }),
+                /* @__PURE__ */ jsx576(Flag, { checked: filters.onlyBroken, onChange: () => setFlag("onlyBroken"), label: "\u0411\u0438\u0442\u044B\u0435 \u0441\u0441\u044B\u043B\u043A\u0438", count: result.stats.broken })
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx576("div", { className: "attribute-panel", children: /* @__PURE__ */ jsxs373("div", { className: "attribute-hits", children: [
+            result.groups.length === 0 && /* @__PURE__ */ jsx576(EmptyState4, { text: "\u041F\u0440\u0438\u043C\u0435\u0441\u0435\u0439 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+            result.groups.map((g) => /* @__PURE__ */ jsxs373("div", { className: "analysis-group", children: [
+              /* @__PURE__ */ jsxs373("div", { className: "analysis-group__head", children: [
+                /* @__PURE__ */ jsxs373("button", { className: "analysis-group__title", onClick: () => openYaml(g.targetFqid, g.domainId), title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C \u0432 YAML", children: [
+                  /* @__PURE__ */ jsx576(MIcon, { name: "table_chart", size: "sm" }),
+                  " ",
+                  g.targetName
+                ] }),
+                /* @__PURE__ */ jsx576("span", { className: "lf-card__domain", children: g.domainId }),
+                /* @__PURE__ */ jsx576("span", { className: "help-modal__badge", children: g.mixins.length })
+              ] }),
+              g.mixins.map((h) => {
+                const m = h.record;
+                const isExp = expanded.has(h.key);
+                const hasAdds = h.adds.tabs.length || h.adds.menu.length || h.adds.actionPanel.length || h.adds.components;
+                return /* @__PURE__ */ jsxs373("div", { className: "lf-card analysis-rule", children: [
+                  /* @__PURE__ */ jsxs373("div", { className: "lf-card__row", children: [
+                    /* @__PURE__ */ jsx576("button", { className: "lf-card__id", onClick: () => openYaml(`${m.domainId}/${m.id}`, m.domainId), children: m.id }),
+                    /* @__PURE__ */ jsx576("span", { className: "lf-card__type", children: m.type }),
+                    /* @__PURE__ */ jsx576("span", { className: "lf-card__badge", children: m.changeAction }),
+                    h.crossDomain && /* @__PURE__ */ jsx576("span", { className: "lf-card__badge mixin-cross", title: `\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A: ${m.domainId}`, children: "\u043A\u0440\u043E\u0441\u0441-\u0434\u043E\u043C\u0435\u043D" }),
+                    h.conflict && /* @__PURE__ */ jsxs373(
+                      "span",
+                      {
+                        className: "lf-card__badge lf-card__badge--warn",
+                        title: h.conflictInfo ? `\u0412\u043A\u043B\u0430\u0434\u043A\u0438: ${h.conflictInfo.tabs.join(", ") || "\u2014"}
+\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442 \u0441: ${h.conflictInfo.with.join(", ") || "\u2014"}` : "\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442 \u0432\u043A\u043B\u0430\u0434\u043E\u043A",
+                        children: [
+                          "\u043A\u043E\u043D\u0444\u043B\u0438\u043A\u0442 \u0432\u043A\u043B\u0430\u0434\u043E\u043A",
+                          h.conflictInfo?.tabs.length ? `: ${h.conflictInfo.tabs.join(", ")}` : ""
+                        ]
+                      }
+                    ),
+                    h.broken.length > 0 && /* @__PURE__ */ jsx576("span", { className: "lf-card__badge lf-card__badge--warn", title: h.broken.join("; "), children: "\u0431\u0438\u0442\u0430\u044F \u0441\u0441\u044B\u043B\u043A\u0430" }),
+                    /* @__PURE__ */ jsxs373("span", { className: "lf-card__match", title: `\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A: ${m.domainId}`, children: [
+                      "\u2190 ",
+                      m.domainId
+                    ] }),
+                    /* @__PURE__ */ jsxs373("div", { className: "lf-card__actions", children: [
+                      /* @__PURE__ */ jsx576("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(`${m.domainId}/${m.id}`), children: /* @__PURE__ */ jsx576(MIcon, { name: "content_copy", size: "sm" }) }),
+                      /* @__PURE__ */ jsx576("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(`${m.domainId}/${m.id}`, m.domainId), children: /* @__PURE__ */ jsx576(MIcon, { name: "code", size: "sm" }) }),
+                      hasAdds ? /* @__PURE__ */ jsx576("button", { className: "btn btn--icon btn--small", title: "\u0427\u0442\u043E \u0434\u043E\u0431\u0430\u0432\u043B\u044F\u0435\u0442", onClick: () => toggleExp(h.key), children: /* @__PURE__ */ jsx576(MIcon, { name: isExp ? "expand_less" : "expand_more", size: "sm" }) }) : null
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ jsxs373("div", { className: "lf-card__row lf-card__sides", children: [
+                    h.adds.tabs.length > 0 && /* @__PURE__ */ jsxs373("span", { className: "lf-card__badge", children: [
+                      "\u0432\u043A\u043B\u0430\u0434\u043A\u0438: ",
+                      h.adds.tabs.length
+                    ] }),
+                    h.adds.menu.length > 0 && /* @__PURE__ */ jsxs373("span", { className: "lf-card__badge", children: [
+                      "\u043C\u0435\u043D\u044E: ",
+                      h.adds.menu.length
+                    ] }),
+                    h.adds.actionPanel.length > 0 && /* @__PURE__ */ jsxs373("span", { className: "lf-card__badge", children: [
+                      "actionPanel: ",
+                      h.adds.actionPanel.length
+                    ] }),
+                    h.adds.components > 0 && /* @__PURE__ */ jsxs373("span", { className: "lf-card__badge", children: [
+                      "\u043A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442\u044B: ",
+                      h.adds.components
+                    ] }),
+                    !hasAdds && /* @__PURE__ */ jsx576("span", { className: "lf-card__match", children: "\u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u0434\u043E\u0431\u0430\u0432\u043B\u044F\u0435\u0442" })
+                  ] }),
+                  h.conflictInfo && /* @__PURE__ */ jsxs373("div", { className: "mixin-conflict", children: [
+                    /* @__PURE__ */ jsx576(MIcon, { name: "warning", size: "sm" }),
+                    /* @__PURE__ */ jsxs373("div", { className: "mixin-conflict__body", children: [
+                      /* @__PURE__ */ jsxs373("div", { children: [
+                        /* @__PURE__ */ jsx576("b", { children: "\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442\u0443\u044E\u0449\u0438\u0435 \u0432\u043A\u043B\u0430\u0434\u043A\u0438:" }),
+                        " ",
+                        h.conflictInfo.tabs.join(", ") || "\u2014"
+                      ] }),
+                      /* @__PURE__ */ jsxs373("div", { children: [
+                        /* @__PURE__ */ jsx576("b", { children: "\u041A\u043E\u043D\u0444\u043B\u0438\u043A\u0442 \u0441:" }),
+                        " ",
+                        h.conflictInfo.with.join(", ") || "\u2014"
+                      ] })
+                    ] })
+                  ] }),
+                  isExp && /* @__PURE__ */ jsxs373("div", { className: "lf-card__details", children: [
+                    h.adds.tabs.length > 0 && /* @__PURE__ */ jsxs373("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-title", children: "\u0412\u043A\u043B\u0430\u0434\u043A\u0438" }),
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-line", children: h.adds.tabs.join(", ") })
+                    ] }),
+                    h.adds.menu.length > 0 && /* @__PURE__ */ jsxs373("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-title", children: "\u041C\u0435\u043D\u044E (\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F)" }),
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-line", children: h.adds.menu.join(", ") })
+                    ] }),
+                    h.adds.actionPanel.length > 0 && /* @__PURE__ */ jsxs373("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-title", children: "\u041F\u0430\u043D\u0435\u043B\u044C \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439" }),
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-line", children: h.adds.actionPanel.join(", ") })
+                    ] }),
+                    m.type === "linkage" && m.linkageFqid && /* @__PURE__ */ jsxs373("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-title", children: "\u0421\u0432\u044F\u0437\u044C" }),
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-line", children: m.linkageFqid })
+                    ] }),
+                    h.broken.length > 0 && /* @__PURE__ */ jsxs373("div", { className: "lf-card__detail-block", children: [
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-title", children: "\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u044B" }),
+                      /* @__PURE__ */ jsx576("div", { className: "lf-card__detail-line", children: h.broken.join("; ") })
+                    ] })
+                  ] })
+                ] }, h.key);
+              })
+            ] }, g.targetFqid))
+          ] }) })
+        ] })
+      ]
+    }
+  );
+}
+var init_MixinMapModal = __esm({
+  "src/web/components/modals/MixinMapModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_mixin_map();
+    init_analysis_ui();
+  }
+});
+
+// src/web/lib/model/hierarchy-analysis.ts
+function buildHierarchyAnalysis(index, filters) {
+  const q = filters.query.trim().toLowerCase();
+  const dq = filters.domainQuery.trim().toLowerCase();
+  const byFqid = /* @__PURE__ */ new Map();
+  const byLocal = /* @__PURE__ */ new Map();
+  for (const l of index.entityLinkages) {
+    const fqid = `${l.domainId}/${l.id}`.toLowerCase();
+    byFqid.set(fqid, fqid);
+    byLocal.set(`${l.domainId}#${l.id}`.toLowerCase(), fqid);
+  }
+  const resolveLinkage2 = (ref, ownerDomain) => {
+    const r = (ref || "").toLowerCase();
+    if (!r)
+      return null;
+    if (r.includes("/"))
+      return byFqid.get(r) || null;
+    return byLocal.get(`${ownerDomain.toLowerCase()}#${r}`) || null;
+  };
+  const items = [];
+  const nameOf = (fqid) => index.entitiesByFqid[fqid]?.entityId || localId10(fqid);
+  for (const t of index.trees || []) {
+    const rootFqid = normEntity(t.hierarchy?.entity, t.domainId);
+    const entities2 = new Set(rootFqid ? [rootFqid] : []);
+    const linkages2 = /* @__PURE__ */ new Set();
+    const broken = [];
+    let depth = 0;
+    let nodes = 0;
+    const build = (children, level) => {
+      const out = [];
+      for (const c of children ?? []) {
+        nodes++;
+        depth = Math.max(depth, level);
+        const ent = normEntity(c.entity, t.domainId);
+        if (ent)
+          entities2.add(ent);
+        const ref = String(c.linkage || "");
+        const resolved = resolveLinkage2(ref, t.domainId);
+        if (resolved)
+          linkages2.add(resolved);
+        else if (ref)
+          broken.push(ref);
+        out.push({
+          entity: ent,
+          entityName: nameOf(ent),
+          linkage: ref || void 0,
+          linkageLabel: resolved ? localId10(resolved) : ref || void 0,
+          side: c.side,
+          broken: !!ref && !resolved,
+          children: build(c.children, level + 1)
+        });
+      }
+      return out;
+    };
+    const rootNode = {
+      entity: rootFqid,
+      entityName: nameOf(rootFqid),
+      children: build(t.hierarchy?.children, 1)
+    };
+    items.push({
+      key: `${t.domainId}#tree#${t.id}`,
+      kind: "tree",
+      id: t.id,
+      domainId: t.domainId,
+      name: t.name || t.id,
+      rootEntity: rootFqid,
+      root: rootNode,
+      depth,
+      maxDepth: t.maxDepth,
+      nodes,
+      brokenJoins: [...new Set(broken)],
+      entities: [...entities2],
+      linkages: [...linkages2],
+      type: t.type
+    });
+  }
+  for (const tr of index.transitiveLinkages || []) {
+    const rootFqid = normEntity(tr.entity, tr.domainId);
+    const entities2 = new Set(rootFqid ? [rootFqid] : []);
+    const linkages2 = /* @__PURE__ */ new Set();
+    const broken = [];
+    let depth = 0;
+    let nodes = 0;
+    const build = (current, joins, level) => {
+      if (level > 24)
+        return [];
+      const out = [];
+      for (const j of joins ?? []) {
+        nodes++;
+        depth = Math.max(depth, level);
+        const ref = String(j.linkage || "");
+        const resolved = resolveLinkage2(ref, tr.domainId);
+        let next = "";
+        if (resolved) {
+          linkages2.add(resolved);
+          const l = index.entityLinkages.find(
+            (x) => `${x.domainId}/${x.id}`.toLowerCase() === resolved
+          );
+          if (l) {
+            const s1 = l.side1Fqid.toLowerCase();
+            const s2 = l.side2Fqid.toLowerCase();
+            if (j.side === 1)
+              next = s2;
+            else if (j.side === 2)
+              next = s1;
+            else if (current === s1)
+              next = s2;
+            else if (current === s2)
+              next = s1;
+          }
+        } else if (ref) {
+          broken.push(ref);
+        }
+        if (next)
+          entities2.add(next);
+        out.push({
+          entity: next,
+          entityName: next ? nameOf(next) : "?",
+          linkage: ref || void 0,
+          linkageLabel: resolved ? localId10(resolved) : ref || void 0,
+          side: j.side,
+          broken: !!ref && !resolved,
+          children: build(next || current, j.joins, level + 1)
+        });
+      }
+      return out;
+    };
+    const rootNode = {
+      entity: rootFqid,
+      entityName: nameOf(rootFqid),
+      children: build(rootFqid, tr.joins, 1)
+    };
+    items.push({
+      key: `${tr.domainId}#transitive#${tr.id}`,
+      kind: "transitive",
+      id: tr.id,
+      domainId: tr.domainId,
+      name: tr.id,
+      rootEntity: rootFqid,
+      root: rootNode,
+      depth,
+      nodes,
+      brokenJoins: [...new Set(broken)],
+      entities: [...entities2],
+      linkages: [...linkages2]
+    });
+  }
+  const filtered = items.filter((it) => {
+    if (dq && !it.domainId.toLowerCase().includes(dq))
+      return false;
+    if (filters.kinds.size > 0 && !filters.kinds.has(it.kind))
+      return false;
+    if (filters.onlyBroken && it.brokenJoins.length === 0)
+      return false;
+    if (filters.onlyDeep && it.depth < 3)
+      return false;
+    if (q && !`${it.id} ${it.name} ${it.rootEntity}`.toLowerCase().includes(q))
+      return false;
+    return true;
+  });
+  filtered.sort((a, b) => b.depth - a.depth || b.nodes - a.nodes || a.id.localeCompare(b.id));
+  const covered = /* @__PURE__ */ new Set();
+  for (const it of filtered)
+    for (const e of it.entities)
+      covered.add(e);
+  const stats = {
+    total: filtered.length,
+    trees: filtered.filter((i) => i.kind === "tree").length,
+    transitive: filtered.filter((i) => i.kind === "transitive").length,
+    broken: filtered.filter((i) => i.brokenJoins.length > 0).length,
+    maxDepth: filtered.reduce((m, i) => Math.max(m, i.depth), 0),
+    coveredEntities: covered.size
+  };
+  return { items: filtered, stats, total: filtered.length };
+}
+var EMPTY_HIERARCHY_FILTERS, normEntity, localId10;
+var init_hierarchy_analysis = __esm({
+  "src/web/lib/model/hierarchy-analysis.ts"() {
+    "use strict";
+    EMPTY_HIERARCHY_FILTERS = {
+      query: "",
+      domainQuery: "",
+      kinds: /* @__PURE__ */ new Set(),
+      onlyBroken: false,
+      onlyDeep: false
+    };
+    normEntity = (ref, ownerDomain) => {
+      const r = (ref || "").toLowerCase();
+      if (!r)
+        return "";
+      return r.includes("/") ? r : `${ownerDomain.toLowerCase()}/${r}`;
+    };
+    localId10 = (fqid) => {
+      const slash = fqid.lastIndexOf("/");
+      return slash >= 0 ? fqid.slice(slash + 1) : fqid;
+    };
+  }
+});
+
+// src/web/components/modals/HierarchyAnalyzerModal.tsx
+import { useDeferredValue as useDeferredValue16, useMemo as useMemo203, useState as useState194 } from "react";
+import { jsx as jsx577, jsxs as jsxs374 } from "react/jsx-runtime";
+function HierarchyAnalyzerModal() {
+  const { index, loading, error } = useModelIndex();
+  const open = useGraphStore((s) => s.hierarchyAnalyzerOpen);
+  const setOpen = useGraphStore((s) => s.setHierarchyAnalyzerOpen);
+  const close = () => setOpen(false);
+  const openYaml = useOpenYaml(close);
+  const [query, setQuery] = useState194("");
+  const deferredQuery = useDeferredValue16(query);
+  const [filters, setFilters] = useState194(EMPTY_HIERARCHY_FILTERS);
+  const deferredDomain = useDeferredValue16(filters.domainQuery);
+  const [expanded, setExpanded] = useState194(/* @__PURE__ */ new Set());
+  const { collapsed, toggle } = useCollapsedGroups();
+  const effFilters = useMemo203(
+    () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
+    [filters, deferredQuery, deferredDomain]
+  );
+  const result = useMemo203(
+    () => index ? buildHierarchyAnalysis(index, effFilters) : null,
+    [index, effFilters]
+  );
+  const kindChips = useMemo203(() => {
+    if (!result)
+      return [];
+    return [
+      { value: "tree", count: result.stats.trees, active: filters.kinds.has("tree") },
+      { value: "transitive", count: result.stats.transitive, active: filters.kinds.has("transitive") }
+    ];
+  }, [result, filters.kinds]);
+  const toggleKind = (v) => setFilters((p) => {
+    const next = new Set(p.kinds);
+    if (next.has(v))
+      next.delete(v);
+    else
+      next.add(v);
+    return { ...p, kinds: next };
+  });
+  const toggleExp = (key) => setExpanded((p) => {
+    const next = new Set(p);
+    if (next.has(key))
+      next.delete(key);
+    else
+      next.add(key);
+    return next;
+  });
+  return /* @__PURE__ */ jsxs374(
+    AnalysisShell,
+    {
+      open,
+      onClose: close,
+      icon: "account_tree",
+      title: "\u0410\u043D\u0430\u043B\u0438\u0437\u0430\u0442\u043E\u0440 \u0438\u0435\u0440\u0430\u0440\u0445\u0438\u0439",
+      badge: result ? `${result.total} \u0438\u0435\u0440\u0430\u0440\u0445\u0438\u0439` : void 0,
+      children: [
+        loading && /* @__PURE__ */ jsx577("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx577("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+        error && /* @__PURE__ */ jsx577("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs374("div", { style: { color: "var(--danger)" }, children: [
+          "\u041E\u0448\u0438\u0431\u043A\u0430: ",
+          error
+        ] }) }),
+        index && result && /* @__PURE__ */ jsxs374("div", { className: "entity-hierarchy-body", children: [
+          /* @__PURE__ */ jsxs374("div", { className: "attribute-filters", children: [
+            /* @__PURE__ */ jsx577(SearchInput, { value: query, onChange: setQuery, placeholder: "id, \u043A\u043E\u0440\u043D\u0435\u0432\u0430\u044F \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C\u2026" }),
+            /* @__PURE__ */ jsxs374("div", { className: "entity-catalog-filter-body", children: [
+              (filters.kinds.size > 0 || filters.onlyBroken || filters.onlyDeep || query || filters.domainQuery) && /* @__PURE__ */ jsxs374("button", { className: "btn btn--small attribute-finder-reset", onClick: () => {
+                setFilters(EMPTY_HIERARCHY_FILTERS);
+                setQuery("");
+              }, children: [
+                /* @__PURE__ */ jsx577(MIcon, { name: "filter_alt_off", size: "sm" }),
+                " \u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0432\u0441\u0451"
+              ] }),
+              /* @__PURE__ */ jsx577(FilterGroup4, { id: "domain", icon: "category", title: "\u0414\u043E\u043C\u0435\u043D", activeCount: filters.domainQuery.trim() ? 1 : 0, collapsed: collapsed.has("domain"), onToggle: toggle, children: /* @__PURE__ */ jsx577(DomainInput, { value: filters.domainQuery, onChange: (v) => setFilters((p) => ({ ...p, domainQuery: v })) }) }),
+              /* @__PURE__ */ jsx577(FilterGroup4, { id: "kinds", icon: "category", title: "\u0412\u0438\u0434", activeCount: filters.kinds.size, collapsed: collapsed.has("kinds"), onToggle: toggle, children: /* @__PURE__ */ jsx577(Chips, { items: kindChips, onToggle: toggleKind }) }),
+              /* @__PURE__ */ jsxs374(FilterGroup4, { id: "flags", icon: "report", title: "\u0421\u0432\u043E\u0439\u0441\u0442\u0432\u0430", activeCount: (filters.onlyBroken ? 1 : 0) + (filters.onlyDeep ? 1 : 0), collapsed: collapsed.has("flags"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsx577(Flag, { checked: filters.onlyBroken, onChange: () => setFilters((p) => ({ ...p, onlyBroken: !p.onlyBroken })), label: "\u0411\u0438\u0442\u044B\u0435 joins", count: result.stats.broken }),
+                /* @__PURE__ */ jsx577(Flag, { checked: filters.onlyDeep, onChange: () => setFilters((p) => ({ ...p, onlyDeep: !p.onlyDeep })), label: "\u0413\u043B\u0443\u0431\u043E\u043A\u0438\u0435 (\u2265 3)" })
+              ] }),
+              /* @__PURE__ */ jsxs374(FilterGroup4, { id: "stats", icon: "analytics", title: "\u0421\u0432\u043E\u0434\u043A\u0430", collapsed: collapsed.has("stats"), onToggle: toggle, children: [
+                /* @__PURE__ */ jsxs374("div", { className: "cleanup-issue", children: [
+                  /* @__PURE__ */ jsx577("span", { className: "cleanup-issue__label", children: "\u0414\u0435\u0440\u0435\u0432\u044C\u044F / \u0442\u0440\u0430\u043D\u0437\u0438\u0442\u0438\u0432\u043D\u044B\u0435" }),
+                  /* @__PURE__ */ jsxs374("span", { className: "attribute-finder-flag-count", children: [
+                    result.stats.trees,
+                    " / ",
+                    result.stats.transitive
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsxs374("div", { className: "cleanup-issue", children: [
+                  /* @__PURE__ */ jsx577("span", { className: "cleanup-issue__label", children: "\u041C\u0430\u043A\u0441. \u0433\u043B\u0443\u0431\u0438\u043D\u0430" }),
+                  /* @__PURE__ */ jsx577("span", { className: "attribute-finder-flag-count", children: result.stats.maxDepth })
+                ] }),
+                /* @__PURE__ */ jsxs374("div", { className: "cleanup-issue", children: [
+                  /* @__PURE__ */ jsx577("span", { className: "cleanup-issue__label", children: "\u041E\u0445\u0432\u0430\u0447\u0435\u043D\u043E \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439" }),
+                  /* @__PURE__ */ jsx577("span", { className: "attribute-finder-flag-count", children: result.stats.coveredEntities })
+                ] })
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx577("div", { className: "attribute-panel", children: /* @__PURE__ */ jsxs374("div", { className: "attribute-hits", children: [
+            result.items.length === 0 && /* @__PURE__ */ jsx577(EmptyState4, { text: "\u0418\u0435\u0440\u0430\u0440\u0445\u0438\u0439 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E." }),
+            result.items.map((it) => {
+              const isExp = expanded.has(it.key);
+              const overDepth = it.maxDepth !== void 0 && it.depth > it.maxDepth;
+              return /* @__PURE__ */ jsxs374("div", { className: "lf-card", children: [
+                /* @__PURE__ */ jsxs374("div", { className: "lf-card__row", children: [
+                  /* @__PURE__ */ jsx577("button", { className: "lf-card__id", onClick: () => openYaml(`${it.domainId}/${it.id}`, it.domainId), children: it.id }),
+                  /* @__PURE__ */ jsxs374("span", { className: "lf-card__type", children: [
+                    /* @__PURE__ */ jsx577(MIcon, { name: KIND_ICON3[it.kind], size: "sm" }),
+                    " ",
+                    KIND_LABEL6[it.kind]
+                  ] }),
+                  it.type && /* @__PURE__ */ jsx577("span", { className: "lf-card__badge", children: it.type }),
+                  /* @__PURE__ */ jsxs374("span", { className: "lf-card__badge", children: [
+                    "\u0433\u043B\u0443\u0431\u0438\u043D\u0430: ",
+                    it.depth
+                  ] }),
+                  /* @__PURE__ */ jsxs374("span", { className: "lf-card__badge", children: [
+                    "\u0443\u0437\u043B\u043E\u0432: ",
+                    it.nodes
+                  ] }),
+                  it.maxDepth !== void 0 && /* @__PURE__ */ jsxs374("span", { className: "lf-card__badge" + (overDepth ? " lf-card__badge--warn" : ""), title: "\u0417\u0430\u044F\u0432\u043B\u0435\u043D\u043D\u0430\u044F maxDepth", children: [
+                    "maxDepth: ",
+                    it.maxDepth,
+                    overDepth ? " (\u043F\u0440\u0435\u0432\u044B\u0448\u0435\u043D\u0430)" : ""
+                  ] }),
+                  it.brokenJoins.length > 0 && /* @__PURE__ */ jsxs374("span", { className: "lf-card__badge lf-card__badge--warn", children: [
+                    "\u0431\u0438\u0442\u044B\u0445 joins: ",
+                    it.brokenJoins.length
+                  ] }),
+                  /* @__PURE__ */ jsx577("span", { className: "lf-card__domain", children: it.domainId })
+                ] }),
+                /* @__PURE__ */ jsxs374("div", { className: "lf-card__row lf-card__sides", children: [
+                  /* @__PURE__ */ jsxs374("span", { className: "lf-card__match", children: [
+                    "\u043A\u043E\u0440\u0435\u043D\u044C: ",
+                    it.rootEntity || "\u2014"
+                  ] }),
+                  /* @__PURE__ */ jsxs374("span", { className: "lf-card__badge", children: [
+                    "\u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439: ",
+                    it.entities.length
+                  ] }),
+                  /* @__PURE__ */ jsxs374("span", { className: "lf-card__badge", children: [
+                    "\u0441\u0432\u044F\u0437\u0435\u0439: ",
+                    it.linkages.length
+                  ] }),
+                  /* @__PURE__ */ jsxs374("div", { className: "lf-card__actions", children: [
+                    /* @__PURE__ */ jsx577("button", { className: "btn btn--icon btn--small", title: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C FQID", onClick: () => copyToClipboard(`${it.domainId}/${it.id}`), children: /* @__PURE__ */ jsx577(MIcon, { name: "content_copy", size: "sm" }) }),
+                    /* @__PURE__ */ jsx577("button", { className: "btn btn--icon btn--small", title: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML", onClick: () => openYaml(`${it.domainId}/${it.id}`, it.domainId), children: /* @__PURE__ */ jsx577(MIcon, { name: "code", size: "sm" }) }),
+                    /* @__PURE__ */ jsx577("button", { className: "btn btn--icon btn--small", title: "\u041F\u043E\u0434\u0440\u043E\u0431\u043D\u0435\u0435", onClick: () => toggleExp(it.key), children: /* @__PURE__ */ jsx577(MIcon, { name: isExp ? "expand_less" : "expand_more", size: "sm" }) })
+                  ] })
+                ] }),
+                isExp && /* @__PURE__ */ jsxs374("div", { className: "lf-card__details", children: [
+                  it.brokenJoins.length > 0 && /* @__PURE__ */ jsxs374("div", { className: "mixin-conflict", children: [
+                    /* @__PURE__ */ jsx577(MIcon, { name: "warning", size: "sm" }),
+                    /* @__PURE__ */ jsx577("div", { className: "mixin-conflict__body", children: /* @__PURE__ */ jsxs374("div", { children: [
+                      /* @__PURE__ */ jsx577("b", { children: "\u0411\u0438\u0442\u044B\u0435 joins:" }),
+                      " ",
+                      it.brokenJoins.join(", ")
+                    ] }) })
+                  ] }),
+                  /* @__PURE__ */ jsx577("div", { className: "lf-card__detail-title", children: "\u0421\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u0430 \u0438\u0435\u0440\u0430\u0440\u0445\u0438\u0438" }),
+                  /* @__PURE__ */ jsx577("div", { className: "hier-tree", children: /* @__PURE__ */ jsx577(HierarchyTree, { node: it.root, domainId: it.domainId, isRoot: true, onOpen: openYaml }) })
+                ] })
+              ] }, it.key);
+            })
+          ] }) })
+        ] })
+      ]
+    }
+  );
+}
+function HierarchyTree({
+  node,
+  domainId,
+  isRoot,
+  onOpen
+}) {
+  const linkFqid = node.linkage ? node.linkage.includes("/") ? node.linkage : `${domainId}/${node.linkage}` : null;
+  return /* @__PURE__ */ jsxs374("div", { className: "hier-node", children: [
+    /* @__PURE__ */ jsxs374("div", { className: "hier-node__row", children: [
+      !isRoot && node.linkageLabel && /* @__PURE__ */ jsxs374(
+        "button",
+        {
+          className: "hier-edge" + (node.broken ? " hier-edge--broken" : ""),
+          title: node.broken ? `\u0421\u0432\u044F\u0437\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430: ${node.linkage}` : `\u0421\u0432\u044F\u0437\u044C ${node.linkage} \u2014 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 YAML`,
+          onClick: () => linkFqid && onOpen(linkFqid, linkFqid.split("/")[0]),
+          children: [
+            node.broken && /* @__PURE__ */ jsx577(MIcon, { name: "warning", size: "sm" }),
+            /* @__PURE__ */ jsx577("span", { className: "hier-edge__label", children: node.linkageLabel }),
+            node.side && /* @__PURE__ */ jsxs374("span", { className: "hier-edge__side", children: [
+              "side ",
+              node.side
+            ] })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxs374(
+        "button",
+        {
+          className: "hier-entity" + (isRoot ? " hier-entity--root" : ""),
+          title: node.entity || "\u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C \u043D\u0435 \u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0435\u043D\u0430",
+          onClick: () => node.entity && onOpen(node.entity, node.entity.split("/")[0]),
+          children: [
+            /* @__PURE__ */ jsx577(MIcon, { name: "table_chart", size: "sm" }),
+            /* @__PURE__ */ jsx577("span", { children: node.entityName || "\u2014" }),
+            isRoot && /* @__PURE__ */ jsx577("span", { className: "hier-entity__tag", children: "\u043A\u043E\u0440\u0435\u043D\u044C" })
+          ]
+        }
+      )
+    ] }),
+    node.children.length > 0 && /* @__PURE__ */ jsx577("div", { className: "hier-children", children: node.children.map((c, i) => /* @__PURE__ */ jsx577(HierarchyTree, { node: c, domainId, onOpen }, i)) })
+  ] });
+}
+var KIND_LABEL6, KIND_ICON3;
+var init_HierarchyAnalyzerModal = __esm({
+  "src/web/components/modals/HierarchyAnalyzerModal.tsx"() {
+    "use strict";
+    init_useGraphStore();
+    init_useModelIndex();
+    init_MIcon();
+    init_hierarchy_analysis();
+    init_analysis_ui();
+    KIND_LABEL6 = { tree: "\u0414\u0435\u0440\u0435\u0432\u043E", transitive: "\u0422\u0440\u0430\u043D\u0437\u0438\u0442\u0438\u0432\u043D\u0430\u044F \u0441\u0432\u044F\u0437\u044C" };
+    KIND_ICON3 = { tree: "account_tree", transitive: "hub" };
+  }
+});
+
 // src/web/hooks/useGenerateSchemaBatch.ts
-import { useCallback as useCallback60, useEffect as useEffect159, useRef as useRef105, useState as useState184 } from "react";
+import { useCallback as useCallback62, useEffect as useEffect160, useRef as useRef106, useState as useState195 } from "react";
 function useGenerateSchemaBatch({
   domainId,
   profile,
@@ -229888,17 +236281,17 @@ function useGenerateSchemaBatch({
   enabled
 }) {
   const modelVersion = useGraphStore((s) => s.modelVersion);
-  const [state, setState] = useState184({
+  const [state, setState] = useState195({
     result: null,
     loading: false,
     error: null,
     progress: null
   });
-  const [tick, setTick] = useState184(0);
-  const abortRef = useRef105(null);
+  const [tick, setTick] = useState195(0);
+  const abortRef = useRef106(null);
   const optionsKey = JSON.stringify(options);
   const entityIdsKey = JSON.stringify(entityIds ?? []);
-  const cancel = useCallback60(() => {
+  const cancel = useCallback62(() => {
     if (abortRef.current) {
       try {
         abortRef.current.abort();
@@ -229908,7 +236301,7 @@ function useGenerateSchemaBatch({
     }
     setState((s) => ({ ...s, loading: false, progress: null }));
   }, []);
-  useEffect159(() => {
+  useEffect160(() => {
     if (!enabled || !domainId)
       return;
     let cancelled = false;
@@ -230026,15 +236419,15 @@ var init_useGenerateSchemaBatch = __esm({
 });
 
 // src/web/components/modals/GenerateBatchModal.tsx
-import { useCallback as useCallback61, useEffect as useEffect160, useMemo as useMemo194, useState as useState185 } from "react";
-import { Fragment as Fragment123, jsx as jsx567, jsxs as jsxs364 } from "react/jsx-runtime";
+import { useCallback as useCallback63, useEffect as useEffect161, useMemo as useMemo204, useState as useState196 } from "react";
+import { Fragment as Fragment128, jsx as jsx578, jsxs as jsxs375 } from "react/jsx-runtime";
 function GenerateBatchModal() {
   const { index } = useModelIndex();
   const open = useGraphStore((store) => store.generateBatchOpen);
   const domainId = useGraphStore((store) => store.generateBatchDomainId);
-  const [profile, setProfile] = useState185("crud");
-  const [selectedEntities, setSelectedEntities] = useState185(/* @__PURE__ */ new Set());
-  const [options, setOptions] = useState185({
+  const [profile, setProfile] = useState196("crud");
+  const [selectedEntities, setSelectedEntities] = useState196(/* @__PURE__ */ new Set());
+  const [options, setOptions] = useState196({
     includeBulk: true,
     includePage: false,
     includeLinkageWidgets: true,
@@ -230048,13 +236441,13 @@ function GenerateBatchModal() {
     scaffoldCreateMenuRoot: false,
     scaffoldCreateMedias: false
   });
-  const [initialised, setInitialised] = useState185(false);
-  const allEntities = useMemo194(() => {
+  const [initialised, setInitialised] = useState196(false);
+  const allEntities = useMemo204(() => {
     if (!index || !domainId)
       return [];
     return index.entities.filter((e) => e.domainId === domainId).map((e) => ({ id: e.entityId, name: e.name || e.entityId }));
   }, [index, domainId]);
-  useEffect160(() => {
+  useEffect161(() => {
     if (!open || !domainId)
       return;
     if (!index || allEntities.length === 0)
@@ -230065,7 +236458,7 @@ function GenerateBatchModal() {
     setSelectedEntities(new Set(allEntities.map((e) => e.id)));
     setInitialised(true);
   }, [open, domainId, index, allEntities.length, initialised]);
-  useEffect160(() => {
+  useEffect161(() => {
     if (open)
       return;
     setInitialised(false);
@@ -230079,7 +236472,7 @@ function GenerateBatchModal() {
     // enabled только после initialised — fetch не идёт до init
     enabled: open && initialised && selectedEntities.size > 0
   });
-  const toggleEntity = useCallback61((id) => {
+  const toggleEntity = useCallback63((id) => {
     setSelectedEntities((prev) => {
       const next = new Set(prev);
       if (next.has(id))
@@ -230089,12 +236482,12 @@ function GenerateBatchModal() {
       return next;
     });
   }, []);
-  const toggleAll = useCallback61(() => {
+  const toggleAll = useCallback63(() => {
     setSelectedEntities(
       (prev) => prev.size === allEntities.length ? /* @__PURE__ */ new Set() : new Set(allEntities.map((e) => e.id))
     );
   }, [allEntities]);
-  const apply = useCallback61(async () => {
+  const apply = useCallback63(async () => {
     if (!gen.result || !domainId)
       return;
     const combined = gen.result.combined;
@@ -230176,25 +236569,25 @@ function GenerateBatchModal() {
   if (!open || !domainId)
     return null;
   const stats = gen.result?.stats;
-  return /* @__PURE__ */ jsx567(
+  return /* @__PURE__ */ jsx578(
     "div",
     {
       className: "help-overlay help-overlay--fullscreen",
       style: { zIndex: 450 },
       onMouseDown: () => useGraphStore.getState().setGenerateBatchOpen(false),
-      children: /* @__PURE__ */ jsxs364(
+      children: /* @__PURE__ */ jsxs375(
         "div",
         {
           className: "help-modal generate-batch-modal",
           onMouseDown: (e) => e.stopPropagation(),
           children: [
-            /* @__PURE__ */ jsxs364("div", { className: "help-modal__header", children: [
-              /* @__PURE__ */ jsxs364("div", { className: "help-modal__title", children: [
-                /* @__PURE__ */ jsx567(MIcon, { name: "auto_awesome", size: "sm" }),
-                /* @__PURE__ */ jsx567("span", { className: "icon-label", children: "\u041F\u0430\u043A\u0435\u0442\u043D\u0430\u044F \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F" }),
-                /* @__PURE__ */ jsx567("span", { className: "help-modal__badge", children: domainId })
+            /* @__PURE__ */ jsxs375("div", { className: "help-modal__header", children: [
+              /* @__PURE__ */ jsxs375("div", { className: "help-modal__title", children: [
+                /* @__PURE__ */ jsx578(MIcon, { name: "auto_awesome", size: "sm" }),
+                /* @__PURE__ */ jsx578("span", { className: "icon-label", children: "\u041F\u0430\u043A\u0435\u0442\u043D\u0430\u044F \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F" }),
+                /* @__PURE__ */ jsx578("span", { className: "help-modal__badge", children: domainId })
               ] }),
-              /* @__PURE__ */ jsx567(
+              /* @__PURE__ */ jsx578(
                 "button",
                 {
                   className: "help-modal__close",
@@ -230203,32 +236596,32 @@ function GenerateBatchModal() {
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs364("div", { className: "generate-batch-body", children: [
-              /* @__PURE__ */ jsxs364("div", { className: "generate-batch-toolbar", children: [
-                /* @__PURE__ */ jsxs364("label", { className: "generate-schema-field", children: [
-                  /* @__PURE__ */ jsx567("span", { children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C:" }),
-                  /* @__PURE__ */ jsx567("select", { value: profile, onChange: (e) => setProfile(e.target.value), children: ENTITY_PROFILES2.map((p) => /* @__PURE__ */ jsx567("option", { value: p.id, children: p.label }, p.id)) })
+            /* @__PURE__ */ jsxs375("div", { className: "generate-batch-body", children: [
+              /* @__PURE__ */ jsxs375("div", { className: "generate-batch-toolbar", children: [
+                /* @__PURE__ */ jsxs375("label", { className: "generate-schema-field", children: [
+                  /* @__PURE__ */ jsx578("span", { children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C:" }),
+                  /* @__PURE__ */ jsx578("select", { value: profile, onChange: (e) => setProfile(e.target.value), children: ENTITY_PROFILES2.map((p) => /* @__PURE__ */ jsx578("option", { value: p.id, children: p.label }, p.id)) })
                 ] }),
-                /* @__PURE__ */ jsx567("button", { className: "btn", onClick: toggleAll, children: selectedEntities.size === allEntities.length ? "\u0421\u043D\u044F\u0442\u044C \u0432\u0441\u0435" : "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0441\u0435" }),
-                /* @__PURE__ */ jsxs364("span", { className: "generate-batch-counter", children: [
+                /* @__PURE__ */ jsx578("button", { className: "btn", onClick: toggleAll, children: selectedEntities.size === allEntities.length ? "\u0421\u043D\u044F\u0442\u044C \u0432\u0441\u0435" : "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0441\u0435" }),
+                /* @__PURE__ */ jsxs375("span", { className: "generate-batch-counter", children: [
                   selectedEntities.size,
                   " / ",
                   allEntities.length,
                   " \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439"
                 ] })
               ] }),
-              profile === "auto" && /* @__PURE__ */ jsxs364("div", { className: "generate-batch-extras", children: [
-                /* @__PURE__ */ jsxs364("div", { className: "generate-batch-extras__title", children: [
-                  /* @__PURE__ */ jsx567(MIcon, { name: "construction", size: "sm" }),
+              profile === "auto" && /* @__PURE__ */ jsxs375("div", { className: "generate-batch-extras", children: [
+                /* @__PURE__ */ jsxs375("div", { className: "generate-batch-extras__title", children: [
+                  /* @__PURE__ */ jsx578(MIcon, { name: "construction", size: "sm" }),
                   "\u041E\u0431\u0432\u044F\u0437\u043A\u0430 \u0434\u043E\u043C\u0435\u043D\u0430"
                 ] }),
-                /* @__PURE__ */ jsxs364(
+                /* @__PURE__ */ jsxs375(
                   "label",
                   {
                     className: "generate-schema-option",
                     title: "\u0421\u043E\u0437\u0434\u0430\u0441\u0442 root_group \u0432 menus[], \u0435\u0441\u043B\u0438 \u0432 \u0434\u043E\u043C\u0435\u043D\u0435 \u0435\u0433\u043E \u043D\u0435\u0442. \u041D\u0443\u0436\u0435\u043D \u0434\u043B\u044F \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u0438 \u043C\u0435\u043D\u044E \u0434\u043B\u044F CRUD-\u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439",
                     children: [
-                      /* @__PURE__ */ jsx567(
+                      /* @__PURE__ */ jsx578(
                         "input",
                         {
                           type: "checkbox",
@@ -230239,17 +236632,17 @@ function GenerateBatchModal() {
                           })
                         }
                       ),
-                      /* @__PURE__ */ jsx567("span", { children: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043A\u043E\u0440\u043D\u0435\u0432\u043E\u0435 \u043C\u0435\u043D\u044E (root_group)" })
+                      /* @__PURE__ */ jsx578("span", { children: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043A\u043E\u0440\u043D\u0435\u0432\u043E\u0435 \u043C\u0435\u043D\u044E (root_group)" })
                     ]
                   }
                 ),
-                /* @__PURE__ */ jsxs364(
+                /* @__PURE__ */ jsxs375(
                   "label",
                   {
                     className: "generate-schema-option",
                     title: "\u0421\u043E\u0437\u0434\u0430\u0441\u0442 \u043D\u0430\u0431\u043E\u0440 \u0431\u0430\u0437\u043E\u0432\u044B\u0445 \u0438\u043A\u043E\u043D\u043E\u043A (add/edit/delete/view/save/...), \u0435\u0441\u043B\u0438 \u0432 \u0434\u043E\u043C\u0435\u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 3 \u043C\u0435\u0434\u0438\u0430",
                     children: [
-                      /* @__PURE__ */ jsx567(
+                      /* @__PURE__ */ jsx578(
                         "input",
                         {
                           type: "checkbox",
@@ -230260,22 +236653,22 @@ function GenerateBatchModal() {
                           })
                         }
                       ),
-                      /* @__PURE__ */ jsx567("span", { children: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0431\u0430\u0437\u043E\u0432\u044B\u0435 \u0438\u043A\u043E\u043D\u043A\u0438 (10 \u0448\u0442.)" })
+                      /* @__PURE__ */ jsx578("span", { children: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0431\u0430\u0437\u043E\u0432\u044B\u0435 \u0438\u043A\u043E\u043D\u043A\u0438 (10 \u0448\u0442.)" })
                     ]
                   }
                 ),
-                /* @__PURE__ */ jsxs364("div", { className: "generate-batch-hint", children: [
-                  /* @__PURE__ */ jsx567(MIcon, { name: "info", size: "sm" }),
-                  /* @__PURE__ */ jsx567("span", { children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \xAB\u0410\u0432\u0442\u043E\xBB: \u0441\u043B\u043E\u0432\u0430\u0440\u043D\u044B\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u2192 \u0441\u043F\u0440\u0430\u0432\u043E\u0447\u043D\u0438\u043A, readonly \u0441 list \u2192 \u0431\u0435\u0437 \u043C\u043E\u0434\u0430\u043B\u043E\u043A, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u2192 \u043F\u043E\u043B\u043D\u044B\u0439 CRUD. \u041C\u0435\u043D\u044E \u0438 \u0438\u043A\u043E\u043D\u043A\u0438 \u0441\u043E\u0437\u0434\u0430\u044E\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437, \u0435\u0441\u043B\u0438 \u0438\u0445 \u0435\u0449\u0451 \u043D\u0435\u0442." })
+                /* @__PURE__ */ jsxs375("div", { className: "generate-batch-hint", children: [
+                  /* @__PURE__ */ jsx578(MIcon, { name: "info", size: "sm" }),
+                  /* @__PURE__ */ jsx578("span", { children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \xAB\u0410\u0432\u0442\u043E\xBB: \u0441\u043B\u043E\u0432\u0430\u0440\u043D\u044B\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u2192 \u0441\u043F\u0440\u0430\u0432\u043E\u0447\u043D\u0438\u043A, readonly \u0441 list \u2192 \u0431\u0435\u0437 \u043C\u043E\u0434\u0430\u043B\u043E\u043A, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u2192 \u043F\u043E\u043B\u043D\u044B\u0439 CRUD. \u041C\u0435\u043D\u044E \u0438 \u0438\u043A\u043E\u043D\u043A\u0438 \u0441\u043E\u0437\u0434\u0430\u044E\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437, \u0435\u0441\u043B\u0438 \u0438\u0445 \u0435\u0449\u0451 \u043D\u0435\u0442." })
                 ] })
               ] }),
-              profile === "tree-view" && /* @__PURE__ */ jsxs364("div", { className: "generate-batch-hint", children: [
-                /* @__PURE__ */ jsx567(MIcon, { name: "info", size: "sm" }),
-                /* @__PURE__ */ jsx567("span", { children: "\u0414\u043B\u044F \u043A\u0430\u0436\u0434\u043E\u0439 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0442\u0441\u044F \u0432\u0441\u0435 side-1 \u0441\u0432\u044F\u0437\u0438 \u0442\u0438\u043F\u0430 1_n / n_n. \u0422\u043E\u0447\u0435\u0447\u043D\u044B\u0439 \u0432\u044B\u0431\u043E\u0440 \u0441\u0432\u044F\u0437\u0435\u0439 \u2014 \u0432 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u0438 (\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u2192 \u0421\u0433\u0435\u043D\u0435\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C)." })
+              profile === "tree-view" && /* @__PURE__ */ jsxs375("div", { className: "generate-batch-hint", children: [
+                /* @__PURE__ */ jsx578(MIcon, { name: "info", size: "sm" }),
+                /* @__PURE__ */ jsx578("span", { children: "\u0414\u043B\u044F \u043A\u0430\u0436\u0434\u043E\u0439 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0442\u0441\u044F \u0432\u0441\u0435 side-1 \u0441\u0432\u044F\u0437\u0438 \u0442\u0438\u043F\u0430 1_n / n_n. \u0422\u043E\u0447\u0435\u0447\u043D\u044B\u0439 \u0432\u044B\u0431\u043E\u0440 \u0441\u0432\u044F\u0437\u0435\u0439 \u2014 \u0432 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0439 \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u0438 (\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u2192 \u0421\u0433\u0435\u043D\u0435\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C)." })
               ] }),
-              /* @__PURE__ */ jsxs364("div", { className: "generate-batch-layout", children: [
-                /* @__PURE__ */ jsx567("div", { className: "generate-batch-entities", children: allEntities.map((e) => /* @__PURE__ */ jsxs364("label", { className: "generate-batch-entity", children: [
-                  /* @__PURE__ */ jsx567(
+              /* @__PURE__ */ jsxs375("div", { className: "generate-batch-layout", children: [
+                /* @__PURE__ */ jsx578("div", { className: "generate-batch-entities", children: allEntities.map((e) => /* @__PURE__ */ jsxs375("label", { className: "generate-batch-entity", children: [
+                  /* @__PURE__ */ jsx578(
                     "input",
                     {
                       type: "checkbox",
@@ -230283,19 +236676,19 @@ function GenerateBatchModal() {
                       onChange: () => toggleEntity(e.id)
                     }
                   ),
-                  /* @__PURE__ */ jsx567("span", { className: "generate-batch-entity__id", children: e.id }),
-                  e.name !== e.id && /* @__PURE__ */ jsx567("span", { className: "generate-batch-entity__name", children: e.name })
+                  /* @__PURE__ */ jsx578("span", { className: "generate-batch-entity__id", children: e.id }),
+                  e.name !== e.id && /* @__PURE__ */ jsx578("span", { className: "generate-batch-entity__name", children: e.name })
                 ] }, e.id)) }),
-                /* @__PURE__ */ jsxs364("div", { className: "generate-batch-result", children: [
-                  gen.loading && /* @__PURE__ */ jsxs364("div", { className: "generate-batch-progress", children: [
-                    /* @__PURE__ */ jsxs364("div", { className: "generate-batch-progress__head", children: [
-                      /* @__PURE__ */ jsx567("span", { className: "generate-batch-progress__label", children: "\u0413\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F\u2026" }),
-                      /* @__PURE__ */ jsxs364("span", { className: "generate-batch-progress__counter", children: [
+                /* @__PURE__ */ jsxs375("div", { className: "generate-batch-result", children: [
+                  gen.loading && /* @__PURE__ */ jsxs375("div", { className: "generate-batch-progress", children: [
+                    /* @__PURE__ */ jsxs375("div", { className: "generate-batch-progress__head", children: [
+                      /* @__PURE__ */ jsx578("span", { className: "generate-batch-progress__label", children: "\u0413\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F\u2026" }),
+                      /* @__PURE__ */ jsxs375("span", { className: "generate-batch-progress__counter", children: [
                         gen.progress?.current ?? 0,
                         " / ",
                         gen.progress?.total ?? 0
                       ] }),
-                      /* @__PURE__ */ jsx567(
+                      /* @__PURE__ */ jsx578(
                         "button",
                         {
                           className: "btn generate-batch-progress__cancel",
@@ -230304,7 +236697,7 @@ function GenerateBatchModal() {
                         }
                       )
                     ] }),
-                    /* @__PURE__ */ jsx567("div", { className: "generate-batch-progress__bar", children: /* @__PURE__ */ jsx567(
+                    /* @__PURE__ */ jsx578("div", { className: "generate-batch-progress__bar", children: /* @__PURE__ */ jsx578(
                       "div",
                       {
                         className: "generate-batch-progress__fill",
@@ -230315,80 +236708,80 @@ function GenerateBatchModal() {
                         }
                       }
                     ) }),
-                    gen.progress?.entityId && /* @__PURE__ */ jsxs364("div", { className: "generate-batch-progress__entity", children: [
-                      gen.progress.phase === "entity-start" && /* @__PURE__ */ jsxs364(Fragment123, { children: [
-                        /* @__PURE__ */ jsx567(MIcon, { name: "hourglass_top", size: "sm" }),
-                        /* @__PURE__ */ jsx567("span", { children: gen.progress.entityId })
+                    gen.progress?.entityId && /* @__PURE__ */ jsxs375("div", { className: "generate-batch-progress__entity", children: [
+                      gen.progress.phase === "entity-start" && /* @__PURE__ */ jsxs375(Fragment128, { children: [
+                        /* @__PURE__ */ jsx578(MIcon, { name: "hourglass_top", size: "sm" }),
+                        /* @__PURE__ */ jsx578("span", { children: gen.progress.entityId })
                       ] }),
-                      gen.progress.phase === "entity-done" && /* @__PURE__ */ jsxs364(Fragment123, { children: [
-                        /* @__PURE__ */ jsx567(MIcon, { name: "check_circle", size: "sm" }),
-                        /* @__PURE__ */ jsx567("span", { children: gen.progress.entityId }),
-                        /* @__PURE__ */ jsxs364("span", { className: "generate-batch-progress__meta", children: [
+                      gen.progress.phase === "entity-done" && /* @__PURE__ */ jsxs375(Fragment128, { children: [
+                        /* @__PURE__ */ jsx578(MIcon, { name: "check_circle", size: "sm" }),
+                        /* @__PURE__ */ jsx578("span", { children: gen.progress.entityId }),
+                        /* @__PURE__ */ jsxs375("span", { className: "generate-batch-progress__meta", children: [
                           "+",
                           gen.progress.blocksCount ?? 0,
                           " \u0431\u043B\u043E\u043A\u043E\u0432"
                         ] })
                       ] }),
-                      gen.progress.phase === "entity-error" && /* @__PURE__ */ jsxs364(Fragment123, { children: [
-                        /* @__PURE__ */ jsx567(MIcon, { name: "error", size: "sm" }),
-                        /* @__PURE__ */ jsx567("span", { children: gen.progress.entityId }),
-                        /* @__PURE__ */ jsx567("span", { className: "generate-batch-progress__meta generate-batch-progress__meta--err", children: gen.progress.error })
+                      gen.progress.phase === "entity-error" && /* @__PURE__ */ jsxs375(Fragment128, { children: [
+                        /* @__PURE__ */ jsx578(MIcon, { name: "error", size: "sm" }),
+                        /* @__PURE__ */ jsx578("span", { children: gen.progress.entityId }),
+                        /* @__PURE__ */ jsx578("span", { className: "generate-batch-progress__meta generate-batch-progress__meta--err", children: gen.progress.error })
                       ] }),
-                      gen.progress.phase === "preflight" && /* @__PURE__ */ jsxs364(Fragment123, { children: [
-                        /* @__PURE__ */ jsx567(MIcon, { name: "science", size: "sm" }),
-                        /* @__PURE__ */ jsx567("span", { children: "Preflight\u2026" })
+                      gen.progress.phase === "preflight" && /* @__PURE__ */ jsxs375(Fragment128, { children: [
+                        /* @__PURE__ */ jsx578(MIcon, { name: "science", size: "sm" }),
+                        /* @__PURE__ */ jsx578("span", { children: "Preflight\u2026" })
                       ] })
                     ] })
                   ] }),
-                  gen.error && /* @__PURE__ */ jsxs364("div", { className: "generate-schema-error", children: [
+                  gen.error && /* @__PURE__ */ jsxs375("div", { className: "generate-schema-error", children: [
                     "\u041E\u0448\u0438\u0431\u043A\u0430: ",
                     gen.error
                   ] }),
-                  gen.result && /* @__PURE__ */ jsxs364("div", { className: "generate-batch-summary", children: [
-                    /* @__PURE__ */ jsxs364("div", { className: "generate-batch-summary__stats", children: [
-                      /* @__PURE__ */ jsxs364("span", { className: "generate-batch-stat", children: [
+                  gen.result && /* @__PURE__ */ jsxs375("div", { className: "generate-batch-summary", children: [
+                    /* @__PURE__ */ jsxs375("div", { className: "generate-batch-summary__stats", children: [
+                      /* @__PURE__ */ jsxs375("span", { className: "generate-batch-stat", children: [
                         "\u0412\u0441\u0435\u0433\u043E: ",
-                        /* @__PURE__ */ jsx567("strong", { children: stats.total })
+                        /* @__PURE__ */ jsx578("strong", { children: stats.total })
                       ] }),
-                      /* @__PURE__ */ jsxs364("span", { className: "generate-batch-stat generate-batch-stat--ok", children: [
+                      /* @__PURE__ */ jsxs375("span", { className: "generate-batch-stat generate-batch-stat--ok", children: [
                         "\u0421 \u0431\u043B\u043E\u043A\u043E\u0432: ",
-                        /* @__PURE__ */ jsx567("strong", { children: stats.generated })
+                        /* @__PURE__ */ jsx578("strong", { children: stats.generated })
                       ] }),
-                      /* @__PURE__ */ jsxs364("span", { className: "generate-batch-stat generate-batch-stat--warn", children: [
+                      /* @__PURE__ */ jsxs375("span", { className: "generate-batch-stat generate-batch-stat--warn", children: [
                         "\u041F\u0443\u0441\u0442\u043E: ",
-                        /* @__PURE__ */ jsx567("strong", { children: stats.skipped })
+                        /* @__PURE__ */ jsx578("strong", { children: stats.skipped })
                       ] }),
-                      stats.failed > 0 && /* @__PURE__ */ jsxs364("span", { className: "generate-batch-stat generate-batch-stat--err", children: [
+                      stats.failed > 0 && /* @__PURE__ */ jsxs375("span", { className: "generate-batch-stat generate-batch-stat--err", children: [
                         "\u041E\u0448\u0438\u0431\u043E\u043A: ",
-                        /* @__PURE__ */ jsx567("strong", { children: stats.failed })
+                        /* @__PURE__ */ jsx578("strong", { children: stats.failed })
                       ] })
                     ] }),
-                    /* @__PURE__ */ jsxs364("div", { className: "generate-batch-summary__preflight", children: [
-                      gen.result.combined.preflight.newIssues.length > 0 && /* @__PURE__ */ jsxs364("span", { className: "generate-schema-badge generate-schema-badge--error", children: [
+                    /* @__PURE__ */ jsxs375("div", { className: "generate-batch-summary__preflight", children: [
+                      gen.result.combined.preflight.newIssues.length > 0 && /* @__PURE__ */ jsxs375("span", { className: "generate-schema-badge generate-schema-badge--error", children: [
                         "\u26A0 ",
                         gen.result.combined.preflight.newIssues.length,
                         " \u043D\u043E\u0432\u044B\u0445 error"
                       ] }),
-                      gen.result.combined.preflight.newIssues.length === 0 && /* @__PURE__ */ jsx567("span", { className: "generate-schema-badge generate-schema-badge--ok", children: "\u2713 0 \u043D\u043E\u0432\u044B\u0445 lint-\u043F\u0440\u043E\u0431\u043B\u0435\u043C" })
+                      gen.result.combined.preflight.newIssues.length === 0 && /* @__PURE__ */ jsx578("span", { className: "generate-schema-badge generate-schema-badge--ok", children: "\u2713 0 \u043D\u043E\u0432\u044B\u0445 lint-\u043F\u0440\u043E\u0431\u043B\u0435\u043C" })
                     ] })
                   ] }),
-                  gen.result && /* @__PURE__ */ jsx567("div", { className: "generate-batch-rows", children: gen.result.results.map((r) => {
+                  gen.result && /* @__PURE__ */ jsx578("div", { className: "generate-batch-rows", children: gen.result.results.map((r) => {
                     if (r.error) {
-                      return /* @__PURE__ */ jsxs364("div", { className: "generate-batch-row generate-batch-row--err", children: [
-                        /* @__PURE__ */ jsx567("span", { className: "generate-batch-row__id", children: r.entityId }),
-                        /* @__PURE__ */ jsx567("span", { className: "generate-batch-row__msg", children: r.error })
+                      return /* @__PURE__ */ jsxs375("div", { className: "generate-batch-row generate-batch-row--err", children: [
+                        /* @__PURE__ */ jsx578("span", { className: "generate-batch-row__id", children: r.entityId }),
+                        /* @__PURE__ */ jsx578("span", { className: "generate-batch-row__msg", children: r.error })
                       ] }, r.entityId);
                     }
                     if (!r.result)
                       return null;
                     const n = r.result.blocks.length;
-                    return /* @__PURE__ */ jsxs364(
+                    return /* @__PURE__ */ jsxs375(
                       "div",
                       {
                         className: "generate-batch-row" + (n === 0 ? " generate-batch-row--skip" : ""),
                         children: [
-                          /* @__PURE__ */ jsx567("span", { className: "generate-batch-row__id", children: r.entityId }),
-                          /* @__PURE__ */ jsx567("span", { className: "generate-batch-row__msg", children: n === 0 ? r.result.skipped.length > 0 ? r.result.skipped[0].reason : "\u043D\u0435\u0447\u0435\u0433\u043E \u0433\u0435\u043D\u0435\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C" : `+${n} \u0431\u043B\u043E\u043A\u043E\u0432` })
+                          /* @__PURE__ */ jsx578("span", { className: "generate-batch-row__id", children: r.entityId }),
+                          /* @__PURE__ */ jsx578("span", { className: "generate-batch-row__msg", children: n === 0 ? r.result.skipped.length > 0 ? r.result.skipped[0].reason : "\u043D\u0435\u0447\u0435\u0433\u043E \u0433\u0435\u043D\u0435\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C" : `+${n} \u0431\u043B\u043E\u043A\u043E\u0432` })
                         ]
                       },
                       r.entityId
@@ -230397,10 +236790,10 @@ function GenerateBatchModal() {
                 ] })
               ] })
             ] }),
-            /* @__PURE__ */ jsxs364("div", { className: "generate-schema-footer", children: [
-              /* @__PURE__ */ jsx567("div", { className: "generate-schema-preflight", children: options.replaceModified && /* @__PURE__ */ jsx567("span", { className: "generate-schema-badge generate-schema-badge--warn", children: "\u27F3 preflight \u0441 replace-modified" }) }),
-              /* @__PURE__ */ jsxs364("div", { className: "generate-schema-actions", children: [
-                /* @__PURE__ */ jsx567(
+            /* @__PURE__ */ jsxs375("div", { className: "generate-schema-footer", children: [
+              /* @__PURE__ */ jsx578("div", { className: "generate-schema-preflight", children: options.replaceModified && /* @__PURE__ */ jsx578("span", { className: "generate-schema-badge generate-schema-badge--warn", children: "\u27F3 preflight \u0441 replace-modified" }) }),
+              /* @__PURE__ */ jsxs375("div", { className: "generate-schema-actions", children: [
+                /* @__PURE__ */ jsx578(
                   "button",
                   {
                     className: "btn",
@@ -230408,7 +236801,7 @@ function GenerateBatchModal() {
                     children: "\u041E\u0442\u043C\u0435\u043D\u0430"
                   }
                 ),
-                /* @__PURE__ */ jsxs364(
+                /* @__PURE__ */ jsxs375(
                   "button",
                   {
                     className: "btn btn--primary",
@@ -230447,7 +236840,7 @@ var init_GenerateBatchModal = __esm({
 });
 
 // src/web/components/modals/WorkflowGraphModal.tsx
-import { useCallback as useCallback62, useEffect as useEffect161, useMemo as useMemo195, useState as useState186 } from "react";
+import { useCallback as useCallback64, useEffect as useEffect162, useMemo as useMemo205, useState as useState197 } from "react";
 import ReactFlow6, {
   Background as Background6,
   BackgroundVariant as BackgroundVariant5,
@@ -230459,7 +236852,7 @@ import ReactFlow6, {
   useReactFlow as useReactFlow6
 } from "reactflow";
 import dagre6 from "dagre";
-import { Fragment as Fragment124, jsx as jsx568, jsxs as jsxs365 } from "react/jsx-runtime";
+import { Fragment as Fragment129, jsx as jsx579, jsxs as jsxs376 } from "react/jsx-runtime";
 function WorkflowStatusNode({ data }) {
   const cls = ["workflow-node"];
   if (data.isInitial)
@@ -230473,17 +236866,17 @@ function WorkflowStatusNode({ data }) {
   const style = {};
   if (data.color)
     style.borderLeftColor = data.color;
-  return /* @__PURE__ */ jsxs365(Fragment124, { children: [
-    /* @__PURE__ */ jsx568(Handle6, { type: "target", position: Position7.Left, className: "workflow-handle" }),
-    /* @__PURE__ */ jsxs365("div", { className: cls.join(" "), style, children: [
-      /* @__PURE__ */ jsxs365("div", { className: "workflow-node__id", children: [
-        data.isInitial && /* @__PURE__ */ jsx568(MIcon, { name: "play_circle", size: "sm", title: "\u041D\u0430\u0447\u0430\u043B\u044C\u043D\u044B\u0439 \u0441\u0442\u0430\u0442\u0443\u0441" }),
-        data.isFinal && /* @__PURE__ */ jsx568(MIcon, { name: "check_circle", size: "sm", title: "\u041A\u043E\u043D\u0435\u0447\u043D\u044B\u0439 \u0441\u0442\u0430\u0442\u0443\u0441" }),
-        data.isWildcard ? /* @__PURE__ */ jsx568("span", { className: "workflow-node__wildcard", children: "*" }) : /* @__PURE__ */ jsx568("span", { children: data.statusId })
+  return /* @__PURE__ */ jsxs376(Fragment129, { children: [
+    /* @__PURE__ */ jsx579(Handle6, { type: "target", position: Position7.Left, className: "workflow-handle" }),
+    /* @__PURE__ */ jsxs376("div", { className: cls.join(" "), style, children: [
+      /* @__PURE__ */ jsxs376("div", { className: "workflow-node__id", children: [
+        data.isInitial && /* @__PURE__ */ jsx579(MIcon, { name: "play_circle", size: "sm", title: "\u041D\u0430\u0447\u0430\u043B\u044C\u043D\u044B\u0439 \u0441\u0442\u0430\u0442\u0443\u0441" }),
+        data.isFinal && /* @__PURE__ */ jsx579(MIcon, { name: "check_circle", size: "sm", title: "\u041A\u043E\u043D\u0435\u0447\u043D\u044B\u0439 \u0441\u0442\u0430\u0442\u0443\u0441" }),
+        data.isWildcard ? /* @__PURE__ */ jsx579("span", { className: "workflow-node__wildcard", children: "*" }) : /* @__PURE__ */ jsx579("span", { children: data.statusId })
       ] }),
-      data.name && data.name !== data.statusId && /* @__PURE__ */ jsx568("div", { className: "workflow-node__name", children: data.name })
+      data.name && data.name !== data.statusId && /* @__PURE__ */ jsx579("div", { className: "workflow-node__name", children: data.name })
     ] }),
-    /* @__PURE__ */ jsx568(Handle6, { type: "source", position: Position7.Right, className: "workflow-handle" })
+    /* @__PURE__ */ jsx579(Handle6, { type: "source", position: Position7.Right, className: "workflow-handle" })
   ] });
 }
 function layoutGraph4(nodes, edges, rankdir) {
@@ -230606,7 +236999,7 @@ function buildWorkflowGraph(dt, rankdir) {
 }
 function WorkflowGraphInner({ nodes, edges }) {
   const rf = useReactFlow6();
-  useEffect161(() => {
+  useEffect162(() => {
     if (nodes.length === 0)
       return;
     const t = setTimeout(() => {
@@ -230617,7 +237010,7 @@ function WorkflowGraphInner({ nodes, edges }) {
     }, 120);
     return () => clearTimeout(t);
   }, [nodes.length, edges.length, rf]);
-  return /* @__PURE__ */ jsxs365(
+  return /* @__PURE__ */ jsxs376(
     ReactFlow6,
     {
       nodes,
@@ -230631,9 +237024,9 @@ function WorkflowGraphInner({ nodes, edges }) {
       nodesConnectable: false,
       elementsSelectable: true,
       children: [
-        /* @__PURE__ */ jsx568(Background6, { variant: BackgroundVariant5.Dots, gap: 20, size: 1, color: "var(--graph-dots)" }),
-        /* @__PURE__ */ jsx568(Controls6, { position: "bottom-left" }),
-        /* @__PURE__ */ jsx568(
+        /* @__PURE__ */ jsx579(Background6, { variant: BackgroundVariant5.Dots, gap: 20, size: 1, color: "var(--graph-dots)" }),
+        /* @__PURE__ */ jsx579(Controls6, { position: "bottom-left" }),
+        /* @__PURE__ */ jsx579(
           MiniMap6,
           {
             position: "bottom-right",
@@ -230648,30 +237041,30 @@ function WorkflowGraphInner({ nodes, edges }) {
 }
 function WorkflowGraphModal() {
   const { index, loading, error } = useModelIndex();
-  const [rankdir, setRankdir] = useState186("LR");
+  const [rankdir, setRankdir] = useState197("LR");
   const target = useGraphStore((s) => s.workflowGraphTarget);
   const open = !!target;
-  const dt = useMemo195(() => {
+  const dt = useMemo205(() => {
     if (!index || !target)
       return null;
     return index.dataTypes.find(
       (d) => d.id === target.dataTypeId && d.domainId === target.domainId
     ) || null;
   }, [index, target]);
-  const graph = useMemo195(() => {
+  const graph = useMemo205(() => {
     if (!dt || dt.kind !== "Workflow")
       return null;
     return buildWorkflowGraph(dt, rankdir);
   }, [dt, rankdir]);
-  useEffect161(() => {
+  useEffect162(() => {
     if (open)
       setRankdir("LR");
   }, [target?.domainId, target?.dataTypeId]);
-  const close = useCallback62(
+  const close = useCallback64(
     () => useGraphStore.getState().setWorkflowGraphTarget(null),
     []
   );
-  useEffect161(() => {
+  useEffect162(() => {
     if (!open)
       return;
     const onEsc = (e) => {
@@ -230685,24 +237078,24 @@ function WorkflowGraphModal() {
   }, [open, close]);
   if (!open)
     return null;
-  return /* @__PURE__ */ jsx568(
+  return /* @__PURE__ */ jsx579(
     "div",
     {
       className: "help-overlay help-overlay--fullscreen",
       style: { zIndex: 520 },
       onMouseDown: close,
-      children: /* @__PURE__ */ jsxs365(
+      children: /* @__PURE__ */ jsxs376(
         "div",
         {
           className: "help-modal workflow-graph-modal",
           onMouseDown: (e) => e.stopPropagation(),
           children: [
-            /* @__PURE__ */ jsxs365("div", { className: "help-modal__header", children: [
-              /* @__PURE__ */ jsxs365("div", { className: "help-modal__title", children: [
-                /* @__PURE__ */ jsx568(MIcon, { name: "conversion_path", size: "sm" }),
-                /* @__PURE__ */ jsx568("span", { className: "icon-label", children: "\u0413\u0440\u0430\u0444 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u0432" }),
-                dt && /* @__PURE__ */ jsx568("span", { className: "help-modal__badge", children: dt.id }),
-                dt && dt.name !== dt.id && /* @__PURE__ */ jsx568(
+            /* @__PURE__ */ jsxs376("div", { className: "help-modal__header", children: [
+              /* @__PURE__ */ jsxs376("div", { className: "help-modal__title", children: [
+                /* @__PURE__ */ jsx579(MIcon, { name: "conversion_path", size: "sm" }),
+                /* @__PURE__ */ jsx579("span", { className: "icon-label", children: "\u0413\u0440\u0430\u0444 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u0432" }),
+                dt && /* @__PURE__ */ jsx579("span", { className: "help-modal__badge", children: dt.id }),
+                dt && dt.name !== dt.id && /* @__PURE__ */ jsx579(
                   "span",
                   {
                     style: {
@@ -230715,91 +237108,91 @@ function WorkflowGraphModal() {
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsx568("button", { className: "help-modal__close", onClick: close, children: "\u2715" })
+              /* @__PURE__ */ jsx579("button", { className: "help-modal__close", onClick: close, children: "\u2715" })
             ] }),
-            loading && /* @__PURE__ */ jsx568("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx568("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
-            error && /* @__PURE__ */ jsx568("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs365("div", { style: { color: "var(--danger)" }, children: [
+            loading && /* @__PURE__ */ jsx579("div", { className: "help-modal__body", children: /* @__PURE__ */ jsx579("div", { className: "help-modal__loading", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438\u043D\u0434\u0435\u043A\u0441\u0430\u2026" }) }),
+            error && /* @__PURE__ */ jsx579("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs376("div", { style: { color: "var(--danger)" }, children: [
               "\u041E\u0448\u0438\u0431\u043A\u0430: ",
               error
             ] }) }),
-            !loading && !error && !dt && /* @__PURE__ */ jsx568("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs365("div", { className: "workflow-graph-empty", children: [
+            !loading && !error && !dt && /* @__PURE__ */ jsx579("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs376("div", { className: "workflow-graph-empty", children: [
               "Workflow \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D \u0432 \u0438\u043D\u0434\u0435\u043A\u0441\u0435 (\u0434\u043E\u043C\u0435\u043D ",
               target?.domainId,
               " / \u0442\u0438\u043F ",
               target?.dataTypeId,
               ")"
             ] }) }),
-            dt && dt.kind !== "Workflow" && /* @__PURE__ */ jsx568("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs365("div", { className: "workflow-graph-empty", children: [
+            dt && dt.kind !== "Workflow" && /* @__PURE__ */ jsx579("div", { className: "help-modal__body", children: /* @__PURE__ */ jsxs376("div", { className: "workflow-graph-empty", children: [
               "\u0422\u0438\u043F \xAB",
               dt.id,
               "\xBB \u043D\u0435 \u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F Workflow (kind: ",
               dt.kind,
               ")"
             ] }) }),
-            dt && dt.kind === "Workflow" && graph && /* @__PURE__ */ jsxs365(Fragment124, { children: [
-              /* @__PURE__ */ jsxs365("div", { className: "workflow-graph-toolbar", children: [
-                /* @__PURE__ */ jsxs365("div", { className: "workflow-graph-toolbar__left", children: [
-                  /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-stat", children: [
-                    /* @__PURE__ */ jsx568("strong", { children: graph.statusCount }),
+            dt && dt.kind === "Workflow" && graph && /* @__PURE__ */ jsxs376(Fragment129, { children: [
+              /* @__PURE__ */ jsxs376("div", { className: "workflow-graph-toolbar", children: [
+                /* @__PURE__ */ jsxs376("div", { className: "workflow-graph-toolbar__left", children: [
+                  /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-stat", children: [
+                    /* @__PURE__ */ jsx579("strong", { children: graph.statusCount }),
                     " \u0441\u0442\u0430\u0442\u0443\u0441\u043E\u0432"
                   ] }),
-                  /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-stat", children: [
-                    /* @__PURE__ */ jsx568("strong", { children: graph.transitionCount }),
+                  /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-stat", children: [
+                    /* @__PURE__ */ jsx579("strong", { children: graph.transitionCount }),
                     " \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u0432"
                   ] }),
-                  dt.initial && /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-stat workflow-graph-stat--initial", children: [
-                    /* @__PURE__ */ jsx568(MIcon, { name: "play_circle", size: "sm" }),
+                  dt.initial && /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-stat workflow-graph-stat--initial", children: [
+                    /* @__PURE__ */ jsx579(MIcon, { name: "play_circle", size: "sm" }),
                     "\u043D\u0430\u0447\u0430\u043B\u044C\u043D\u044B\u0439: ",
-                    /* @__PURE__ */ jsx568("code", { children: dt.initial })
+                    /* @__PURE__ */ jsx579("code", { children: dt.initial })
                   ] }),
-                  dt.finals && dt.finals.length > 0 && /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-stat workflow-graph-stat--final", children: [
-                    /* @__PURE__ */ jsx568(MIcon, { name: "check_circle", size: "sm" }),
+                  dt.finals && dt.finals.length > 0 && /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-stat workflow-graph-stat--final", children: [
+                    /* @__PURE__ */ jsx579(MIcon, { name: "check_circle", size: "sm" }),
                     "\u0444\u0438\u043D\u0430\u043B\u044C\u043D\u044B\u0445: ",
-                    /* @__PURE__ */ jsx568("strong", { children: dt.finals.length })
+                    /* @__PURE__ */ jsx579("strong", { children: dt.finals.length })
                   ] })
                 ] }),
-                /* @__PURE__ */ jsx568("div", { className: "workflow-graph-toolbar__right", children: /* @__PURE__ */ jsxs365("label", { className: "entity-matrix-filter", children: [
-                  /* @__PURE__ */ jsx568("span", { children: "\u041E\u0440\u0438\u0435\u043D\u0442\u0430\u0446\u0438\u044F:" }),
-                  /* @__PURE__ */ jsxs365(
+                /* @__PURE__ */ jsx579("div", { className: "workflow-graph-toolbar__right", children: /* @__PURE__ */ jsxs376("label", { className: "entity-matrix-filter", children: [
+                  /* @__PURE__ */ jsx579("span", { children: "\u041E\u0440\u0438\u0435\u043D\u0442\u0430\u0446\u0438\u044F:" }),
+                  /* @__PURE__ */ jsxs376(
                     "select",
                     {
                       value: rankdir,
                       onChange: (e) => setRankdir(e.target.value),
                       children: [
-                        /* @__PURE__ */ jsx568("option", { value: "LR", children: "\u0413\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u044C\u043D\u0430\u044F" }),
-                        /* @__PURE__ */ jsx568("option", { value: "TB", children: "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u0430\u044F" })
+                        /* @__PURE__ */ jsx579("option", { value: "LR", children: "\u0413\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u044C\u043D\u0430\u044F" }),
+                        /* @__PURE__ */ jsx579("option", { value: "TB", children: "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u0430\u044F" })
                       ]
                     }
                   )
                 ] }) })
               ] }),
-              /* @__PURE__ */ jsx568("div", { className: "workflow-graph-canvas", children: graph.nodes.length === 0 ? /* @__PURE__ */ jsx568("div", { className: "workflow-graph-empty", children: "\u0423 workflow \u043D\u0435 \u0437\u0430\u0434\u0430\u043D\u044B \u0441\u0442\u0430\u0442\u0443\u0441\u044B" }) : graph.edges.length === 0 ? /* @__PURE__ */ jsx568("div", { className: "workflow-graph-empty", children: "\u0423 workflow \u043D\u0435 \u0437\u0430\u0434\u0430\u043D\u044B \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u044B" }) : /* @__PURE__ */ jsx568(ReactFlowProvider6, { children: /* @__PURE__ */ jsx568(
+              /* @__PURE__ */ jsx579("div", { className: "workflow-graph-canvas", children: graph.nodes.length === 0 ? /* @__PURE__ */ jsx579("div", { className: "workflow-graph-empty", children: "\u0423 workflow \u043D\u0435 \u0437\u0430\u0434\u0430\u043D\u044B \u0441\u0442\u0430\u0442\u0443\u0441\u044B" }) : graph.edges.length === 0 ? /* @__PURE__ */ jsx579("div", { className: "workflow-graph-empty", children: "\u0423 workflow \u043D\u0435 \u0437\u0430\u0434\u0430\u043D\u044B \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u044B" }) : /* @__PURE__ */ jsx579(ReactFlowProvider6, { children: /* @__PURE__ */ jsx579(
                 WorkflowGraphInner,
                 {
                   nodes: graph.nodes,
                   edges: graph.edges
                 }
               ) }) }),
-              dt.description && /* @__PURE__ */ jsx568("div", { className: "workflow-graph-description", children: dt.description }),
-              /* @__PURE__ */ jsxs365("div", { className: "workflow-graph-legend", children: [
-                /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-legend__item", children: [
-                  /* @__PURE__ */ jsx568("span", { className: "workflow-graph-legend__dot workflow-graph-legend__dot--initial" }),
+              dt.description && /* @__PURE__ */ jsx579("div", { className: "workflow-graph-description", children: dt.description }),
+              /* @__PURE__ */ jsxs376("div", { className: "workflow-graph-legend", children: [
+                /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-legend__item", children: [
+                  /* @__PURE__ */ jsx579("span", { className: "workflow-graph-legend__dot workflow-graph-legend__dot--initial" }),
                   "\u043D\u0430\u0447\u0430\u043B\u044C\u043D\u044B\u0439"
                 ] }),
-                /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-legend__item", children: [
-                  /* @__PURE__ */ jsx568("span", { className: "workflow-graph-legend__dot workflow-graph-legend__dot--final" }),
+                /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-legend__item", children: [
+                  /* @__PURE__ */ jsx579("span", { className: "workflow-graph-legend__dot workflow-graph-legend__dot--final" }),
                   "\u043A\u043E\u043D\u0435\u0447\u043D\u044B\u0439"
                 ] }),
-                /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-legend__item", children: [
-                  /* @__PURE__ */ jsx568("span", { className: "workflow-graph-legend__dot" }),
+                /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-legend__item", children: [
+                  /* @__PURE__ */ jsx579("span", { className: "workflow-graph-legend__dot" }),
                   "\u043E\u0431\u044B\u0447\u043D\u044B\u0439"
                 ] }),
-                graph.wildcardUsed && /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-legend__item", children: [
-                  /* @__PURE__ */ jsx568("span", { className: "workflow-graph-legend__dot workflow-graph-legend__dot--wildcard", children: "*" }),
+                graph.wildcardUsed && /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-legend__item", children: [
+                  /* @__PURE__ */ jsx579("span", { className: "workflow-graph-legend__dot workflow-graph-legend__dot--wildcard", children: "*" }),
                   "\u043F\u0435\u0440\u0435\u0445\u043E\u0434 \u0438\u0437/\u0432 \u043B\u044E\u0431\u043E\u0439 \u0441\u0442\u0430\u0442\u0443\u0441"
                 ] }),
-                dt.workflowView && dt.workflowView.some((v) => v.color) && /* @__PURE__ */ jsxs365("span", { className: "workflow-graph-legend__item", children: [
-                  /* @__PURE__ */ jsx568(MIcon, { name: "palette", size: "sm" }),
+                dt.workflowView && dt.workflowView.some((v) => v.color) && /* @__PURE__ */ jsxs376("span", { className: "workflow-graph-legend__item", children: [
+                  /* @__PURE__ */ jsx579(MIcon, { name: "palette", size: "sm" }),
                   "\u0446\u0432\u0435\u0442 \u0441\u0442\u0430\u0442\u0443\u0441\u0430 \u2014 \u0438\u0437 workflowView"
                 ] })
               ] })
@@ -230824,7 +237217,7 @@ var init_WorkflowGraphModal = __esm({
 });
 
 // src/web/components/modals/PublishPreviewModal.tsx
-import { jsx as jsx569, jsxs as jsxs366 } from "react/jsx-runtime";
+import { jsx as jsx580, jsxs as jsxs377 } from "react/jsx-runtime";
 function PublishPreviewModal() {
   const open = useGraphStore((s) => s.publishPreviewOpen);
   const data = useGraphStore((s) => s.publishPreviewData);
@@ -230834,62 +237227,62 @@ function PublishPreviewModal() {
     return null;
   const { serverVersion, localVersion, diff } = data;
   const hasBreaking = diff?.hasBreakingChanges;
-  return /* @__PURE__ */ jsx569("div", { className: "help-overlay help-overlay--fullscreen", style: { zIndex: 600 }, onMouseDown: close, children: /* @__PURE__ */ jsxs366("div", { className: "help-modal", style: { width: 800, maxHeight: "85vh", display: "flex", flexDirection: "column" }, onMouseDown: (e) => e.stopPropagation(), children: [
-    /* @__PURE__ */ jsxs366("div", { className: "help-modal__header", children: [
-      /* @__PURE__ */ jsxs366("div", { className: "help-modal__title", children: [
-        /* @__PURE__ */ jsx569(MIcon, { name: "cloud_upload", size: "sm" }),
-        /* @__PURE__ */ jsx569("span", { className: "icon-label", children: "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438" })
+  return /* @__PURE__ */ jsx580("div", { className: "help-overlay help-overlay--fullscreen", style: { zIndex: 600 }, onMouseDown: close, children: /* @__PURE__ */ jsxs377("div", { className: "help-modal", style: { width: 800, maxHeight: "85vh", display: "flex", flexDirection: "column" }, onMouseDown: (e) => e.stopPropagation(), children: [
+    /* @__PURE__ */ jsxs377("div", { className: "help-modal__header", children: [
+      /* @__PURE__ */ jsxs377("div", { className: "help-modal__title", children: [
+        /* @__PURE__ */ jsx580(MIcon, { name: "cloud_upload", size: "sm" }),
+        /* @__PURE__ */ jsx580("span", { className: "icon-label", children: "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438" })
       ] }),
-      /* @__PURE__ */ jsx569("button", { className: "help-modal__close", onClick: close, children: "\u2715" })
+      /* @__PURE__ */ jsx580("button", { className: "help-modal__close", onClick: close, children: "\u2715" })
     ] }),
-    /* @__PURE__ */ jsxs366("div", { className: "help-modal__body", style: { flex: 1, overflowY: "auto", padding: 24 }, children: [
-      /* @__PURE__ */ jsxs366("div", { style: { display: "flex", alignItems: "center", gap: 16, marginBottom: 24, padding: 16, background: "var(--bg-800)", borderRadius: 8 }, children: [
-        /* @__PURE__ */ jsxs366("div", { style: { flex: 1 }, children: [
-          /* @__PURE__ */ jsx569("div", { style: { fontSize: 10, color: "var(--text-500)", textTransform: "uppercase" }, children: "\u0412\u0435\u0440\u0441\u0438\u044F \u043D\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435" }),
-          /* @__PURE__ */ jsx569("div", { style: { fontSize: 18, fontFamily: "monospace", color: "var(--text-300)" }, children: serverVersion || "\u2014" })
+    /* @__PURE__ */ jsxs377("div", { className: "help-modal__body", style: { flex: 1, overflowY: "auto", padding: 24 }, children: [
+      /* @__PURE__ */ jsxs377("div", { style: { display: "flex", alignItems: "center", gap: 16, marginBottom: 24, padding: 16, background: "var(--bg-800)", borderRadius: 8 }, children: [
+        /* @__PURE__ */ jsxs377("div", { style: { flex: 1 }, children: [
+          /* @__PURE__ */ jsx580("div", { style: { fontSize: 10, color: "var(--text-500)", textTransform: "uppercase" }, children: "\u0412\u0435\u0440\u0441\u0438\u044F \u043D\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435" }),
+          /* @__PURE__ */ jsx580("div", { style: { fontSize: 18, fontFamily: "monospace", color: "var(--text-300)" }, children: serverVersion || "\u2014" })
         ] }),
-        /* @__PURE__ */ jsx569(MIcon, { name: "trending_flat", style: { color: "var(--text-500)" } }),
-        /* @__PURE__ */ jsxs366("div", { style: { flex: 1 }, children: [
-          /* @__PURE__ */ jsx569("div", { style: { fontSize: 10, color: "var(--text-500)", textTransform: "uppercase" }, children: "\u041D\u043E\u0432\u0430\u044F \u0432\u0435\u0440\u0441\u0438\u044F" }),
-          /* @__PURE__ */ jsx569("div", { style: { fontSize: 18, fontFamily: "monospace", color: "var(--accent-hover)", fontWeight: 700 }, children: localVersion || "\u2014" })
+        /* @__PURE__ */ jsx580(MIcon, { name: "trending_flat", style: { color: "var(--text-500)" } }),
+        /* @__PURE__ */ jsxs377("div", { style: { flex: 1 }, children: [
+          /* @__PURE__ */ jsx580("div", { style: { fontSize: 10, color: "var(--text-500)", textTransform: "uppercase" }, children: "\u041D\u043E\u0432\u0430\u044F \u0432\u0435\u0440\u0441\u0438\u044F" }),
+          /* @__PURE__ */ jsx580("div", { style: { fontSize: 18, fontFamily: "monospace", color: "var(--accent-hover)", fontWeight: 700 }, children: localVersion || "\u2014" })
         ] })
       ] }),
-      hasBreaking && /* @__PURE__ */ jsxs366("div", { style: { padding: 16, background: "rgba(239,68,68,0.1)", border: "1px solid var(--danger)", borderRadius: 8, marginBottom: 24 }, children: [
-        /* @__PURE__ */ jsxs366("div", { style: { fontWeight: 700, color: "var(--danger)", marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }, children: [
-          /* @__PURE__ */ jsx569(MIcon, { name: "warning", size: "sm" }),
+      hasBreaking && /* @__PURE__ */ jsxs377("div", { style: { padding: 16, background: "rgba(239,68,68,0.1)", border: "1px solid var(--danger)", borderRadius: 8, marginBottom: 24 }, children: [
+        /* @__PURE__ */ jsxs377("div", { style: { fontWeight: 700, color: "var(--danger)", marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }, children: [
+          /* @__PURE__ */ jsx580(MIcon, { name: "warning", size: "sm" }),
           " \u0412\u043D\u0438\u043C\u0430\u043D\u0438\u0435! \u041E\u0431\u043D\u0430\u0440\u0443\u0436\u0435\u043D\u044B \u043D\u0435\u0441\u043E\u0432\u043C\u0435\u0441\u0442\u0438\u043C\u044B\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F"
         ] }),
-        /* @__PURE__ */ jsxs366("div", { style: { fontSize: 12, color: "var(--text-300)", lineHeight: 1.5 }, children: [
+        /* @__PURE__ */ jsxs377("div", { style: { fontSize: 12, color: "var(--text-300)", lineHeight: 1.5 }, children: [
           "\u0421\u0435\u0440\u0432\u0435\u0440 \u043C\u043E\u0436\u0435\u0442 \u043E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044E \u0441 \u043E\u0448\u0438\u0431\u043A\u043E\u0439 ",
-          /* @__PURE__ */ jsx569("code", { children: "NotCompatible" }),
+          /* @__PURE__ */ jsx580("code", { children: "NotCompatible" }),
           ", \u0430 \u043F\u043E\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u0438 \u044D\u0442\u043E\u0439 \u0441\u0445\u0435\u043C\u044B (\u0434\u0440\u0443\u0433\u0438\u0435 \u0434\u043E\u043C\u0435\u043D\u044B) \u043C\u043E\u0433\u0443\u0442 \u0441\u043B\u043E\u043C\u0430\u0442\u044C\u0441\u044F."
         ] })
       ] }),
-      diff?.removedEntities?.length > 0 && /* @__PURE__ */ jsxs366("div", { style: { marginBottom: 16 }, children: [
-        /* @__PURE__ */ jsxs366("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--danger)", marginBottom: 8 }, children: [
+      diff?.removedEntities?.length > 0 && /* @__PURE__ */ jsxs377("div", { style: { marginBottom: 16 }, children: [
+        /* @__PURE__ */ jsxs377("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--danger)", marginBottom: 8 }, children: [
           "\u{1F534} \u0423\u0434\u0430\u043B\u0435\u043D\u044B \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 (",
           diff.removedEntities.length,
           ")"
         ] }),
-        /* @__PURE__ */ jsx569("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 }, children: diff.removedEntities.map((e) => /* @__PURE__ */ jsx569("span", { className: "entity-catalog-chip", style: { background: "rgba(239,68,68,0.15)", color: "var(--danger)", borderColor: "var(--danger)" }, children: e.id }, e.id)) })
+        /* @__PURE__ */ jsx580("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 }, children: diff.removedEntities.map((e) => /* @__PURE__ */ jsx580("span", { className: "entity-catalog-chip", style: { background: "rgba(239,68,68,0.15)", color: "var(--danger)", borderColor: "var(--danger)" }, children: e.id }, e.id)) })
       ] }),
-      diff?.addedEntities?.length > 0 && /* @__PURE__ */ jsxs366("div", { style: { marginBottom: 16 }, children: [
-        /* @__PURE__ */ jsxs366("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--success)", marginBottom: 8 }, children: [
+      diff?.addedEntities?.length > 0 && /* @__PURE__ */ jsxs377("div", { style: { marginBottom: 16 }, children: [
+        /* @__PURE__ */ jsxs377("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--success)", marginBottom: 8 }, children: [
           "\u{1F7E2} \u0414\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u044B \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 (",
           diff.addedEntities.length,
           ")"
         ] }),
-        /* @__PURE__ */ jsx569("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 }, children: diff.addedEntities.map((e) => /* @__PURE__ */ jsx569("span", { className: "entity-catalog-chip", style: { background: "rgba(16,185,129,0.15)", color: "var(--success)", borderColor: "var(--success)" }, children: e.id }, e.id)) })
+        /* @__PURE__ */ jsx580("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 }, children: diff.addedEntities.map((e) => /* @__PURE__ */ jsx580("span", { className: "entity-catalog-chip", style: { background: "rgba(16,185,129,0.15)", color: "var(--success)", borderColor: "var(--success)" }, children: e.id }, e.id)) })
       ] }),
-      diff?.changedEntities?.length > 0 && /* @__PURE__ */ jsxs366("div", { style: { marginBottom: 16 }, children: [
-        /* @__PURE__ */ jsxs366("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--warning)", marginBottom: 8 }, children: [
+      diff?.changedEntities?.length > 0 && /* @__PURE__ */ jsxs377("div", { style: { marginBottom: 16 }, children: [
+        /* @__PURE__ */ jsxs377("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--warning)", marginBottom: 8 }, children: [
           "\u{1F7E1} \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u044B \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0438 (",
           diff.changedEntities.length,
           ")"
         ] }),
-        /* @__PURE__ */ jsx569("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: diff.changedEntities.map((e) => /* @__PURE__ */ jsxs366("div", { style: { background: "var(--bg-750)", padding: 12, borderRadius: 6, borderLeft: `3px solid ${e.isBreaking ? "var(--danger)" : "var(--warning)"}` }, children: [
-          /* @__PURE__ */ jsx569("div", { style: { fontWeight: 600, fontSize: 13, marginBottom: 4 }, children: e.id }),
-          e.attributes.map((a, i) => /* @__PURE__ */ jsxs366(
+        /* @__PURE__ */ jsx580("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: diff.changedEntities.map((e) => /* @__PURE__ */ jsxs377("div", { style: { background: "var(--bg-750)", padding: 12, borderRadius: 6, borderLeft: `3px solid ${e.isBreaking ? "var(--danger)" : "var(--warning)"}` }, children: [
+          /* @__PURE__ */ jsx580("div", { style: { fontWeight: 600, fontSize: 13, marginBottom: 4 }, children: e.id }),
+          e.attributes.map((a, i) => /* @__PURE__ */ jsxs377(
             "div",
             {
               style: {
@@ -230901,21 +237294,21 @@ function PublishPreviewModal() {
                 marginTop: 2
               },
               children: [
-                a.kind === "removed" && /* @__PURE__ */ jsxs366("span", { style: { color: "var(--danger)" }, children: [
+                a.kind === "removed" && /* @__PURE__ */ jsxs377("span", { style: { color: "var(--danger)" }, children: [
                   "- ",
                   a.id,
                   " (",
                   a.typeA,
                   ")"
                 ] }),
-                a.kind === "added" && /* @__PURE__ */ jsxs366("span", { style: { color: "var(--success)" }, children: [
+                a.kind === "added" && /* @__PURE__ */ jsxs377("span", { style: { color: "var(--success)" }, children: [
                   "+ ",
                   a.id,
                   " (",
                   a.typeB,
                   ")"
                 ] }),
-                a.kind === "changed" && /* @__PURE__ */ jsxs366("span", { style: { color: "var(--warning)" }, children: [
+                a.kind === "changed" && /* @__PURE__ */ jsxs377("span", { style: { color: "var(--warning)" }, children: [
                   "~ ",
                   a.id,
                   ".",
@@ -230929,7 +237322,7 @@ function PublishPreviewModal() {
             },
             `${a.id}:${a.field}:${i}`
           )),
-          e.inheritsChange && /* @__PURE__ */ jsxs366(
+          e.inheritsChange && /* @__PURE__ */ jsxs377(
             "div",
             {
               style: {
@@ -230950,14 +237343,14 @@ function PublishPreviewModal() {
           )
         ] }, e.id)) })
       ] }),
-      (!diff || diff.addedEntities.length === 0 && diff.removedEntities.length === 0 && diff.changedEntities.length === 0) && /* @__PURE__ */ jsxs366("div", { style: { textAlign: "center", color: "var(--text-500)", padding: 40 }, children: [
-        /* @__PURE__ */ jsx569(MIcon, { name: "check_circle", size: "xl", style: { color: "var(--success)", marginBottom: 8 } }),
-        /* @__PURE__ */ jsx569("div", { children: "\u0421\u0445\u0435\u043C\u0430 \u043D\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C \u0441 \u043C\u043E\u043C\u0435\u043D\u0442\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0439 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438" })
+      (!diff || diff.addedEntities.length === 0 && diff.removedEntities.length === 0 && diff.changedEntities.length === 0) && /* @__PURE__ */ jsxs377("div", { style: { textAlign: "center", color: "var(--text-500)", padding: 40 }, children: [
+        /* @__PURE__ */ jsx580(MIcon, { name: "check_circle", size: "xl", style: { color: "var(--success)", marginBottom: 8 } }),
+        /* @__PURE__ */ jsx580("div", { children: "\u0421\u0445\u0435\u043C\u0430 \u043D\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C \u0441 \u043C\u043E\u043C\u0435\u043D\u0442\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0439 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438" })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs366("div", { className: "help-modal__footer", style: { padding: 16, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "flex-end", gap: 12, background: "var(--bg-850)" }, children: [
-      /* @__PURE__ */ jsx569("button", { className: "btn", onClick: close, children: "\u041E\u0442\u043C\u0435\u043D\u0430" }),
-      /* @__PURE__ */ jsx569(
+    /* @__PURE__ */ jsxs377("div", { className: "help-modal__footer", style: { padding: 16, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "flex-end", gap: 12, background: "var(--bg-850)" }, children: [
+      /* @__PURE__ */ jsx580("button", { className: "btn", onClick: close, children: "\u041E\u0442\u043C\u0435\u043D\u0430" }),
+      /* @__PURE__ */ jsx580(
         "button",
         {
           className: "btn " + (hasBreaking ? "btn--danger" : "btn--primary"),
@@ -230981,36 +237374,36 @@ var init_PublishPreviewModal = __esm({
 });
 
 // src/web/components/layout/AppModals.tsx
-import { Fragment as Fragment125, jsx as jsx570, jsxs as jsxs367 } from "react/jsx-runtime";
+import { Fragment as Fragment130, jsx as jsx581, jsxs as jsxs378 } from "react/jsx-runtime";
 function AppModals(props) {
   const helpOpen = useGraphStore((s) => s.helpOpen);
   const hotkeysOpen = useGraphStore((s) => s.hotkeysOpen);
   const contextMenu = useGraphStore((s) => s.contextMenu);
   const snackbar = useGraphStore((s) => s.snackbar);
-  return /* @__PURE__ */ jsxs367(Fragment125, { children: [
-    /* @__PURE__ */ jsx570(HoverTooltip, {}),
-    /* @__PURE__ */ jsx570(
+  return /* @__PURE__ */ jsxs378(Fragment130, { children: [
+    /* @__PURE__ */ jsx581(HoverTooltip, {}),
+    /* @__PURE__ */ jsx581(
       CommandPalette,
       {
         commands: props.commands,
         onOpenFile: (filePath, fqid) => openFileInEditor(filePath, fqid)
       }
     ),
-    /* @__PURE__ */ jsx570(
+    /* @__PURE__ */ jsx581(
       HelpModal,
       {
         open: helpOpen,
         onClose: () => useGraphStore.getState().setHelpOpen(false)
       }
     ),
-    /* @__PURE__ */ jsx570(
+    /* @__PURE__ */ jsx581(
       HotkeysModal,
       {
         open: hotkeysOpen,
         onClose: () => useGraphStore.getState().setHotkeysOpen(false)
       }
     ),
-    /* @__PURE__ */ jsx570(
+    /* @__PURE__ */ jsx581(
       ValidationModal,
       {
         allDomains: props.allDomains,
@@ -231018,7 +237411,7 @@ function AppModals(props) {
         bookmarkedDomains: props.bookmarkedDomains
       }
     ),
-    /* @__PURE__ */ jsx570(
+    /* @__PURE__ */ jsx581(
       TopoSortModal,
       {
         allDomains: props.allDomains,
@@ -231026,7 +237419,7 @@ function AppModals(props) {
         bookmarkedDomains: props.bookmarkedDomains
       }
     ),
-    /* @__PURE__ */ jsx570(
+    /* @__PURE__ */ jsx581(
       LearningPathModal,
       {
         visibleDomains: props.visibleDomains,
@@ -231034,10 +237427,10 @@ function AppModals(props) {
         onStartTour: props.onStartTour
       }
     ),
-    /* @__PURE__ */ jsx570(TourOverlay, {}),
-    /* @__PURE__ */ jsx570(EntityHierarchyModal, { entities: props.entities }),
-    /* @__PURE__ */ jsx570(RulesModal, { violations: props.ruleViolations }),
-    /* @__PURE__ */ jsx570(
+    /* @__PURE__ */ jsx581(TourOverlay, {}),
+    /* @__PURE__ */ jsx581(EntityHierarchyModal, { entities: props.entities }),
+    /* @__PURE__ */ jsx581(RulesModal, { violations: props.ruleViolations }),
+    /* @__PURE__ */ jsx581(
       ContextMenu,
       {
         menu: contextMenu,
@@ -231045,7 +237438,7 @@ function AppModals(props) {
         onAction: props.onContextAction
       }
     ),
-    props.toastVisible && props.remoteInfo?.fromCache && /* @__PURE__ */ jsx570(
+    props.toastVisible && props.remoteInfo?.fromCache && /* @__PURE__ */ jsx581(
       Toast,
       {
         message: "\u{1F4E6} \u0413\u0440\u0430\u0444 \u043F\u043E\u0441\u0442\u0440\u043E\u0435\u043D \u0438\u0437 <b>\u043A\u044D\u0448\u0430</b>" + (props.remoteInfo.fetchedAt ? " (\u043E\u0442 " + new Date(props.remoteInfo.fetchedAt).toLocaleString("ru-RU") + ")" : "") + ". \u0414\u0430\u043D\u043D\u044B\u0435 \u043C\u043E\u0433\u0443\u0442 \u0431\u044B\u0442\u044C \u0443\u0441\u0442\u0430\u0440\u0435\u0432\u0448\u0438\u043C\u0438.",
@@ -231060,37 +237453,47 @@ function AppModals(props) {
         } : void 0
       }
     ),
-    /* @__PURE__ */ jsx570(Snackbar, { snackbar }),
-    /* @__PURE__ */ jsx570(EntityGraphModal, {}),
-    /* @__PURE__ */ jsx570(ModelValidationModal, {}),
-    /* @__PURE__ */ jsx570(GlossaryModal, {}),
-    /* @__PURE__ */ jsx570(ModelDiffModal, {}),
-    /* @__PURE__ */ jsx570(EntitiesCatalogModal, {}),
-    /* @__PURE__ */ jsx570(AttributeFinderModal, {}),
-    /* @__PURE__ */ jsx570(EntityMatrixModal, {}),
-    /* @__PURE__ */ jsx570(AttributeMatrixModal, {}),
-    /* @__PURE__ */ jsx570(DomainSchemaModal, {}),
-    /* @__PURE__ */ jsx570(LintModal, {}),
-    /* @__PURE__ */ jsx570(MartinMetricsModal, {}),
-    /* @__PURE__ */ jsx570(DomainCompareModal, {}),
-    /* @__PURE__ */ jsx570(PiiModal, {}),
-    /* @__PURE__ */ jsx570(YamlViewerModal, {}),
-    /* @__PURE__ */ jsx570(GenerateSchemaModal, {}),
-    /* @__PURE__ */ jsx570(GenerateBatchModal, {}),
-    /* @__PURE__ */ jsx570(GeneratedManifestModal, {}),
-    /* @__PURE__ */ jsx570(WorkflowGraphModal, {}),
-    /* @__PURE__ */ jsx570(CheatsheetModal, {}),
-    /* @__PURE__ */ jsx570(PublishPreviewModal, {}),
-    /* @__PURE__ */ jsx570(HealthDashboardModal, {}),
-    /* @__PURE__ */ jsx570(DeletionSimulationModal, {}),
-    /* @__PURE__ */ jsx570(CreateDomainModal, {}),
-    /* @__PURE__ */ jsx570(DeleteDomainModal, {}),
-    /* @__PURE__ */ jsx570(ViewGraphModal, {}),
-    /* @__PURE__ */ jsx570(YamlFulltextSearchModal, {}),
-    /* @__PURE__ */ jsx570(GeneratedPreviewModal, {}),
-    /* @__PURE__ */ jsx570(ChangelogModal, {}),
-    /* @__PURE__ */ jsx570(Dialog, {}),
-    /* @__PURE__ */ jsx570(WhatsNewModal, { diff: props.cacheDiff, server: props.remoteInfo?.server || null })
+    /* @__PURE__ */ jsx581(Snackbar, { snackbar }),
+    /* @__PURE__ */ jsx581(EntityGraphModal, {}),
+    /* @__PURE__ */ jsx581(ModelValidationModal, {}),
+    /* @__PURE__ */ jsx581(GlossaryModal, {}),
+    /* @__PURE__ */ jsx581(ModelDiffModal, {}),
+    /* @__PURE__ */ jsx581(EntitiesCatalogModal, {}),
+    /* @__PURE__ */ jsx581(AttributeFinderModal, {}),
+    /* @__PURE__ */ jsx581(LinkageFinderModal, {}),
+    /* @__PURE__ */ jsx581(DataTypeCatalogModal, {}),
+    /* @__PURE__ */ jsx581(ModelCleanupModal, {}),
+    /* @__PURE__ */ jsx581(DataRulesMapModal, {}),
+    /* @__PURE__ */ jsx581(DomainMatrixModal, {}),
+    /* @__PURE__ */ jsx581(UiRulesAnalyzerModal, {}),
+    /* @__PURE__ */ jsx581(RqlMapModal, {}),
+    /* @__PURE__ */ jsx581(ActionCatalogModal, {}),
+    /* @__PURE__ */ jsx581(MixinMapModal, {}),
+    /* @__PURE__ */ jsx581(HierarchyAnalyzerModal, {}),
+    /* @__PURE__ */ jsx581(EntityMatrixModal, {}),
+    /* @__PURE__ */ jsx581(AttributeMatrixModal, {}),
+    /* @__PURE__ */ jsx581(DomainSchemaModal, {}),
+    /* @__PURE__ */ jsx581(LintModal, {}),
+    /* @__PURE__ */ jsx581(MartinMetricsModal, {}),
+    /* @__PURE__ */ jsx581(DomainCompareModal, {}),
+    /* @__PURE__ */ jsx581(PiiModal, {}),
+    /* @__PURE__ */ jsx581(YamlViewerModal, {}),
+    /* @__PURE__ */ jsx581(GenerateSchemaModal, {}),
+    /* @__PURE__ */ jsx581(GenerateBatchModal, {}),
+    /* @__PURE__ */ jsx581(GeneratedManifestModal, {}),
+    /* @__PURE__ */ jsx581(WorkflowGraphModal, {}),
+    /* @__PURE__ */ jsx581(CheatsheetModal, {}),
+    /* @__PURE__ */ jsx581(PublishPreviewModal, {}),
+    /* @__PURE__ */ jsx581(HealthDashboardModal, {}),
+    /* @__PURE__ */ jsx581(DeletionSimulationModal, {}),
+    /* @__PURE__ */ jsx581(CreateDomainModal, {}),
+    /* @__PURE__ */ jsx581(DeleteDomainModal, {}),
+    /* @__PURE__ */ jsx581(ViewGraphModal, {}),
+    /* @__PURE__ */ jsx581(YamlFulltextSearchModal, {}),
+    /* @__PURE__ */ jsx581(GeneratedPreviewModal, {}),
+    /* @__PURE__ */ jsx581(ChangelogModal, {}),
+    /* @__PURE__ */ jsx581(Dialog, {}),
+    /* @__PURE__ */ jsx581(WhatsNewModal, { diff: props.cacheDiff, server: props.remoteInfo?.server || null })
   ] });
 }
 var init_AppModals = __esm({
@@ -231104,6 +237507,16 @@ var init_AppModals = __esm({
     init_Snackbar();
     init_modals();
     init_EntityMatrixModal();
+    init_LinkageFinderModal();
+    init_DataTypeCatalogModal();
+    init_ModelCleanupModal();
+    init_DataRulesMapModal();
+    init_DomainMatrixModal();
+    init_UiRulesAnalyzerModal();
+    init_RqlMapModal();
+    init_ActionCatalogModal();
+    init_MixinMapModal();
+    init_HierarchyAnalyzerModal();
     init_ModelDiffModal();
     init_ModelValidationModal();
     init_GlossaryModal();
@@ -231128,16 +237541,16 @@ var init_AppModals = __esm({
 });
 
 // src/web/App.tsx
-import React81, { useCallback as useCallback63, useEffect as useEffect162, useMemo as useMemo196, useRef as useRef106, useState as useState187 } from "react";
-import { jsx as jsx571, jsxs as jsxs368 } from "react/jsx-runtime";
+import React92, { useCallback as useCallback65, useEffect as useEffect163, useMemo as useMemo206, useRef as useRef107, useState as useState198 } from "react";
+import { jsx as jsx582, jsxs as jsxs379 } from "react/jsx-runtime";
 function App() {
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
   const rules = useGraphStore((s) => s.rules);
   const viewMode = useGraphStore((s) => s.viewMode);
   const { loading: modelLoading } = useModelIndex();
-  const [showModelLoader, setShowModelLoader] = useState187(true);
-  useEffect162(() => {
+  const [showModelLoader, setShowModelLoader] = useState198(true);
+  useEffect163(() => {
     if (modelLoading) {
       setShowModelLoader(true);
       return;
@@ -231153,8 +237566,8 @@ function App() {
     };
   }, [modelLoading]);
   useDependencyFreshness();
-  const didInit = useRef106(false);
-  useEffect162(() => {
+  const didInit = useRef107(false);
+  useEffect163(() => {
     if (didInit.current)
       return;
     didInit.current = true;
@@ -231164,7 +237577,7 @@ function App() {
     document.documentElement.setAttribute("data-theme", st.theme);
   }, []);
   const CACHE_TOAST_KEY = REMOTE_INFO?.server ? `dg-cache-toast-hidden:${REMOTE_INFO.server.replace(/\/+$/, "")}` : null;
-  const [toastVisible, setToastVisible] = React81.useState(() => {
+  const [toastVisible, setToastVisible] = React92.useState(() => {
     if (!REMOTE_INFO?.fromCache)
       return false;
     if (!CACHE_TOAST_KEY)
@@ -231175,8 +237588,8 @@ function App() {
       return true;
     }
   });
-  const [dontShowCacheToast, setDontShowCacheToast] = React81.useState(false);
-  const handleDontShowCacheToast = React81.useCallback(
+  const [dontShowCacheToast, setDontShowCacheToast] = React92.useState(false);
+  const handleDontShowCacheToast = React92.useCallback(
     (checked) => {
       setDontShowCacheToast(checked);
       if (!CACHE_TOAST_KEY)
@@ -231200,16 +237613,16 @@ function App() {
     isolatedCount,
     filteredIdsHash
   } = useGraphFilters();
-  const edgesForFocus = useMemo196(() => {
+  const edgesForFocus = useMemo206(() => {
     const ids = new Set(filteredNodes.map((n) => n.id));
     return displayEdges.filter((e) => ids.has(e.source) && ids.has(e.target));
   }, [displayEdges, filteredNodes]);
   const highlight = useGraphHighlight(filteredEdges, edgesForFocus);
-  const cyclesInfo = useMemo196(
+  const cyclesInfo = useMemo206(
     () => findCycles(displayNodes, displayEdges),
     [displayNodes, displayEdges]
   );
-  const healthMap = useMemo196(() => {
+  const healthMap = useMemo206(() => {
     const map3 = /* @__PURE__ */ new Map();
     displayNodes.forEach((n) => {
       const h = computeHealth(n, displayEdges, displayNodes, cyclesInfo.cycleNodes, null);
@@ -231217,11 +237630,11 @@ function App() {
     });
     return map3;
   }, [displayNodes, displayEdges, cyclesInfo]);
-  const ruleViolations = useMemo196(
+  const ruleViolations = useMemo206(
     () => evaluateRules(displayEdges, displayNodes, rules),
     [displayEdges, displayNodes, rules]
   );
-  const violationsByEdge = useMemo196(() => {
+  const violationsByEdge = useMemo206(() => {
     const m = /* @__PURE__ */ new Map();
     ruleViolations.forEach((v) => {
       if (!m.has(v.edgeId))
@@ -231230,7 +237643,7 @@ function App() {
     });
     return m;
   }, [ruleViolations]);
-  const edgesForRender = useMemo196(() => {
+  const edgesForRender = useMemo206(() => {
     if (highlight && (highlight.type === "focus" || highlight.type === "cycle" || highlight.type === "path")) {
       return edgesForFocus;
     }
@@ -231239,12 +237652,12 @@ function App() {
   const heatmapValues = useHeatmapValues(displayNodes, displayEdges, healthMap);
   const visibleNodes = useVisibleNodes(filteredNodes, highlight, healthMap, heatmapValues);
   const visibleEdges = useVisibleEdges(edgesForRender, highlight, violationsByEdge);
-  const perfMode = useMemo196(
+  const perfMode = useMemo206(
     () => filteredEdges.length > PERF_THRESHOLD,
     [filteredEdges.length]
   );
   const showEdgeLabels = useGraphStore((s) => s.showEdgeLabels);
-  const displayEdgesForRender = useMemo196(() => {
+  const displayEdgesForRender = useMemo206(() => {
     const hideLabels = perfMode && !showEdgeLabels;
     if (!hideLabels)
       return visibleEdges;
@@ -231280,7 +237693,7 @@ function App() {
   const interactions = useNodeInteractions({ filteredEdges });
   useGraphEvents({ displayNodes, displayEdges });
   useGlobalClickDelegation(goto, tooltip.hide);
-  const handleResetAll = useCallback63(() => {
+  const handleResetAll = useCallback65(() => {
     useGraphStore.getState().resetAll();
     invalidateLayout();
     setTimeout(() => {
@@ -231293,7 +237706,7 @@ function App() {
       }
     }, 200);
   }, [invalidateLayout]);
-  const startTour = useCallback63((path) => {
+  const startTour = useCallback65((path) => {
     const st = useGraphStore.getState();
     st.setTour({
       stages: path.stages,
@@ -231307,20 +237720,20 @@ function App() {
     st.setPathResult(null);
     st.setPathSel([]);
   }, []);
-  const allDomainsList = useMemo196(
+  const allDomainsList = useMemo206(
     () => nodes.filter((n) => n.data.nodeType === "domain").map((n) => ({ id: n.id, domainId: n.data.domainId })),
     [nodes]
   );
-  const visibleDomainsList = useMemo196(
+  const visibleDomainsList = useMemo206(
     () => visibleNodes.filter((n) => n.data.nodeType === "domain").map((n) => ({ id: n.id, domainId: n.data.domainId })),
     [visibleNodes]
   );
   const bookmarks = useGraphStore((s) => s.bookmarks);
-  const bookmarkedDomainsList = useMemo196(
+  const bookmarkedDomainsList = useMemo206(
     () => nodes.filter((n) => bookmarks.has(n.id) && n.data.nodeType === "domain").map((n) => ({ id: n.id, domainId: n.data.domainId })),
     [nodes, bookmarks]
   );
-  const entityIndex = useMemo196(() => buildEntityIndex(GRAPH_DATA.entities || []), []);
+  const entityIndex = useMemo206(() => buildEntityIndex(GRAPH_DATA.entities || []), []);
   const filters = useGraphStore((s) => s.filters);
   const namespaceFilter = useGraphStore((s) => s.namespaceFilter);
   const tagFilters = useGraphStore((s) => s.tagFilters);
@@ -231329,7 +237742,7 @@ function App() {
   const onlyInvalid = useGraphStore((s) => s.onlyInvalid);
   const hiddenNodeIds = useGraphStore((s) => s.hiddenNodeIds);
   const cycleHighlight = useGraphStore((s) => s.cycleHighlight);
-  const activeFiltersCount = useMemo196(() => {
+  const activeFiltersCount = useMemo206(() => {
     let c = 0;
     if (!filters.domain)
       c++;
@@ -231363,7 +237776,7 @@ function App() {
     onlyInvalid,
     hiddenNodeIds
   ]);
-  useEffect162(() => {
+  useEffect163(() => {
     const diff = GRAPH_DATA.cacheDiff;
     if (!diff)
       return;
@@ -231387,7 +237800,7 @@ function App() {
       return;
     useGraphStore.getState().setWhatsNewOpen(true);
   }, []);
-  useEffect162(() => {
+  useEffect163(() => {
     let cancelled = false;
     fetch("/api/model/diff").then((r) => r.ok ? r.json() : null).then((data) => {
       if (cancelled || !data?.diff)
@@ -231413,8 +237826,8 @@ function App() {
       cancelled = true;
     };
   }, []);
-  return /* @__PURE__ */ jsxs368("div", { className: "app", children: [
-    /* @__PURE__ */ jsx571(
+  return /* @__PURE__ */ jsxs379("div", { className: "app", children: [
+    /* @__PURE__ */ jsx582(
       Sidebar,
       {
         healthMap,
@@ -231432,8 +237845,8 @@ function App() {
         onExportStats: exportsApi.exportStats
       }
     ),
-    /* @__PURE__ */ jsxs368("main", { className: "main", children: [
-      /* @__PURE__ */ jsx571(
+    /* @__PURE__ */ jsxs379("main", { className: "main", children: [
+      /* @__PURE__ */ jsx582(
         Toolbar,
         {
           counts,
@@ -231476,7 +237889,7 @@ function App() {
           cacheDiff: GRAPH_DATA.cacheDiff || null
         }
       ),
-      /* @__PURE__ */ jsx571(
+      /* @__PURE__ */ jsx582(
         GraphArea,
         {
           visibleNodes,
@@ -231498,7 +237911,7 @@ function App() {
         }
       )
     ] }),
-    /* @__PURE__ */ jsx571(
+    /* @__PURE__ */ jsx582(
       AppModals,
       {
         commands,
@@ -231512,14 +237925,14 @@ function App() {
         remoteInfo: REMOTE_INFO,
         refreshCommand: REFRESH_COMMAND,
         toastVisible,
-        onToastClose: useCallback63(() => setToastVisible(false), []),
+        onToastClose: useCallback65(() => setToastVisible(false), []),
         showDontShowAgain: !!CACHE_TOAST_KEY,
         dontShowCacheToast,
         onDontShowCacheToastChange: handleDontShowCacheToast,
         cacheDiff: GRAPH_DATA.cacheDiff || null
       }
     ),
-    showModelLoader && /* @__PURE__ */ jsxs368(
+    showModelLoader && /* @__PURE__ */ jsxs379(
       "div",
       {
         style: {
@@ -231538,7 +237951,7 @@ function App() {
           fontFamily: "system-ui, -apple-system, sans-serif"
         },
         children: [
-          /* @__PURE__ */ jsx571(
+          /* @__PURE__ */ jsx582(
             "div",
             {
               style: {
@@ -231551,8 +237964,8 @@ function App() {
               }
             }
           ),
-          /* @__PURE__ */ jsx571("div", { style: { fontSize: 14 }, children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043C\u043E\u0434\u0435\u043B\u0438 \u0434\u043E\u043C\u0435\u043D\u043E\u0432\u2026" }),
-          /* @__PURE__ */ jsx571(
+          /* @__PURE__ */ jsx582("div", { style: { fontSize: 14 }, children: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043C\u043E\u0434\u0435\u043B\u0438 \u0434\u043E\u043C\u0435\u043D\u043E\u0432\u2026" }),
+          /* @__PURE__ */ jsx582(
             "div",
             {
               style: {
@@ -231564,7 +237977,7 @@ function App() {
               children: "\u0418\u043D\u0434\u0435\u043A\u0441\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u0435\u0439, \u0441\u0432\u044F\u0437\u0435\u0439 \u0438 \u043F\u0440\u0430\u0432\u0438\u043B. \u041E\u0431\u044B\u0447\u043D\u043E \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 1\u20132 \u0441\u0435\u043A\u0443\u043D\u0434\u044B."
             }
           ),
-          /* @__PURE__ */ jsx571("style", { children: `@keyframes dg-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }` })
+          /* @__PURE__ */ jsx582("style", { children: `@keyframes dg-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }` })
         ]
       }
     )
@@ -231597,7 +238010,7 @@ var init_App = __esm({
 
 // src/web/entry.tsx
 import { createRoot } from "react-dom/client";
-import { jsx as jsx572 } from "react/jsx-runtime";
+import { jsx as jsx583 } from "react/jsx-runtime";
 var require_entry = __commonJS({
   "src/web/entry.tsx"() {
     init_App();
@@ -231627,7 +238040,7 @@ var require_entry = __commonJS({
     var container = document.getElementById("root");
     if (!container)
       throw new Error("#root not found");
-    createRoot(container).render(/* @__PURE__ */ jsx572(App, {}));
+    createRoot(container).render(/* @__PURE__ */ jsx583(App, {}));
     yamlBackups.cleanup(30).then((n) => {
       if (n > 0)
         console.log(`[idb] \u0443\u0434\u0430\u043B\u0435\u043D\u043E \u0441\u0442\u0430\u0440\u044B\u0445 \u0431\u044D\u043A\u0430\u043F\u043E\u0432: ${n}`);

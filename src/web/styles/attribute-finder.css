@@ -54,6 +54,18 @@
     text-align: center;
 }
 
+/* Поле фильтра по ID домена внутри группы — компактное, с рамкой */
+.attribute-finder-ns-input {
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-800);
+}
+
+.attribute-finder-ns-input:focus-within {
+    border-color: var(--accent);
+}
+
 .attribute-finder-flag-count {
     font-family: "JetBrains Mono", monospace;
     font-size: 10px;

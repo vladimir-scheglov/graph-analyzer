@@ -4364,16 +4364,20 @@ export function buildModelIndex(rawDomains: RawDomainEntry[]): ModelIndex {
     rawDomainsById,
   );
 
-  // Проход 5: sequences usedByAttributes
+  // Проход 5: sequences usedByAttributes (атрибут Identifier хранит sequence
+  // уже нормализованным в FQID — учитываем и локальные, и кросс-доменные ссылки)
   const seqMap = new Map<string, SequenceRecord>();
-  sequences.forEach((s) => seqMap.set(`${s.domainId}/${s.id}`, s));
+  sequences.forEach((s) => seqMap.set(`${s.domainId}/${s.id}`.toLowerCase(), s));
 
   entities.forEach((e) => {
-    e.attributes.forEach((a) => {
-      // Ищем sequence по прямому совпадению в rawData — здесь используем эвристику:
-      // атрибуты с dataType Identifier и sequence === ссылка на секвенс
-      // (нужен доступ к rawData сущности, поэтому пропускаем — заполним отдельно при желании)
-    });
+    const visit = (a: AttributeRecord): void => {
+      if (a.sequence) {
+        const rec = seqMap.get(a.sequence.toLowerCase());
+        if (rec) rec.usedByAttributes.push(`${e.fqid}#${a.id}`);
+      }
+      (a.nestedAttributes ?? []).forEach(visit);
+    };
+    e.attributes.forEach(visit);
   });
 
   // Проход 6: usage

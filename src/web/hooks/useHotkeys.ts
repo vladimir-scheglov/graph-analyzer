@@ -101,6 +101,11 @@ export function useHotkeys() {
             useGraphStore.getState().setAttributeFinderOpen(true);
             return;
           }
+          if (code === "KeyJ") {
+            e.preventDefault();
+            useGraphStore.getState().setLinkageFinderOpen(true);
+            return;
+          }
           if (code === "KeyM") {
             e.preventDefault();
             useGraphStore.getState().setEntityMatrixOpen(true);

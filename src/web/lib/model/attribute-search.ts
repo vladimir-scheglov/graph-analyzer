@@ -52,6 +52,8 @@ export interface AttributeFilterState {
   searchInDescription: boolean;
   dataTypes: Set<string>;
   constraints: Set<string>;
+  /** Подстрока для фильтра по ID домена сущности (регистронезависимо). */
+  namespaceQuery: string;
   domains: Set<string>;
   referenceTargets: Set<string>;
   onlyRequired: boolean;
@@ -66,6 +68,7 @@ export const EMPTY_ATTRIBUTE_FILTERS: AttributeFilterState = {
   searchInDescription: true,
   dataTypes: new Set(),
   constraints: new Set(),
+  namespaceQuery: "",
   domains: new Set(),
   referenceTargets: new Set(),
   onlyRequired: false,
@@ -112,6 +115,7 @@ export function hasActiveFilters(f: AttributeFilterState): boolean {
     !!f.query.trim() ||
     f.dataTypes.size > 0 ||
     f.constraints.size > 0 ||
+    !!f.namespaceQuery.trim() ||
     f.domains.size > 0 ||
     f.referenceTargets.size > 0 ||
     f.onlyRequired ||
@@ -215,6 +219,7 @@ export function searchAttributes(
 
   const hasDataTypes = filters.dataTypes.size > 0;
   const hasConstraints = filters.constraints.size > 0;
+  const nsQuery = filters.namespaceQuery.trim().toLowerCase();
   const hasDomains = filters.domains.size > 0;
   const hasRefs = filters.referenceTargets.size > 0;
 
@@ -281,6 +286,8 @@ export function searchAttributes(
       hasDomains &&
       !filters.domains.has(h.entity.domainId.toLowerCase())
     )
+      return false;
+    if (nsQuery && !h.entity.domainId.toLowerCase().includes(nsQuery))
       return false;
     if (except !== "referenceTargets" && hasRefs) {
       if (
