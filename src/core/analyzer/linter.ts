@@ -9405,7 +9405,8 @@ function checkActionRequiredFields(ctx: LintContext, a: ActionRecord): void {
       break;
 
     case "open_page":
-      if (!a.pageView && !a.view) emitRequired("view");
+      // view проверяет checkActionOpenPageView (action/open-page-view-missing) —
+      // не дублируем здесь required/action-view.
       if (!a.entity) emitRequired("entity");
       if (!a.operation) emitRequired("operation", "create | edit | view");
       break;

@@ -61,7 +61,7 @@ export const EMPTY_DOMAIN_FILTERS: DomainListFilters = {
   onlyFavorites: false,
 };
 
-export type DomainGrouping = "flat" | "namespace" | "folder";
+export type DomainGrouping = "flat" | "namespace" | "folder" | "tree";
 
 export type DomainSortKey =
   | "default"
@@ -93,6 +93,7 @@ export const GROUPING_LABELS: Record<DomainGrouping, string> = {
   flat: "Плоский список",
   namespace: "По неймспейсам",
   folder: "По каталогам",
+  tree: "Дерево идентификаторов",
 };
 
 export const HEALTH_LABELS: Record<HealthLevel, string> = {

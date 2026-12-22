@@ -56,6 +56,7 @@ export const SECTION_GROUPS: Array<{ group: string; items: SectionDef[] }> = [
         group: 'Интерфейс',
         items: [
             { key: 'views', label: 'Формы и представления', glyph: '▦' },
+            { key: 'widgets', label: 'Доменные виджеты', glyph: '▤' },
             { key: 'menus', label: 'Разделы меню', glyph: '☰' },
         ],
     },
@@ -78,6 +79,7 @@ export function sectionCount(key: string, schema: DomainSchema): number | null {
         case 'trees': return schema.trees.length;
         case 'actions': return schema.actions.length;
         case 'views': return schema.views.length;
+        case 'widgets': return schema.widgets.length;
         case 'menus': return schema.menus.length;
         case 'dataRules': return schema.dataRules.length;
         case 'uiRules': return schema.uiRules.length;
@@ -235,8 +237,6 @@ export const SectionNavigator: FC<Props> = ({ tab, onChange, schema }) => {
                 <span className="sn__chevron">{open ? '▴' : '▾'}</span>
             </button>
             <button type="button" className="sn__nav" title="Следующая секция" onClick={() => step(1)}>›</button>
-            <button type="button" className="sn__nav sn__hist" title="Назад по истории переходов" disabled={!canBack} onClick={goBack}>⟵</button>
-            <button type="button" className="sn__nav sn__hist" title="Вперёд по истории переходов" disabled={!canForward} onClick={goForward}>⟶</button>
 
             {open && (
                 <div className="sn__pop" role="menu">

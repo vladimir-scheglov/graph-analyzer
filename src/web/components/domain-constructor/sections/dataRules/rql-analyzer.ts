@@ -189,14 +189,19 @@ export interface ShapeInfo {
  * Ожидаемая форма выражения для поля правила. От эффекта зависит ТОЛЬКО
  * expression (allowed → набор, default → значение); constraint — «условие
  * фильтрации допустимых значений» (zod) и condition всегда возвращают true/false.
+ * rql/query — произвольная выборка (например, visualization.variables.rql):
+ * форма не ограничивается ни условием, ни набором (undefined).
  */
 export function rqlExpectForField(
   fieldName: string,
   effect: string | null | undefined,
-): "condition" | "set" | "value" {
-  if (fieldName !== "expression") return "condition";
-  if (effect === "allowed") return "set";
-  if (effect === "default") return "value";
+): "condition" | "set" | "value" | undefined {
+  if (fieldName === "expression") {
+    if (effect === "allowed") return "set";
+    if (effect === "default") return "value";
+    return "condition";
+  }
+  if (fieldName === "rql" || fieldName === "query") return undefined;
   return "condition";
 }
 
@@ -463,6 +468,8 @@ export interface RqlContextInfo {
 }
 
 const NUMERIC = new Set(["Integer", "Float", "Counter", "Identifier"]);
+/** Системные атрибуты, всегда доступные у @doc (не объявляются в attributes). */
+const DOC_SYS_ATTRS = new Set(["id", "label", "createdat", "updatedat", "createdby", "organizationid"]);
 const STRINGY = new Set([
   "String",
   "Text",
@@ -852,6 +859,7 @@ export function analyze(
           usedAttrs.add(head);
           if (
             ctx.entityAttrs.length &&
+            !DOC_SYS_ATTRS.has(head.toLowerCase()) &&
             !ctx.entityAttrs.some(
               (a) => a.id.toUpperCase() === head.toUpperCase(),
             )
@@ -1271,6 +1279,116 @@ export function explainRql(src: string, ctx: RqlContextInfo): ExplainNode[] {
   const attrName = (id: string) =>
     ctx.entityAttrs.find((a) => a.id.toUpperCase() === id.toUpperCase())?.id ??
     id;
+  const OP_LABEL: Record<string, string> = {
+    "=": "равно", "!=": "не равно", "<>": "не равно", ">": "больше",
+    ">=": "не меньше", "<": "меньше", "<=": "не больше", "||": "склейка с",
+  };
+  const isCallStart = (idx: number) => {
+    const t = toks[idx];
+    return !!t && (t.kind === "fn" || t.kind === "ident" || t.kind === "keyword") && toks[idx + 1]?.text === "(";
+  };
+  const callEnd = (open: number): number => {
+    let d = 0;
+    for (let k = open; k < toks.length; k++) {
+      if (toks[k].text === "(") d++;
+      else if (toks[k].text === ")") { d--; if (!d) return k; }
+    }
+    return toks.length - 1;
+  };
+  const splitArgs = (open: number, close: number): Array<[number, number]> => {
+    const ranges: Array<[number, number]> = [];
+    let d = 0, s = open;
+    for (let k = open; k < close; k++) {
+      const tx = toks[k].text;
+      if (tx === "(") d++;
+      else if (tx === ")") d--;
+      else if (tx === "," && d === 0) { ranges.push([s, k]); s = k + 1; }
+    }
+    if (s < close) ranges.push([s, close]);
+    return ranges;
+  };
+  const describeCall = (name: string, args: string[]): string => {
+    const up = name.toUpperCase();
+    const doc = findFn(name);
+    if (up === "ON") return args.join(" ");
+    if (up === "EQ") return `${args[0] ?? "…"} = ${args[1] ?? "…"}`;
+    if (up.startsWith("JOIN")) {
+      const src = args[1] ?? args[0] ?? "…";
+      const alias = args[2] && !args[2].includes("=") ? args[2] : "";
+      let s = `Присоединение по связи ${src}${alias ? ` → ${alias}` : ""}`;
+      const cond = args[3] ?? (args[2]?.includes("=") ? args[2] : "");
+      if (cond) s += `, условие: ${cond}`;
+      return s;
+    }
+    if (up === "FROM") return `Источник ${args[1] ?? args[0] ?? ""}${args[2] ? ` → ${args[2]}` : ""}`;
+    if (up === "SELECT") return `Выборка: ${args.join(", ")}`;
+    if (up === "WHERE") return `Условие: ${args.join(" ")}`;
+    return `${doc?.detail ?? name}(${args.join(", ")})`;
+  };
+  // Рекурсивный рендер диапазона токенов в читаемую строку (вызовы, сравнения).
+  const renderExpr = (start: number, end: number): string => {
+    let i = start;
+    const readAtom = (): string => {
+      const t = toks[i];
+      if (!t || i >= end) return "…";
+      if (isCallStart(i)) {
+        const name = t.text;
+        const close = callEnd(i + 1);
+        const args = splitArgs(i + 2, Math.min(close, end)).map(([s, e]) => renderExpr(s, e));
+        i = Math.min(close + 1, end);
+        return describeCall(name, args);
+      }
+      if (t.kind === "alias") {
+        let s = t.text; i++;
+        if (toks[i]?.kind === "member" && i < end) { s += toks[i].text; i++; }
+        const m = s.match(/^@doc\.(.+)$/i);
+        return m ? `атрибут «${attrName(m[1])}»` : s;
+      }
+      if (t.kind === "member") { i++; return `атрибут «${attrName(t.text.replace(/^\./, ""))}»`; }
+      if (t.kind === "string") { i++; return `значение ${t.text}`; }
+      if (t.kind === "number") { i++; return `число ${t.text}`; }
+      if (t.text === "(") {
+        const close = callEnd(i);
+        const inner = renderExpr(i + 1, Math.min(close, end));
+        i = Math.min(close + 1, end);
+        return `(${inner})`;
+      }
+      i++;
+      return t.text;
+    };
+    const pieces: string[] = [];
+    while (i < end) {
+      const t = toks[i];
+      if (t.text === "," || t.text === ")") { i++; continue; }
+      if (t.kind === "keyword" && (t.text.toUpperCase() === "AND" || t.text.toUpperCase() === "OR")) {
+        pieces.push(t.text.toUpperCase() === "AND" ? "И" : "ИЛИ"); i++; continue;
+      }
+      const left = readAtom();
+      const op = toks[i];
+      if (op && i < end && op.kind === "op") {
+        i++; const right = readAtom();
+        pieces.push(`${left} ${OP_LABEL[op.text] ?? op.text} ${right}`);
+      } else if (op && i < end && op.kind === "keyword" && op.text.toUpperCase() === "IS") {
+        i++; const not = toks[i]?.text.toUpperCase() === "NOT"; if (not) i++; i++;
+        pieces.push(`${left} ${not ? "заполнено" : "пусто (NULL)"}`);
+      } else if (op && i < end && op.kind === "keyword" && (op.text.toUpperCase() === "IN" || op.text.toUpperCase() === "LIKE")) {
+        const isIn = op.text.toUpperCase() === "IN";
+        i++;
+        if (isIn && toks[i]?.text === "(") {
+          const close = callEnd(i);
+          const parts = splitArgs(i + 1, Math.min(close, end)).map(([s, e]) => renderExpr(s, e));
+          i = Math.min(close + 1, end);
+          pieces.push(`${left} входит в {${parts.join(", ")}}`);
+        } else {
+          pieces.push(`${left} похож на ${readAtom()}`);
+        }
+      } else {
+        pieces.push(left);
+      }
+    }
+    return pieces.join(" ").replace(/\s+/g, " ").trim();
+  };
+
   let i = 0;
   const readOperand = (): string => {
     const t = toks[i];
@@ -1293,34 +1411,46 @@ export function explainRql(src: string, ctx: RqlContextInfo): ExplainNode[] {
       i++;
       return `число ${t.text}`;
     }
-    if (t.kind === "fn" || (t.kind === "ident" && toks[i + 1]?.text === "(")) {
+    if (isCallStart(i)) {
       const name = t.text;
-      i++;
-      let d = 0;
-      const args: string[] = [];
-      if (toks[i]?.text === "(") {
-        d = 1;
-        i++;
-      }
-      while (i < toks.length && d > 0) {
-        if (toks[i].text === "(") d++;
-        else if (toks[i].text === ")") {
-          d--;
-          if (!d) {
-            i++;
-            break;
-          }
-        }
-        args.push(toks[i].text);
-        i++;
-      }
-      const doc = findFn(name);
-      return `${doc?.detail ?? name}(${args.join(" ")})`;
+      const close = callEnd(i + 1);
+      const args = splitArgs(i + 2, close).map(([s, e]) => renderExpr(s, e));
+      i = close + 1;
+      return describeCall(name, args);
     }
     i++;
     return t.text;
   };
+
+  // Запрос целиком (SELECT/FROM/…): заголовок + каждый аргумент отдельным шагом,
+  // чтобы скобки/запятые не превращались в «пустые» шаги разбора.
+  if (isCallStart(0) && callEnd(1) >= toks.length - 1) {
+    const name = toks[0].text;
+    const doc = findFn(name);
+    out.push({ text: `${doc?.detail ?? name} (${name.toUpperCase()})`, children: [] });
+    for (const [s, e] of splitArgs(2, callEnd(1))) {
+      const txt = renderExpr(s, e);
+      if (txt) out.push({ text: txt, children: [] });
+    }
+    return out;
+  }
   while (i < toks.length) {
+    const lead = toks[i];
+    if (lead.text === "(" || lead.text === ")" || lead.text === ",") {
+      i++;
+      continue;
+    }
+    if (
+      lead.kind === "keyword" &&
+      (lead.text.toUpperCase() === "AND" || lead.text.toUpperCase() === "OR")
+    ) {
+      out.push({
+        text: lead.text.toUpperCase() === "AND" ? "И одновременно" : "ИЛИ любое из",
+        children: [],
+      });
+      i++;
+      continue;
+    }
     const left = readOperand();
     const op = toks[i];
     if (!op) {
@@ -1388,13 +1518,10 @@ export function explainRql(src: string, ctx: RqlContextInfo): ExplainNode[] {
       op.kind === "keyword" &&
       (op.text.toUpperCase() === "AND" || op.text.toUpperCase() === "OR")
     ) {
-      out.push({
-        text:
-          op.text.toUpperCase() === "AND" ? "И одновременно" : "ИЛИ любое из",
-        children: [],
-      });
-      i++;
+      out.push({ text: left, children: [] });
+      // соединитель AND/OR будет обработан на следующей итерации
     } else {
+      out.push({ text: left, children: [] });
       i++;
     }
   }

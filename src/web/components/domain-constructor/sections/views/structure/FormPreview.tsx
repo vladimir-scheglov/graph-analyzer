@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useEffect, type FC, memo, useCallback } from "react";
+import { useMemo, useRef, useState, useEffect, useLayoutEffect, type FC, memo, useCallback } from "react";
 import { Document } from "yaml";
 import { useEditorStore } from "../../../store/editor-store";
 import { cx, EmptyState, Segmented } from "../../entities/ui";
@@ -9,8 +9,9 @@ import {
 } from "./structure-model";
 import { fixMissingAttribute } from "./structure-handlers";
 import { checkForms, type CardReport } from "./form-completeness";
+import { fqidOf } from "../../actions/action-model";
 
-interface Props { viewId: string; onSelect?: (key: string) => void; modelIndex?: any; tick?: number; }
+interface Props { viewId: string; onSelect?: (key: string) => void; modelIndex?: any; tick?: number; initialCardId?: string; embedded?: boolean; docOverride?: any; schemaOverride?: any }
 
 const CHART_HUES = ["#6366f1", "#06b6d4", "#10b981", "#f59e0b", "#ec4899", "#f43f5e"];
 const NAMES = ["Иванов И.И.", "Петрова А.С.", "Сидоров К.М.", "Волкова Е.Д."];
@@ -66,12 +67,94 @@ function sampleValue(attr: AttrInfo | undefined, schema: any, key: string, seed:
     }
 }
 
-export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex }) => {
-    const doc = useEditorStore((s) => s.doc);
-    const schema = useEditorStore((s) => s.schema);
-    const commit = useEditorStore((s) => s.commit);
+/** Вкладки с переполнением: не помещающиеся уходят в таб «Другое» (меню). */
+const OverflowTabs: FC<{
+    groups: any[]; activeIdx: number; onSelect: (i: number) => void;
+    emptyOf: (g: any) => boolean; highlight: boolean;
+}> = ({ groups, activeIdx, onSelect, emptyOf, highlight }) => {
+    const rowRef = useRef<HTMLDivElement>(null);
+    const mirrorRef = useRef<HTMLDivElement>(null);
+    const [visible, setVisible] = useState(groups.length);
+    const [menuOpen, setMenuOpen] = useState(false);
+    // Ширины всех табов меряем в скрытом «зеркале», чтобы не было полу-табов:
+    // в видимой строке рендерим только помещающиеся табы + кнопку «Другое».
+    const measure = useCallback(() => {
+        const row = rowRef.current, mirror = mirrorRef.current;
+        if (!row || !mirror) return;
+        const tabs = Array.from(mirror.querySelectorAll<HTMLElement>("[data-tab]"));
+        const avail = row.clientWidth - 130;
+        let used = 0, count = 0;
+        for (const t of tabs) {
+            const w = t.offsetWidth + 4;
+            if (used + w > avail && count < tabs.length - 1) break;
+            used += w; count++;
+        }
+        setVisible(Math.max(1, Math.min(count, tabs.length)));
+    }, []);
+    useLayoutEffect(() => { measure(); }, [measure, groups.length, activeIdx]);
+    useEffect(() => {
+        const row = rowRef.current; if (!row || typeof ResizeObserver === "undefined") return;
+        const ro = new ResizeObserver(() => measure());
+        ro.observe(row);
+        return () => ro.disconnect();
+    }, [measure]);
+    const overflow = groups.length - visible;
+    const activeInOverflow = activeIdx >= visible;
+    const moreLabel = activeInOverflow ? (str(groups[activeIdx]?.label) || str(groups[activeIdx]?.id)) : "Другое";
+    return (
+        <div className="fp-tabs fp-tabs--overflow" ref={rowRef}>
+            {groups.slice(0, visible).map((g, i) => {
+                const empty = emptyOf(g);
+                return (
+                    <button
+                        key={str(g.id)}
+                        className={cx("fp-tab", i === activeIdx && "fp-tab--on", empty && highlight && "fp-tab--warn")}
+                        onClick={() => onSelect(i)} title={empty ? "Пустая вкладка" : str(g.id)}
+                    >
+                        {str(g.label) || str(g.id)}
+                        {empty && highlight && <span className="fp-tab__dot" />}
+                    </button>
+                );
+            })}
+            {overflow > 0 && (
+                <div className="fp-tabs__more">
+                    <button className={cx("fp-tab", "fp-tab--more", activeInOverflow && "fp-tab--on")} onClick={() => setMenuOpen((o) => !o)} title="Ещё вкладки">
+                        <span className="fp-tab__morelabel">{moreLabel}</span>
+                        <span className="fp-tab__caret">{menuOpen ? "▴" : "▾"}</span>
+                    </button>
+                    {menuOpen && (
+                        <div className="fp-tabs__menu">
+                            {groups.slice(visible).map((g, k) => {
+                                const i = visible + k;
+                                return (
+                                    <button key={str(g.id)} className={cx("fp-tabs__menuitem", i === activeIdx && "on")} onClick={() => { onSelect(i); setMenuOpen(false); }}>
+                                        {str(g.label) || str(g.id)}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            )}
+            {!groups.length && <div className={cx("fp-empty-slot", highlight && "fp-empty-slot--warn")}>Панель без вкладок — публикация будет отклонена</div>}
+            <div className="fp-tabs__mirror" ref={mirrorRef} aria-hidden="true">
+                {groups.map((g) => <button key={str(g.id)} data-tab className="fp-tab" tabIndex={-1}>{str(g.label) || str(g.id)}</button>)}
+            </div>
+        </div>
+    );
+};
 
-    const [cardId, setCardId] = useState<string>("");
+export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex, initialCardId, embedded, docOverride, schemaOverride }) => {
+    const storeDoc = useEditorStore((s) => s.doc);
+    const storeSchema = useEditorStore((s) => s.schema);
+    const storeCommit = useEditorStore((s) => s.commit);
+    const doc = docOverride ?? storeDoc;
+    const schema = schemaOverride ?? storeSchema;
+    const commit = docOverride ? (_fn: (d: any) => void) => { /* предпросмотр генерации — только чтение */ } : storeCommit;
+
+    const [cardId, setCardId] = useState<string>(initialCardId ?? "");
+    const [cardMenuOpen, setCardMenuOpen] = useState(false);
+    const [cardPickerOpen, setCardPickerOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<Record<string, number>>({});
     const [width, setWidth] = useState(460);
     const [density, setDensity] = useState<"compact" | "cozy">("cozy");
@@ -107,6 +190,7 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex }) => {
         for (const a of arr(doc?.get(["actions"]))) if (a?.id) m.set(str(a.id), a);
         return m;
     }, [doc, schema]);
+    const linkages = useMemo(() => arr(schema?.linkages), [schema]);
 
     const cards = rv ? [...rv.cards.values()] : [];
     const card = cards.find((c) => str(c.id) === cardId) ?? cards[0] ?? null;
@@ -164,7 +248,8 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex }) => {
     const handleAction = useCallback((id: string) => say(`Предпросмотр: вызвано действие «${id}» (без выполнения)`), []);
 
     const renderWidget = (w: any, key: string) => (
-        <WidgetMock key={key} w={w} dataTypes={dataTypes} attrById={attrById} actions={actions}
+        <WidgetMock key={key} w={w} dataTypes={dataTypes} attrById={attrById} actions={actions} linkages={linkages}
+            schema={schema} doc={doc} modelIndex={modelIndex} entityRef={str(rv.view?.entity)}
             seed={seed} fill={fillSamples} showLabels={showLabels} density={density} onAction={handleAction} />
     );
 
@@ -220,30 +305,43 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex }) => {
     return (
         <div className="fp-wrap">
             {/* ── Панель управления предпросмотром ── */}
+            {!embedded && (
             <div className="fp-controls">
-                <Segmented
-                    active={cid}
-                    onChange={(k) => setCardId(k)}
-                    tabs={cards.map((c) => ({ key: str(c.id), label: `${cardMeta(str(c.type) as never).glyph} ${cardTitle(c)}` }))}
-                />
+                <div className="fp-cardpicker">
+                    <button className="fp-cardpicker__trigger" onClick={() => setCardPickerOpen((o) => !o)}>
+                        <span className="fp-cardpicker__glyph">{meta.glyph}</span>
+                        <span className="fp-cardpicker__value">
+                            <b>{cardTitle(card)}</b>
+                            <code>{cid}</code>
+                        </span>
+                        <span className="fp-cardpicker__arrow">{cardPickerOpen ? "▴" : "▾"}</span>
+                    </button>
+                    {cardPickerOpen && (
+                        <div className="fp-cardpicker__list">
+                            {cards.map((c) => (
+                                <button key={str(c.id)} className={cx("fp-cardpicker__opt", str(c.id) === cid && "on")}
+                                    onClick={() => { setCardId(str(c.id)); setCardPickerOpen(false); }}>
+                                    <b>{cardMeta(str(c.type) as never).glyph} {cardTitle(c)}</b>
+                                    <code>{str(c.id)} · {str(c.type)}</code>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+                <div style={{ flex: 1 }} />
                 <label className="fp-ctl">
                     <span>Ширина</span>
                     <input type="range" min={320} max={920} step={10} value={width} onChange={(e) => setWidth(Number(e.target.value))} />
                     <b>{width}px</b>
                 </label>
-                <Segmented
-                    active={density} onChange={(k) => setDensity(k as never)}
-                    tabs={[{ key: "compact", label: "Компактно" }, { key: "cozy", label: "Свободно" }]}
-                />
                 <button className={cx("fp-toggle", theme === "light" && "on")} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
                     {theme === "dark" ? "☾ Тёмная" : "☀ Светлая"}
                 </button>
-                <button className={cx("fp-toggle", showLabels && "on")} onClick={() => setShowLabels(!showLabels)}>Подписи</button>
                 <button className={cx("fp-toggle", fillSamples && "on")} onClick={() => setFillSamples(!fillSamples)}>Примеры данных</button>
                 <button className={cx("fp-toggle", highlight && "on")} onClick={() => setHighlight(!highlight)}>Подсветка проблем</button>
-                <button className="fp-toggle" onClick={() => setSeed((s) => s + 1)} title="Другие демо-значения">⟳ Данные</button>
                 <button className="fp-toggle" onClick={copyYaml}>⧉ YAML</button>
             </div>
+            )}
 
             {rv.externalInherits && <div className="fp-banner fp-banner--warn">Часть структуры унаследована из внешнего домена и не раскрыта в предпросмотре.</div>}
 
@@ -254,9 +352,21 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex }) => {
                         <span className="fp-device__glyph">{meta.glyph}</span>
                         <span className="fp-device__title">{label}</span>
                         <span className="fp-device__type">{meta.label}{card.inherited ? " · ↳" : ""}</span>
-                        {type === "panel" && (
+                        {type === "panel" && arr(card.menu).length > 0 && (
                             <span className="fp-device__menu">
-                                {arr(card.menu).map((m: any, i: number) => m?.action ? actionBtn(str(m.action), i, "menu") : null)}
+                                <button className="fp-actbtn fp-actbtn--icon" title="Меню действий" onClick={() => setCardMenuOpen((o) => !o)}>⋮</button>
+                                {cardMenuOpen && (
+                                    <div className="fp-cardmenu">
+                                        {arr(card.menu).map((m: any, i: number) => {
+                                            const a = actions.get(localId(str(m?.action), domain));
+                                            return (
+                                                <button key={i} className="fp-cardmenu__item" onClick={() => { setCardMenuOpen(false); say(`Предпросмотр: вызвано действие «${str(m?.action)}»`); }}>
+                                                    {str(a?.name) || str(m?.action)}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </span>
                         )}
                     </div>
@@ -277,23 +387,13 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex }) => {
                     {/* Вкладки панели/страницы */}
                     {(type === "panel" || (type === "page" && tabGroups.length > 0)) && (
                         <>
-                            <div className="fp-tabs">
-                                {tabGroups.map((g: any, i: number) => {
-                                    const empty = !expandComponents(g, rv, domain).length;
-                                    return (
-                                        <button
-                                            key={str(g.id)}
-                                            className={cx("fp-tab", i === tabIdx && "fp-tab--on", empty && highlight && "fp-tab--warn")}
-                                            onClick={() => setActiveTab((m) => ({ ...m, [cid]: i }))}
-                                            title={empty ? "Пустая вкладка" : str(g.id)}
-                                        >
-                                            {str(g.label) || str(g.id)}
-                                            {empty && highlight && <span className="fp-tab__dot" />}
-                                        </button>
-                                    );
-                                })}
-                                {!tabGroups.length && <div className={cx("fp-empty-slot", highlight && "fp-empty-slot--warn")}>Панель без вкладок — публикация будет отклонена</div>}
-                            </div>
+                            <OverflowTabs
+                                groups={tabGroups}
+                                activeIdx={tabIdx}
+                                onSelect={(i) => setActiveTab((m) => ({ ...m, [cid]: i }))}
+                                emptyOf={(g) => !expandComponents(g, rv, domain).length}
+                                highlight={highlight}
+                            />
                             <div className="fp-device__body">
                                 {activeGroup && renderGroup(activeGroup, `tab:${tabIdx}`, 0)}
                             </div>
@@ -361,8 +461,9 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex }) => {
 };
 
 // ═══ Макет виджета с реальным типом контрола ═══
-const WidgetMock = memo(function WidgetMock({ w, dataTypes, attrById, actions, seed, fill, showLabels, onAction }: {
-    w: any; dataTypes: any; attrById: Map<string, AttrInfo>; actions: Map<string, any>;
+const WidgetMock = memo(function WidgetMock({ w, dataTypes, attrById, actions, linkages, schema, doc, modelIndex, entityRef, seed, fill, showLabels, onAction }: {
+    w: any; dataTypes: any; attrById: Map<string, AttrInfo>; actions: Map<string, any>; linkages: any[];
+    schema: any; doc: any; modelIndex?: any; entityRef?: string;
     seed: number; fill: boolean; showLabels: boolean; density: string; onAction: (id: string) => void;
 }) {
     const type = str(w.type);
@@ -371,10 +472,47 @@ const WidgetMock = memo(function WidgetMock({ w, dataTypes, attrById, actions, s
     const key = str(w.attribute) || str(w.id);
     const val = sampleValue(attr, dataTypes, key, seed);
     const [bool, setBool] = useState<boolean>(Boolean(val));
+    const [menuOpen, setMenuOpen] = useState(false);
     useEffect(() => setBool(Boolean(val)), [seed, key]); // eslint-disable-line react-hooks/exhaustive-deps
     const labelText = str(w.label) || attr?.name || str(w.attribute) || str(w.id);
+    const linkage = type === "linkage" || type === "linkage_list" ? arr(linkages).find((l: any) => low(str(l?.id)) === low(str(w.linkage))) : undefined;
+    const nf = linkage?.nameFrom;
+    const linkageLabel = str(nf?.[`side${str(w.side)}`]) || str(nf?.side1) || str(nf?.side2) || str(w.label) || str(linkage?.name) || str(w.linkage);
+    // Имена атрибутов целевой сущности связи — для заголовков колонок table-контрола.
+    const targetAttrNames = useMemo(() => {
+        const m = new Map<string, string>();
+        if (!linkage || !entityRef || !schema || !doc) return m;
+        const currentFqid = fqidOf(schema, entityRef);
+        const s1 = fqidOf(schema, str(linkage.side1));
+        const targetRef = s1 === currentFqid ? str(linkage.side2) : str(linkage.side1);
+        for (const a of entityAttrs(doc, targetRef, modelIndex).attrs) m.set(low(str(a.id)), str(a.name) || str(a.id));
+        return m;
+    }, [linkage, entityRef, schema, doc, modelIndex]);
+    const colHeader = (c: any): string => str(c?.label) || targetAttrNames.get(low(str(c?.attribute))) || str(c?.attribute) || str(c?.id);
 
     if (type === "action") {
+        const list = arr(w.actions);
+        if (list.length) {
+            const label = str(w.label) || "Действия";
+            return (
+                <div className="fp-widget-actionmenu">
+                    <button className="fp-widget-action" onClick={() => setMenuOpen((o) => !o)} title="Меню действий">▾ {label}</button>
+                    {menuOpen && (
+                        <div className="fp-actionmenu">
+                            {list.map((x: any, i: number) => {
+                                const a = actions.get(str(x?.action));
+                                return (
+                                    <button key={i} className="fp-actionmenu__item" onClick={() => { setMenuOpen(false); onAction(str(x?.action)); }}>
+                                        {str(a?.name) || str(x?.action)}
+                                        {str(x?.description) && <span className="fp-actionmenu__desc">{str(x.description)}</span>}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            );
+        }
         const a = actions.get(str(w.action));
         const label = str(w.label) || str(a?.name) || str(w.action) || str(w.id);
         return (
@@ -383,13 +521,71 @@ const WidgetMock = memo(function WidgetMock({ w, dataTypes, attrById, actions, s
             </button>
         );
     }
-    if (type === "linkage" || type === "linkage_list" || type === "linked_objects_groups") {
+    if (type === "linkage") {
+        // linkage с control.type: table — таблица; иначе имя из nameFrom + чипы справа.
+        if (ctrl === "table") {
+            const cols = arr(w.control?.columns);
+            const headCols = cols.length ? cols : [{ id: "label", attribute: "label" }];
+            return (
+                <div className="fp-widget fp-widget--linkage">
+                    {showLabels && (
+                        <div className="fp-label fp-linklist__head">
+                            {linkageLabel}
+                            <button className="fp-editpencil" title="Редактировать" onClick={() => onAction(`linkage:${str(w.linkage)}`)}>✎</button>
+                        </div>
+                    )}
+                    <div className="fp-linktable">
+                        <table className="fp-table">
+                            <thead><tr>{headCols.map((c: any) => <th key={str(c?.id)}>{colHeader(c)}</th>)}</tr></thead>
+                            <tbody>
+                                {fill
+                                    ? [0, 1].map((i) => <tr key={i}>{headCols.map((c: any) => <td key={str(c?.id)}>{pick(NAMES, key + str(c?.id) + i, seed)}</td>)}</tr>)
+                                    : <tr><td colSpan={headCols.length} className="fp-linkempty-cell">Пока ничего нет</td></tr>}
+                            </tbody>
+                        </table>
+                        <div className="fp-linktotal">Всего: {fill ? 2 : 0}</div>
+                    </div>
+                </div>
+            );
+        }
+        return (
+            <div className="fp-widget fp-widget--linkage fp-linkrow">
+                {showLabels && (
+                    <div className="fp-label fp-linkrow__label">
+                        {linkageLabel}
+                        <button className="fp-editpencil" title="Редактировать связи" onClick={() => onAction(`linkage:${str(w.linkage)}`)}>✎</button>
+                    </div>
+                )}
+                <div className="fp-linkchips">
+                    {fill
+                        ? [0, 1].map((i) => <span key={i} className="fp-refchip fp-refchip--filled">{pick(NAMES, key + i, seed)}</span>)
+                        : <span className="fp-linkempty-inline">Нет связей</span>}
+                </div>
+            </div>
+        );
+    }
+    if (type === "linkage_list" || type === "linked_objects_groups") {
+        // linkage_list: подпись + сворачивание, таблица с колонками, «Пока ничего нет», «Всего: N».
+        const cols = arr(w.columns);
+        const headCols = cols.length ? cols : [{ id: "type", label: "Тип объекта" }, { id: "name", label: "Название" }];
         return (
             <div className="fp-widget fp-widget--linkage">
-                {showLabels && <div className="fp-label">{labelText || str(w.linkage)} <span className="fp-side">{str(w.side)}</span></div>}
-                <div className="fp-linkage-rows">
-                    {[0, 1].map((i) => <span key={i} className="fp-refchip">⇄ {pick(NAMES, key + i, seed)}</span>)}
-                    <button className="fp-linkadd" onClick={() => onAction(`linkage:${str(w.linkage)}`)}>＋ Связать</button>
+                {showLabels && (
+                    <div className="fp-label fp-linklist__head">
+                        {linkageLabel} <span className="fp-caret">⌃</span>
+                        <button className="fp-editpencil" title="Редактировать" onClick={() => onAction(`linkage:${str(w.linkage)}`)}>✎</button>
+                    </div>
+                )}
+                <div className="fp-linktable">
+                    <table className="fp-table">
+                        <thead><tr>{headCols.map((c: any) => <th key={str(c?.id)}>{colHeader(c)}</th>)}</tr></thead>
+                        <tbody>
+                            {fill
+                                ? [0, 1].map((i) => <tr key={i}>{headCols.map((c: any) => <td key={str(c?.id)}>{pick(NAMES, key + str(c?.id) + i, seed)}</td>)}</tr>)
+                                : <tr><td colSpan={headCols.length} className="fp-linkempty-cell">Пока ничего нет</td></tr>}
+                        </tbody>
+                    </table>
+                    <div className="fp-linktotal">Всего: {fill ? 2 : 0}</div>
                 </div>
             </div>
         );
@@ -465,8 +661,8 @@ const WidgetMock = memo(function WidgetMock({ w, dataTypes, attrById, actions, s
             case "file": case "drag_drop_area":
                 return <div className="fp-file">{fill ? <>📎 {String(val)}</> : "Перетащите файл или нажмите для выбора"}</div>;
             case "reference": case "reference_picker":
-                return <div className="fp-refpicker"><span className="fp-refchip">◈ {fill ? String(val) : "Не выбрано"}</span><span className="fp-refpicker__search">⌕</span></div>;
-            case "array":
+                return <div className="fp-refpicker"><span className="fp-refchip">◈ {fill ? String(val) : "Не выбрано"}</span></div>;
+            case "array": case "multi_select": case "tag": case "mitre_multi_select":
                 return <div className="fp-chips">{(fill ? (val as string[]) : []).map((v) => <span key={v} className="fp-refchip">{v} ×</span>)}<span className="fp-refchip fp-refchip--add">＋</span></div>;
             case "table":
                 return (
@@ -488,12 +684,29 @@ const WidgetMock = memo(function WidgetMock({ w, dataTypes, attrById, actions, s
         }
     })();
 
+    // Reference: чип справа от названия (как linkage).
+    if (kind === "reference" || kind === "reference_picker") {
+        return (
+            <div className="fp-widget fp-linkrow">
+                {showLabels && (
+                    <div className="fp-label fp-linkrow__label">
+                        {labelText}
+                        {attr?.required && <span className="fp-req" title="Обязательный атрибут">＊</span>}
+                        {str(w.description) && <span className="fp-help" title={str(w.description)}>?</span>}
+                    </div>
+                )}
+                <div className="fp-linkchips">{control}</div>
+            </div>
+        );
+    }
+
     return (
         <div className="fp-widget">
             {showLabels && (
                 <div className="fp-label">
                     {labelText}
                     {attr?.required && <span className="fp-req" title="Обязательный атрибут">＊</span>}
+                    {str(w.description) && <span className="fp-help" title={str(w.description)}>?</span>}
                     <span className="fp-dt">{dt}</span>
                 </div>
             )}

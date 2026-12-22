@@ -18,8 +18,9 @@ test("constraint всегда условие — даже у allowed/default", (
   assert.equal(rqlExpectForField("constraint", "required"), "condition");
 });
 
-test("condition и прочие RQL-поля — условие", () => {
+test("condition — условие; rql/query — произвольная выборка (без ограничения)", () => {
   assert.equal(rqlExpectForField("condition", "allowed"), "condition");
-  assert.equal(rqlExpectForField("rql", "allowed"), "condition");
-  assert.equal(rqlExpectForField("query", "default"), "condition");
+  // visualization.variables.rql — выборка значений, не true/false и не набор
+  assert.equal(rqlExpectForField("rql", null), undefined);
+  assert.equal(rqlExpectForField("query", null), undefined);
 });

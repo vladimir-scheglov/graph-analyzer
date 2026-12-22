@@ -268,7 +268,13 @@ export function buildDomainSchemaSummary(
     .filter((x) => x.id);
 
   // ============ Menus ============
-  const menusRaw = asArray(raw.menus);
+  // menus — массив; одиночный объект трактуем как массив из одного элемента
+  // (иначе добавленное вручную меню не обнаруживается).
+  const menusRaw = Array.isArray(raw.menus)
+    ? raw.menus
+    : raw.menus && typeof raw.menus === "object"
+      ? [raw.menus]
+      : [];
   const menus: DomainSchemaMenuItem[] = [];
   menusRaw.forEach((m: any) => {
     if (!m?.id) return;

@@ -102,7 +102,7 @@ export const AddActionModal: FC<Props> = ({ open, onClose, presetType, presetEnt
         if (!canSubmit) return;
         const extra: Record<string, unknown> = { ...(DEFAULT_OPERATION[type] ?? {}) };
         if (targetKind === 'card' && target) {
-            extra[type === 'open_panel' ? 'panel' : type === 'open_modal' ? 'modal' : 'pageView'] = target;
+            extra[type === 'open_panel' ? 'panel' : type === 'open_modal' ? 'modal' : 'view'] = target;
         }
         if (targetKind === 'view' && target) extra.view = target;
         commit((d) => addAction(d, {

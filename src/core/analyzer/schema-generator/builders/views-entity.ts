@@ -376,6 +376,9 @@ export function buildViewEntityGroups(
   const linkageBlockTabIds: Array<{ blockId: string; tabId: string }> = [];
   for (const lk of ctx.linkages) {
     if (lk.widgetKind !== "linkage_list") continue;
+    // Группы связи создаём только если сгенерирован её виджет
+    // (includeLinkageWidgets=false → linkageListIds пуст → групп нет).
+    if (!linkageListIds.includes(lk.widgetId)) continue;
     const blockId = lk.blockId;
     const tabId = lk.tabId;
     pushGroup(

@@ -8,6 +8,7 @@ import type { YamlDocument } from "../../../yaml/document";
 interface Tracking {
   inner: any;
   installed: boolean;
+  rev: number;
   section: Map<string, number>;
   item: Map<string, Map<number, number>>;
 }
@@ -67,7 +68,7 @@ function ensure(doc: YamlDocument): Tracking {
   const inner = (doc as any).doc;
   let t = tracking.get(doc);
   if (!t) {
-    t = { inner, installed: false, section: new Map(), item: new Map() };
+    t = { inner, installed: false, rev: 0, section: new Map(), item: new Map() };
     tracking.set(doc, t);
   }
   if (t.inner !== inner) {
@@ -89,7 +90,9 @@ export function bumpDocRevision(
   doc: YamlDocument,
   path?: readonly (string | number)[],
 ): void {
-  bump(ensure(doc), path ?? [], !path);
+  const t = ensure(doc);
+  t.rev++;
+  bump(t, path ?? [], !path);
 }
 
 /** Сигнатура секции/набора индексов — меняется только когда эти узлы реально правились. */
@@ -99,7 +102,7 @@ export function signature(
   items?: Record<string, number[]>,
 ): string {
   const t = ensure(doc);
-  let s = "";
+  let s = `r${t.rev}|`;
   for (const sec of sections) {
     s += `${sec}#${t.section.get(sec) ?? 0}`;
     const m = t.item.get(sec);

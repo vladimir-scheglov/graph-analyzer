@@ -137,8 +137,17 @@ export function validateAttribute(
     });
   }
 
-  if (["Counter", "Identifier"].includes(attr.dataType) && attr.readonly) {
-    warn("Только чтение неприменимо к этому типу");
+  // readonly применим к любым типам, включая Counter/Identifier: их значение
+  // генерируется системой и недоступно пользователю для правки (zod не запрещает).
+
+  // ---- EnumSet: требуется поле enum (ссылка на пользовательский Enum) ----
+  if (attr.dataType === "EnumSet") {
+    const enumRef = (attr as { enum?: string }).enum;
+    if (!enumRef) {
+      err("EnumSet требует поле enum — ссылка на пользовательский Enum-тип", "type");
+    } else if (customKindOf(ctx.schema, enumRef) !== "Enum") {
+      err(`EnumSet: «${enumRef}» не является Enum-типом`, "type");
+    }
   }
 
   // ---- ограничения ----

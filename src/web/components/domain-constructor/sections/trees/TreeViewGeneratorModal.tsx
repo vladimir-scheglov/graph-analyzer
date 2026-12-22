@@ -154,13 +154,18 @@ export const TreeViewGeneratorModal: FC<Props> = ({ open, tree, onClose }) => {
 
     const create = () => {
         if (!canCreate) return;
-        let res = { viewId: '', listId: null as string | null, rulesAdded: 0 };
-        commit((d) => { res = applyTreeView(d, tree.id, plan); });
+        let res = { viewId: '', listId: null as string | null, rulesAdded: 0, leafKitActions: 0 };
+        commit((d) => {
+            res = applyTreeView(d, tree.id, plan, draft.generateLeafKit
+                ? { schema, modelIndex, leafFqid: plan.leafFqid }
+                : undefined);
+        });
         toast.success(
             `Представление «${res.viewId}» создано`,
             [
                 res.listId ? `список каталога: ${res.listId}` : null,
                 res.rulesAdded ? `правил сортировки: ${res.rulesAdded}` : null,
+                res.leafKitActions ? `комплект UI листа: ${res.leafKitActions} действий` : null,
                 `${plan.columns.length} колонок`,
             ].filter(Boolean).join(' · '),
         );
@@ -576,6 +581,18 @@ export const TreeViewGeneratorModal: FC<Props> = ({ open, tree, onClose }) => {
                                 </div>
                             </FormSection>
                         )}
+
+                        <FormSection
+                            title="Комплект UI листовой сущности"
+                            icon="✦"
+                            hint={`Действия, формы создания/редактирования/просмотра, карточки (панель/окно/полноэкранная), связи-вкладки и экшен-панель для «${entityInfo(schema, modelIndex, plan.leafFqid).name}». Переиспользует генератор комплекта UI.`}
+                        >
+                            <Switch
+                                checked={draft.generateLeafKit}
+                                onChange={(v) => set('generateLeafKit', v)}
+                                label="Сгенерировать комплект UI для листового узла"
+                            />
+                        </FormSection>
 
                         {widgets.length > 0 && (
                             <FormSection title="Панель действий" icon="▶" hint="Виджеты действий сущностей дерева.">

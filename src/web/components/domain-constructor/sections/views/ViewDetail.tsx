@@ -16,6 +16,11 @@ import { EntityGroupsTab } from './EntityGroupsTab';
 import { EntityCardsTab } from './EntityCardsTab';
 import { ViewUsagesTab } from './ViewUsagesTab';
 import { EntityStructureWorkspace } from './structure/EntityStructureWorkspace';
+import { FormPreview } from './structure/FormPreview';
+import { ListPreview } from './ListPreview';
+import { TreePreview } from './TreePreview';
+import { TabsListPreview } from './TabsListPreview';
+import { DashboardPreview } from './DashboardPreview';
 import { Row, SectionCard } from './view-ui';
 import {
     entityInfo, exportViewAsJson, exportViewAsYaml, findPublishedView, findViewUsages,
@@ -553,6 +558,15 @@ const ViewDetailBody: FC<{ viewId: string }> = ({ viewId }) => {
                     {tab === 'structure' && (
                         <EntityStructureWorkspace viewId={viewId} onSelect={select} modelIndex={modelIndex} />
                     )}
+                    {tab === 'preview' && (type === 'entity'
+                        ? <FormPreview viewId={viewId} onSelect={select} modelIndex={modelIndex} />
+                        : type === 'tree'
+                            ? <TreePreview viewId={viewId} raw={raw} modelIndex={modelIndex} />
+                            : type === 'tabs_list'
+                                ? <TabsListPreview viewId={viewId} raw={raw} modelIndex={modelIndex} />
+                                : (type === 'dashboard' || type === 'dashboard_tree')
+                                    ? <DashboardPreview viewId={viewId} raw={raw} modelIndex={modelIndex} />
+                                    : <ListPreview viewId={viewId} raw={raw} modelIndex={modelIndex} />)}
                     {tab === 'columns' && <ViewColumnsTab viewId={viewId} raw={raw} />}
                     {tab === 'table' && <ViewTableTab viewId={viewId} raw={raw} />}
                     {tab === 'widgets' && <EntityWidgetsTab viewId={viewId} raw={raw} />}

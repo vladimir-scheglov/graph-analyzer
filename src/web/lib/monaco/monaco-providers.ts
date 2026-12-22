@@ -84,10 +84,17 @@ export const KNOWN_VALUE_FIELDS: ReadonlySet<string> = new Set([
   "iconName",
   // общее
   "linkage",
+  "only",
+  "except",
+  "chartType",
+  "unit",
+  "key",
+  "source",
   "block",
   "tree",
   "permission",
   "sequence",
+  "segment",
   "counterColorPattern",
   "segment",
   "type",
@@ -892,7 +899,8 @@ const BASE_DATA_TYPE_DESCRIPTIONS: Record<string, string> = {
   MAC: "MAC-адрес",
   IpAddress: "IP-адрес (IPv4 / IPv6)",
   CIDR: "Адрес подсети с маской",
-  URL: "URL-адрес внешнего ресурса",
+  Url: "URL-адрес внешнего ресурса",
+  URL: "URL-адрес внешнего ресурса (алиас Url)",
   Attachment: "Прикреплённый файл",
   Identifier: "Человекочитаемый идентификатор (по шаблону)",
   Counter: "Счётчик времени",
@@ -906,6 +914,8 @@ const BASE_DATA_TYPE_DESCRIPTIONS: Record<string, string> = {
   Table: "Таблица",
   Enum: "Перечисление (только в dataTypes[])",
   Workflow: "Рабочий процесс (только в dataTypes[])",
+  EnumSet: "Множество значений перечисления (поле enum — ссылка на Enum)",
+  KeyValue: "Пары ключ-значение",
 };
 
 // ============ GraphView: цвета иконок ============
@@ -1037,7 +1047,7 @@ const BASE_DATA_TYPES_COMPLETION = [
   "MAC",
   "IpAddress",
   "CIDR",
-  "URL",
+  "Url",
   "Attachment",
   "Identifier",
   "Counter",
@@ -1051,6 +1061,8 @@ const BASE_DATA_TYPES_COMPLETION = [
   "Table",
   "Enum",
   "Workflow",
+  "EnumSet",
+  "KeyValue",
 ];
 
 const BOOLEAN_FIELD_NAMES = new Set<string>([
@@ -2036,6 +2048,9 @@ function computeItemTypeFast(
   // ── entities / linkages ──
   if (section === "entities") {
     if (container === "constraints") return "attributeConstraint";
+    if (container === "segmentation" || container === "segment") {
+      return "attributeSegmentation";
+    }
     if (container === "mergeStrategy") return "reconciliationMergeStrategy";
     if (container === "graphView") return "graphView";
     if (container === "types") return "treeNodeType";
@@ -2052,6 +2067,9 @@ function computeItemTypeFast(
   }
   if (section === "linkages") {
     if (container === "constraints") return "attributeConstraint";
+    if (container === "segmentation" || container === "segment") {
+      return "attributeSegmentation";
+    }
     if (container === "attributes") return "linkageAttribute";
     return "linkage";
   }
@@ -3158,7 +3176,12 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
     {
       name: "variables",
       type: "object",
-      description: "Параметры визуализации: { rql: 'SELECT …' }",
+      description: "Параметры визуализации: rql, chartType, source, searchEntity, last, limit, nameMapping",
+    },
+    {
+      name: "autoUpdate",
+      type: "object",
+      description: "Автообновление: { unit, value }",
     },
     {
       name: "aggregate",
@@ -3172,6 +3195,88 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
     },
   ],
 
+  widgetVisualizationVariables: [
+    {
+      name: "rql",
+      type: "string",
+      description: "RQL-запрос выборки данных (select …)",
+      required: true,
+    },
+    {
+      name: "chartType",
+      type: "enum",
+      description: "BAR_CHART | LINE_CHART | PIE_CHART | STACKED_BAR_CHART | TABLE | TOTAL",
+    },
+    {
+      name: "source",
+      type: "enum",
+      description: "Источник данных (search)",
+    },
+    {
+      name: "searchEntity",
+      type: "array",
+      description: "Списочные представления источника ({ id, type })",
+    },
+    {
+      name: "last",
+      type: "object",
+      description: "Период выборки: { unit, value }",
+    },
+    {
+      name: "limit",
+      type: "number",
+      description: "Лимит записей",
+    },
+    {
+      name: "nameMapping",
+      type: "array",
+      description: "Сопоставление полей запроса осям ({ key, value })",
+    },
+  ],
+  widgetVisualizationSearchEntity: [
+    {
+      name: "id",
+      type: "ref",
+      description: "Списочное представление",
+      required: true,
+    },
+    {
+      name: "type",
+      type: "enum",
+      description: "active_list | event_storage",
+    },
+  ],
+  widgetVisualizationLast: [
+    {
+      name: "unit",
+      type: "enum",
+      description: "MINUTE | HOUR | DAY | WEEK | MONTH | YEAR",
+    },
+    { name: "value", type: "number", description: "Количество единиц периода" },
+  ],
+  widgetVisualizationNameMapping: [
+    {
+      name: "key",
+      type: "enum",
+      description: "Ось/роль: x | y | group_by (BAR/LINE), label | value (PIE), value (TOTAL)",
+      required: true,
+    },
+    {
+      name: "value",
+      type: "string",
+      description: "Поле RQL-запроса (проекция)",
+      required: true,
+    },
+  ],
+  widgetVisualizationAutoUpdate: [
+    {
+      name: "unit",
+      type: "enum",
+      description: "MINUTE | HOUR | DAY",
+    },
+    { name: "value", type: "number", description: "Интервал автообновления" },
+  ],
+
   widgetDiagram: [
     {
       name: "id",
@@ -3183,12 +3288,35 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
     { name: "description", type: "string", description: "Описание" },
     { name: "label", type: "string", description: "Заголовок" },
     {
-      name: "schemaId",
-      type: "string",
-      description: "Схема визуализации",
+      name: "control",
+      type: "object",
+      description: "Представление: { type: results|table|histogram|graphics|circular }",
       required: true,
     },
-    { name: "aggregate", type: "object", description: "Настройки агрегации" },
+    {
+      name: "source",
+      type: "object",
+      description: "Источник данных: { type: operational, entity, query }",
+      required: true,
+    },
+  ],
+  widgetDiagramControl: [
+    {
+      name: "type",
+      type: "enum",
+      description: "results | table | histogram | graphics | circular",
+      required: true,
+    },
+  ],
+  widgetDiagramSource: [
+    {
+      name: "type",
+      type: "enum",
+      description: "operational (операционная БД)",
+      required: true,
+    },
+    { name: "entity", type: "ref", description: "Сущность источника", required: true },
+    { name: "query", type: "string", description: "RQL-запрос выборки (!rql)", required: true },
   ],
 
   widgetCalculation: [
@@ -4532,9 +4660,14 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
       description: "Количество цифр для ведущих нулей",
     },
     {
+      name: "segmentation",
+      type: "array",
+      description: "Сегменты переопределения шаблона Identifier ({ segment: YY|MM|DD… }); нельзя вместе с sequence",
+    },
+    {
       name: "segment",
       type: "array",
-      description: "Сегменты переопределения шаблона",
+      description: "Сегменты переопределения шаблона (legacy-форма Identifier)",
     },
     {
       name: "prefixRules",
@@ -4547,9 +4680,22 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
       description: "Ссылка на расчёт (для dataType: Calculation)",
     },
     {
+      name: "generator",
+      type: "string",
+      description: "RQL-генератор значения атрибута (!rql)",
+    },
+    {
       name: "comments",
       type: "boolean",
       description: "Разрешить комментарии (для dataType: Text)",
+    },
+  ],
+  attributeSegmentation: [
+    {
+      name: "segment",
+      type: "enum",
+      description: "Литерал сегента шаблона: YYYY | YY | MM | DD",
+      required: true,
     },
   ],
   linkage: [
@@ -5104,6 +5250,24 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
       description: "Описание",
     },
   ],
+  domainWidget: [
+    {
+      name: "id",
+      type: "string",
+      description: "Идентификатор доменного виджета",
+      required: true,
+    },
+    {
+      name: "type",
+      type: "enum",
+      description: "card (карточный виджет)",
+      required: true,
+    },
+    { name: "action", type: "ref", description: "Ссылка на действие" },
+    { name: "icon", type: "ref", description: "Ссылка на медиа-ресурс с изображением" },
+    { name: "label", type: "string", description: "Заголовок виджета" },
+    { name: "description", type: "string", description: "Описание" },
+  ],
   searchingItem: [
     {
       name: "attribute",
@@ -5234,7 +5398,7 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
   ],
   transitiveJoinSearch: [
     {
-      name: "enable",
+      name: "enabled",
       type: "boolean",
       description: "Включить поиск по узлу",
       required: true,
@@ -5719,7 +5883,7 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
     {
       name: "type",
       type: "enum",
-      description: "select | multi_select | table",
+      description: "select | multi_select | mitre_multi_select | tag | link | text | table | list | tree",
       required: true,
     },
     {
@@ -5746,6 +5910,94 @@ export const FIELD_DEFINITIONS: Record<string, FieldDef[]> = {
       name: "paging",
       type: "object",
       description: "Пагинация",
+    },
+    {
+      name: "tree",
+      type: "ref",
+      description: "Ссылка на дерево (если дерево не задано в addLinksView)",
+    },
+    {
+      name: "readonly",
+      type: "boolean",
+      description: "Доступность только на чтение",
+    },
+  ],
+  widgetLinkageList: [
+    {
+      name: "id",
+      type: "string",
+      description: "Идентификатор виджета",
+      required: true,
+    },
+    {
+      name: "type",
+      type: "enum",
+      description: "linkage_list",
+      required: true,
+    },
+    {
+      name: "description",
+      type: "string",
+      description: "Описание",
+    },
+    {
+      name: "label",
+      type: "string",
+      description: "Заголовок виджета",
+    },
+    {
+      name: "rules",
+      type: "object",
+      description: "Правила включения/исключения связей (includes/excludes)",
+    },
+    {
+      name: "entity_lists",
+      type: "array",
+      description: "Списочные представления для связанных сущностей",
+    },
+  ],
+  viewWidgetLinkageListRules: [
+    {
+      name: "includes",
+      type: "array",
+      description: "Включаемые домены и связи (id/only/except)",
+    },
+    {
+      name: "excludes",
+      type: "array",
+      description: "Исключаемые домены и связи (id/only/except)",
+    },
+  ],
+  viewWidgetLinkageListRule: [
+    {
+      name: "id",
+      type: "ref",
+      description: "FQID домена",
+      required: true,
+    },
+    {
+      name: "only",
+      type: "array",
+      description: "Только эти связи (взаимоисключающе с except)",
+    },
+    {
+      name: "except",
+      type: "array",
+      description: "Все связи, кроме этих (взаимоисключающе с only)",
+    },
+  ],
+  viewWidgetLinkageListEntityList: [
+    {
+      name: "entity",
+      type: "ref",
+      description: "Связанная сущность",
+      required: true,
+    },
+    {
+      name: "list",
+      type: "ref",
+      description: "Списочное представление для сущности",
+      required: true,
     },
   ],
   viewWidgetLinkageColumn: [
@@ -8719,33 +8971,80 @@ export function detectContextAtPosition(
 
   if (!parentKey) return null;
 
-  // ═══════ Внутри виджета: контекст по его `type` ═══════
-  // Срабатывает для любого поля виджета: и `- id: w1`, и `description:`,
-  // и новой пустой строки — везде, где путь кончается на `widgets`.
+  // ═══════ Внутри виджета: контекст по его `type` и пути ═══════
   const _containerPath = findContainerPath(model, position);
   const _lastKey = _containerPath[_containerPath.length - 1];
-  if (
-    _containerPath.length >= 2 &&
-    _containerPath[0] === "views" &&
-    _lastKey === "widgets"
-  ) {
-    const wt = findWidgetTypeForLine(model, position.lineNumber);
-    const WIDGET_CTX: Record<string, string> = {
-      linked_objects_groups: "widgetLinkedObjectsGroups",
-      join: "widgetJoin",
-      history: "widgetHistory",
-      runs_history: "widgetRunsHistory",
-      comments: "widgetComments",
-      conversation: "widgetConversation",
-      visualization: "widgetVisualization",
-      diagram: "widgetDiagram",
-      calculation: "widgetCalculation",
-      template_editor: "widgetTemplateEditor",
-      addressBook: "widgetAddressBook",
-      external: "widgetExternal",
-    };
-    if (wt && WIDGET_CTX[wt]) return WIDGET_CTX[wt];
-    return "widget"; // для attribute/linkage/action/card или пока type не задан
+  const _pathStr = _containerPath.join(".");
+  if (_containerPath.length >= 2 && _containerPath[0] === "views") {
+    // Поля самого виджета (путь кончается на `widgets`)
+    if (_lastKey === "widgets") {
+      const wt = findWidgetTypeForLine(model, position.lineNumber);
+      const WIDGET_CTX: Record<string, string> = {
+        linked_objects_groups: "widgetLinkedObjectsGroups",
+        linkage_list: "widgetLinkageList",
+        join: "widgetJoin",
+        history: "widgetHistory",
+        runs_history: "widgetRunsHistory",
+        comments: "widgetComments",
+        conversation: "widgetConversation",
+        visualization: "widgetVisualization",
+        diagram: "widgetDiagram",
+        calculation: "widgetCalculation",
+        template_editor: "widgetTemplateEditor",
+        addressBook: "widgetAddressBook",
+        external: "widgetExternal",
+      };
+      if (wt && WIDGET_CTX[wt]) return WIDGET_CTX[wt];
+      return "widget"; // для attribute/linkage/action/card или пока type не задан
+    }
+    // control под виджетом — контекст зависит от type виджета
+    if (_pathStr === "views.widgets.control") {
+      const wt = findWidgetTypeForLine(model, position.lineNumber);
+      if (wt === "linkage" || wt === "linked_objects_groups") {
+        return "viewWidgetLinkageControl";
+      }
+      if (wt === "action") return "viewWidgetActionControl";
+      if (wt === "diagram") return "widgetDiagramControl";
+      return "viewWidgetControl";
+    }
+    if (_pathStr === "views.widgets.source") {
+      return "widgetDiagramSource";
+    }
+    if (_pathStr === "views.widgets.control.columns") {
+      return "viewWidgetLinkageColumn";
+    }
+    if (_pathStr === "views.widgets.control.columns.control") {
+      return "viewTableColumnControl";
+    }
+    // linkage_list: rules и entity_lists
+    if (_pathStr === "views.widgets.rules") {
+      return "viewWidgetLinkageListRules";
+    }
+    if (
+      _pathStr === "views.widgets.rules.includes" ||
+      _pathStr === "views.widgets.rules.excludes"
+    ) {
+      return "viewWidgetLinkageListRule";
+    }
+    if (_pathStr === "views.widgets.entity_lists") {
+      return "viewWidgetLinkageListEntityList";
+    }
+    // visualization: variables и autoUpdate
+    if (_pathStr === "views.widgets.variables") {
+      return "widgetVisualizationVariables";
+    }
+    if (_pathStr === "views.widgets.variables.searchEntity") {
+      return "widgetVisualizationSearchEntity";
+    }
+    if (_pathStr === "views.widgets.variables.last") {
+      return "widgetVisualizationLast";
+    }
+    if (_pathStr === "views.widgets.variables.nameMapping") {
+      return "widgetVisualizationNameMapping";
+    }
+    if (_pathStr === "views.widgets.autoUpdate") {
+      return "widgetVisualizationAutoUpdate";
+    }
   }
 
   // ============ Actions: nested containers ============
@@ -8772,6 +9071,7 @@ export function detectContextAtPosition(
   if (parentKey === "accessRules") return "accessRule";
   if (parentKey === "localizations") return "localization";
   if (parentKey === "mixins") return hasDash ? "mixin" : "mixinList";
+  if (parentKey === "widgets") return hasDash ? "domainWidget" : "domainWidgetList";
   if (parentKey === "exchangeSettings") return "exchangeSettings";
 
   if (parentKey === "entities") return hasDash ? "entity" : "entityList";
@@ -8952,6 +9252,12 @@ export function detectContextAtPosition(
   if (parentKey === "item") return "arrayItem";
   if (parentKey === "calculation") return "calculation";
   if (parentKey === "prefixRules") return "prefixRule";
+  if (
+    (parentKey === "segmentation" || parentKey === "segment") &&
+    (section === "entities" || section === "linkages")
+  ) {
+    return "attributeSegmentation";
+  }
   if (parentKey === "rule" && section === "entities")
     return "identificationRuleItem";
 
@@ -10681,6 +10987,7 @@ const RQL_FIELDS = new Set([
   "condition",
   "rql",
   "query",
+  "generator",
 ]);
 
 /** Курсор внутри RQL? */
@@ -11223,7 +11530,9 @@ export function registerMonacoProviders(monaco: any): void {
       const links: any[] = [];
       const text = model.getValue();
       const lines = text.split("\n");
-      const fqidRegex = /([a-z0-9][\w.-]*\.[a-z0-9][\w.-]*)\/([A-Za-z][\w]*)/g;
+      // id представления/сущности может содержать точку (lists.documents) —
+      // допускаем сегменты через точку, но без хвостовой точки.
+      const fqidRegex = /([a-z0-9][\w.-]*\.[a-z0-9][\w.-]*)\/([A-Za-z][\w]*(?:\.[A-Za-z0-9_]+)*)/g;
 
       const nodes = useGraphStore.getState().nodes;
       const domainToFile = new Map<string, string>();
@@ -11399,7 +11708,7 @@ export function registerMonacoProviders(monaco: any): void {
               "MAC",
               "IpAddress",
               "CIDR",
-              "URL",
+              "Url",
               "Attachment",
               "Identifier",
               "Counter",
@@ -11413,6 +11722,8 @@ export function registerMonacoProviders(monaco: any): void {
               "Table",
               "Enum",
               "Workflow",
+              "EnumSet",
+              "KeyValue",
             ];
             if (base.includes(hit.value)) {
               return {
@@ -11848,6 +12159,43 @@ export function registerMonacoProviders(monaco: any): void {
           const wordAtPos = model.getWordUntilPosition(position);
           const cur = (ctx.currentDomainId || "").toLowerCase();
 
+          // linkage_list: block-элементы only/except (`- <cursor>`) — ссылки на связи
+          if (/^\s*-\s+[\w./-]*$/.test(beforeCursor)) {
+            const ps = findContainerPath(model, position).join(".");
+            if (/^views\.widgets\.rules\.(includes|excludes)\.(only|except)$/.test(ps)) {
+              let ruleDomain: string | null = null;
+              for (let i = position.lineNumber - 1; i >= 1; i--) {
+                const l = model.getLineContent(i);
+                const m = l.match(/^\s*-\s+id\s*:\s*(.+?)\s*$/);
+                if (m) {
+                  ruleDomain = m[1].replace(/["']/g, "").trim();
+                  break;
+                }
+                if (/^\s*rules\s*:/.test(l)) break;
+              }
+              const cands = collectRefsForField(cachedLinkages(), ruleDomain || ctx.currentDomainId, {
+                shortKind: Kind.Reference,
+              });
+              const range = {
+                startLineNumber: position.lineNumber,
+                startColumn: wordAtPos.startColumn,
+                endLineNumber: position.lineNumber,
+                endColumn: wordAtPos.endColumn,
+              };
+              return {
+                suggestions: cands.map((c) => ({
+                  label: c.label,
+                  kind: c.kind,
+                  insertText: c.label,
+                  sortText: c.sortText,
+                  detail: c.detail,
+                  documentation: c.documentation,
+                  range,
+                })),
+              };
+            }
+          }
+
           // === 1. Проверяем, value ли это (`field: value`) ===
           const fieldMatch = beforeCursor.match(
             /^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:\s*["']?[^"'\n]*["']?$/,
@@ -12270,7 +12618,21 @@ export function registerMonacoProviders(monaco: any): void {
                   desc: CONTROL_TYPE_DESCRIPTIONS,
                 },
                 viewWidgetLinkageControl: {
-                  list: ["select", "multi_select", "table", "list", "tree"],
+                  list: ["select", "multi_select", "mitre_multi_select", "tag", "link", "text", "table", "list", "tree"],
+                },
+                widgetDiagramControl: {
+                  list: ["results", "table", "histogram", "graphics", "circular"],
+                  desc: {
+                    results: "Скалярное значение с результатом",
+                    table: "Таблица с данными",
+                    histogram: "Гистограмма",
+                    graphics: "Графики",
+                    circular: "Круговая диаграмма",
+                  },
+                },
+                widgetDiagramSource: {
+                  list: ["operational"],
+                  desc: { operational: "Операционная база данных" },
                 },
                 reconciliationMergeStrategy: {
                   list: RECONCILIATION_MERGE_STRATEGIES.map(([t]) => t),
@@ -12379,15 +12741,30 @@ export function registerMonacoProviders(monaco: any): void {
                 },
               };
               const entry = map[vctx.itemType];
-              return entry
-                ? r(
-                    model,
-                    position,
-                    ["type"],
-                    mkSimple(entry.list, Kind.Value, entry.desc),
-                    Kind,
-                  )
-                : null;
+              if (entry) {
+                return r(
+                  model,
+                  position,
+                  ["type"],
+                  mkSimple(entry.list, Kind.Value, entry.desc),
+                  Kind,
+                );
+              }
+              // Fallback по пути: table.actions[].type
+              if (findContainerPath(model, position).join(".") === "views.table.actions") {
+                return r(
+                  model,
+                  position,
+                  ["type"],
+                  mkSimple(["row_click", "row_double_click", "row_context_menu"], Kind.Value, {
+                    row_click: "Действие по клику на строку",
+                    row_double_click: "Действие по двойному клику",
+                    row_context_menu: "Контекстное меню строки (items[])",
+                  }),
+                  Kind,
+                );
+              }
+              return null;
             }
 
             // ---------- effect ----------
@@ -12461,7 +12838,20 @@ export function registerMonacoProviders(monaco: any): void {
                   )
                 : null;
             }
-            case "mode":
+            case "mode": {
+              if (findContainerPath(model, position).join(".") === "views.table.refresh") {
+                return r(
+                  model,
+                  position,
+                  ["mode"],
+                  mkSimple(["manual", "auto", "all"], Kind.Value, {
+                    manual: "Обновление только вручную",
+                    auto: "Автоматическое обновление по интервалу",
+                    all: "Обновление всех данных",
+                  }),
+                  Kind,
+                );
+              }
               return vctx.container === "search"
                 ? r(
                     model,
@@ -12475,6 +12865,7 @@ export function registerMonacoProviders(monaco: any): void {
                     Kind,
                   )
                 : null;
+            }
             case "placement":
               return r(
                 model,
@@ -12641,6 +13032,96 @@ export function registerMonacoProviders(monaco: any): void {
             }
 
             // ---------- простые ref-поля ----------
+            case "chartType": {
+              const ps = findContainerPath(model, position).join(".");
+              if (!ps.startsWith("views.widgets.variables")) return null;
+              return r(
+                model,
+                position,
+                [fieldName],
+                mkSimple(
+                  ["BAR_CHART", "LINE_CHART", "PIE_CHART", "STACKED_BAR_CHART", "TABLE", "TOTAL"],
+                  Kind.Value,
+                  {
+                    BAR_CHART: "Столбчатая диаграмма (x, y, group_by)",
+                    LINE_CHART: "Линейный график (x, y, group_by)",
+                    PIE_CHART: "Круговая диаграмма (label, value)",
+                    STACKED_BAR_CHART: "Стековая диаграмма (x, y, group_by)",
+                    TABLE: "Таблица (произвольные колонки)",
+                    TOTAL: "Итоговое значение (value)",
+                  },
+                ),
+                Kind,
+              );
+            }
+            case "source": {
+              const ps = findContainerPath(model, position).join(".");
+              if (!ps.startsWith("views.widgets.variables")) return null;
+              return r(model, position, [fieldName], mkSimple(["search"], Kind.Value), Kind);
+            }
+            case "unit": {
+              const ps = findContainerPath(model, position).join(".");
+              if (ps === "views.table.refresh.defaults") {
+                return r(model, position, [fieldName], mkSimple(["second", "minute", "hour"], Kind.Value), Kind);
+              }
+              if (ps === "views.widgets.variables.last") {
+                return r(
+                  model,
+                  position,
+                  [fieldName],
+                  mkSimple(["MINUTE", "HOUR", "DAY", "WEEK", "MONTH", "YEAR"], Kind.Value),
+                  Kind,
+                );
+              }
+              if (ps === "views.widgets.autoUpdate") {
+                return r(model, position, [fieldName], mkSimple(["MINUTE", "HOUR", "DAY"], Kind.Value), Kind);
+              }
+              return null;
+            }
+            case "key": {
+              const ps = findContainerPath(model, position).join(".");
+              if (!ps.startsWith("views.widgets.variables.nameMapping")) return null;
+              return r(
+                model,
+                position,
+                [fieldName],
+                mkSimple(["x", "y", "group_by", "label", "value"], Kind.Value, {
+                  x: "Ось X (BAR/LINE/STACKED_BAR)",
+                  y: "Ось Y (BAR/LINE/STACKED_BAR)",
+                  group_by: "Группировка (BAR/LINE/STACKED_BAR)",
+                  label: "Метка (PIE_CHART)",
+                  value: "Значение (PIE_CHART / TOTAL)",
+                }),
+                Kind,
+              );
+            }
+            case "only":
+            case "except": {
+              // Ссылки на связи внутри linkage_list.rules.includes/excludes
+              const ps = findContainerPath(model, position).join(".");
+              if (!/^views\.widgets\.rules\.(includes|excludes)/.test(ps)) {
+                return null;
+              }
+              let ruleDomain: string | null = null;
+              for (let i = position.lineNumber; i >= 1; i--) {
+                const l = model.getLineContent(i);
+                const m = l.match(/^\s*-\s+id\s*:\s*(.+?)\s*$/);
+                if (m) {
+                  ruleDomain = m[1].replace(/["']/g, "").trim();
+                  break;
+                }
+                if (/^\s*rules\s*:/.test(l)) break;
+              }
+              return r(
+                model,
+                position,
+                [fieldName],
+                collectRefsForField(cachedLinkages(), ruleDomain || ctx.currentDomainId, {
+                  shortKind: Kind.Reference,
+                }),
+                Kind,
+              );
+            }
             case "linkage": {
               // Trees (уже есть)
               const treeCtx = detectTreeChildrenContext(
@@ -12778,9 +13259,26 @@ export function registerMonacoProviders(monaco: any): void {
               );
 
             case "segment": {
-              // segment — массив литералов (можно с @, можно без).
-              // Monaco в YAML-режиме в массив-элементах выдаёт value-suggestions через
-              // тот же механизм, что и для `- attr:`.
+              // segmentation[]: элемент { segment: YY|MM|DD… } (без @)
+              const ps = findContainerPath(model, position).join(".");
+              if (
+                ps === "entities.attributes.segmentation" ||
+                ps === "linkages.attributes.segmentation"
+              ) {
+                return r(
+                  model,
+                  position,
+                  ["segment"],
+                  mkSimple(["YYYY", "YY", "MM", "DD"], Kind.Value, {
+                    YYYY: "Год (4 цифры)",
+                    YY: "Год (2 цифры)",
+                    MM: "Месяц",
+                    DD: "День",
+                  }),
+                  Kind,
+                );
+              }
+              // legacy segment — массив литералов (можно с @, можно без).
               return r(
                 model,
                 position,
@@ -14232,7 +14730,7 @@ const BASE_DATA_TYPES_SET = new Set<string>([
   "MAC",
   "IpAddress",
   "CIDR",
-  "URL",
+  "Url",
   "Attachment",
   "Identifier",
   "Counter",
@@ -14246,6 +14744,9 @@ const BASE_DATA_TYPES_SET = new Set<string>([
   "Table",
   "Enum",
   "Workflow",
+  "EnumSet",
+  "KeyValue",
+  "URL",
 ]);
 
 const TYPE_ENUM_BY_CTX: Record<string, string[]> = {
@@ -14869,7 +15370,7 @@ export function applyDataTypeMarkers(
       }
 
       const dtMatch = line.match(
-        /^(\s*)(?:-\s+)?dataType\s*:\s*["']?([\w./-]+)["']?\s*(?:#.*)?$/,
+        /^(\s*)(?:-\s+)?dataType\s*:\s*["']?([^\s"'#]+)["']?\s*(?:#.*)?$/,
       );
       if (!dtMatch) continue;
 
@@ -15018,6 +15519,29 @@ export function applyFqidMarkers(
       entityIdsByDomain.get(domLower)!.add(String(e.entityId).toLowerCase());
     });
 
+    const currentLower = (currentDomainId || "").toLowerCase();
+
+    // Сущности, объявленные в текущем документе (новые, ещё не в индексе модели),
+    // не должны флагаться как «не найдена в домене» по FQID/локальным ссылкам.
+    if (currentLower) {
+      let inEntities = false;
+      let entDash = -1;
+      for (const ln of lines) {
+        const secM = ln.match(/^([a-zA-Z_]\w*)\s*:/);
+        if (secM) { inEntities = secM[1] === "entities"; entDash = -1; continue; }
+        if (!inEntities) continue;
+        const dashM = ln.match(/^(\s*)-\s+id\s*:\s*["']?([\w-]+)/);
+        if (!dashM) continue;
+        if (entDash === -1) entDash = dashM[1].length;
+        if (dashM[1].length !== entDash) continue;
+        const eid = dashM[2].toLowerCase();
+        entityFqids.add(`${currentLower}/${eid}`);
+        if (!entityIdsByDomain.has(currentLower)) entityIdsByDomain.set(currentLower, new Set());
+        entityIdsByDomain.get(currentLower)!.add(eid);
+        domainIds.add(currentLower);
+      }
+    }
+
     // Field regex — только реальные FQID-поля на сущность.
     // `attribute`, `item`, `source`, `linkedEntity` намеренно убраны: это
     // атрибуты / объекты / массивы, а не ссылки на сущности.
@@ -15026,8 +15550,6 @@ export function applyFqidMarkers(
 
     const FQID_IN_VALUE = /([a-z0-9][\w.\-]*\.[a-z0-9][\w.\-]*)\/([\w\-]+)/gi;
     const LOCAL_ENTITY_VALUE = /^([A-Z][\w]*)$/; // CamelCase локальный id
-
-    const currentLower = (currentDomainId || "").toLowerCase();
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -15088,6 +15610,7 @@ export function applyFqidMarkers(
             endLineNumber: i + 1,
             endColumn: startColumn + full.length,
             source: "fqid-validator",
+            code: "fqid/domain-not-loaded",
           });
         } else if (!entityFqids.has(fullLower)) {
           markers.push({
@@ -15098,6 +15621,7 @@ export function applyFqidMarkers(
             endLineNumber: i + 1,
             endColumn: startColumn + full.length,
             source: "fqid-validator",
+            code: "fqid/entity-not-found",
           });
         }
       }

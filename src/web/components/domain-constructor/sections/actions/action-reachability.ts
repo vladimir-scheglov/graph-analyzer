@@ -352,7 +352,7 @@ export function buildPlacementIndex(
     if (t === "open_panel" || t === "open_modal" || t === "open_page") {
       const ev = entityViewFor(entityFqid(a.entity));
       if (!ev) continue;
-      const cardRef = local(a.panel ?? a.modal ?? a.pageView);
+      const cardRef = local(a.panel ?? a.modal ?? a.pageView ?? a.view);
       const card = [...arr(ev.views), ...arr(ev.groups)].find(
         (c: any) =>
           low(c?.id) === low(cardRef) ||

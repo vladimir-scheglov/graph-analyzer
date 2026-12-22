@@ -15,6 +15,8 @@ import { plural } from "../../../lib/format";
 import { DomainListRow } from "./DomainListRow";
 import { DomainTableRow } from "./DomainTableRow";
 import { DomainFiltersPanel } from "./DomainFiltersPanel";
+import { DomainTreeView } from "./DomainTreeView";
+import { buildDomainTree, flattenDomainTree, domainNamespace } from "./domain-tree";
 import type { EntityRecord } from "../../../../shared/model-types";
 import {
     DomainListFilters,
@@ -58,7 +60,8 @@ function stamp(): string {
 }
 
 function getNamespace(domainId: string): string {
-    return domainId.split(".").slice(0, 2).join(".") || domainId;
+    // Обратная DNS-иерархия: общий суффикс справа, специфичное имя слева.
+    return domainNamespace(domainId);
 }
 
 // ============ Props ============
@@ -368,7 +371,12 @@ export function DomainList({ healthMap }: DomainListProps) {
     );
 
     // ============ Grouping ============
+    const domainTree = useMemo(
+        () => (viewPrefs.grouping === "tree" ? buildDomainTree(others) : []),
+        [others, viewPrefs.grouping],
+    );
     const groups = useMemo(() => {
+        if (viewPrefs.grouping === "tree") return [];
         if (viewPrefs.grouping === "flat") {
             if (others.length === 0) return [];
             return [
@@ -402,9 +410,13 @@ export function DomainList({ healthMap }: DomainListProps) {
     const flatRows = useMemo(() => {
         const out: EnrichedDomain[] = [];
         if (!favCollapsed) for (const d of favorites) out.push(d);
-        for (const g of groups) for (const d of g.nodes) out.push(d);
+        if (viewPrefs.grouping === "tree") {
+            for (const d of flattenDomainTree(domainTree)) out.push(d);
+        } else {
+            for (const g of groups) for (const d of g.nodes) out.push(d);
+        }
         return out;
-    }, [favorites, favCollapsed, groups]);
+    }, [favorites, favCollapsed, groups, domainTree, viewPrefs.grouping]);
 
     // ============ Handlers ============
     const onSelect = useCallback((d: EnrichedDomain) => {
@@ -1169,35 +1181,45 @@ export function DomainList({ healthMap }: DomainListProps) {
                             </div>
                         )}
 
-                        {groups.map((g) => (
-                            <div key={g.key} className="domain-list__section">
-                                {viewPrefs.grouping !== "flat" && (
-                                    <div className="domain-list__section-title">
-                                        <code className="domain-list__section-key">
-                                            {g.label}
-                                        </code>
-                                        <span className="domain-list__section-count">
-                                            {g.nodes.length}
-                                        </span>
-                                    </div>
-                                )}
-                                {g.nodes.map((d) => (
-                                    <DomainListRow
-                                        key={d.node.id}
-                                        domain={d}
-                                        isActive={
-                                            panelNodeId === d.node.id
-                                        }
-                                        isFocused={
-                                            focusedIdx >= 0 &&
-                                            flatRows[focusedIdx]?.node.id === d.node.id
-                                        }
-                                        compact={viewPrefs.density === "compact"}
-                                        onSelect={() => onSelect(d)}
-                                    />
-                                ))}
-                            </div>
-                        ))}
+                        {viewPrefs.grouping === "tree" ? (
+                            <DomainTreeView
+                                nodes={domainTree}
+                                panelNodeId={panelNodeId}
+                                focusedId={focusedIdx >= 0 ? flatRows[focusedIdx]?.node.id ?? null : null}
+                                compact={viewPrefs.density === "compact"}
+                                onSelect={onSelect}
+                            />
+                        ) : (
+                            groups.map((g) => (
+                                <div key={g.key} className="domain-list__section">
+                                    {viewPrefs.grouping !== "flat" && (
+                                        <div className="domain-list__section-title">
+                                            <code className="domain-list__section-key">
+                                                {g.label}
+                                            </code>
+                                            <span className="domain-list__section-count">
+                                                {g.nodes.length}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {g.nodes.map((d) => (
+                                        <DomainListRow
+                                            key={d.node.id}
+                                            domain={d}
+                                            isActive={
+                                                panelNodeId === d.node.id
+                                            }
+                                            isFocused={
+                                                focusedIdx >= 0 &&
+                                                flatRows[focusedIdx]?.node.id === d.node.id
+                                            }
+                                            compact={viewPrefs.density === "compact"}
+                                            onSelect={() => onSelect(d)}
+                                        />
+                                    ))}
+                                </div>
+                            ))
+                        )}
                     </>
                 )}
             </div>

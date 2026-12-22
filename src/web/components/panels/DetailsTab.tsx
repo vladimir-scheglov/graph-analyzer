@@ -418,7 +418,10 @@ export function DetailsTab({
                         {domainLintIssues.length > 0 && (
                             <button
                                 className="details-problems-card__stat"
-                                onClick={() => setLintOpen(true)}
+                                onClick={() => {
+                                    useGraphStore.getState().setLintInitialDomain(domainId);
+                                    setLintOpen(true);
+                                }}
                             >
                                 <MIcon name="rule" size="sm" />
                                 <span>Линтер: {domainLintIssues.length}</span>
@@ -451,6 +454,7 @@ export function DetailsTab({
                 <button
                     className="details-pii-card"
                     onClick={() => {
+                        useGraphStore.getState().setPiiInitialDomain(domainId);
                         setPiiOpen(true);
                     }}
                 >

@@ -106,6 +106,11 @@ export function useHotkeys() {
             useGraphStore.getState().setLinkageFinderOpen(true);
             return;
           }
+          if (code === "KeyQ") {
+            e.preventDefault();
+            useGraphStore.getState().setRqlSandboxOpen(true);
+            return;
+          }
           if (code === "KeyM") {
             e.preventDefault();
             useGraphStore.getState().setEntityMatrixOpen(true);

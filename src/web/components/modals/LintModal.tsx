@@ -109,6 +109,16 @@ export function LintModal() {
     const open = useGraphStore((s) => s.lintOpen);
     const nodes = useGraphStore((s) => s.nodes);
 
+    const lintInitialDomain = useGraphStore((s) => s.lintInitialDomain);
+    const setLintInitialDomain = useGraphStore((s) => s.setLintInitialDomain);
+    useEffect(() => {
+        if (!open) return;
+        if (lintInitialDomain !== null) {
+            setFilterDomain(lintInitialDomain);
+            setLintInitialDomain(null);
+        }
+    }, [open, lintInitialDomain, setLintInitialDomain]);
+
     const report = index?.lint.lintReport ?? null;
 
     // ============ Производные данные ============

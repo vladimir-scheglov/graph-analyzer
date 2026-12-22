@@ -34,6 +34,7 @@ import { DataRulesMapModal } from '../modals/DataRulesMapModal';
 import { DomainMatrixModal } from '../modals/DomainMatrixModal';
 import { UiRulesAnalyzerModal } from '../modals/UiRulesAnalyzerModal';
 import { RqlMapModal } from '../modals/RqlMapModal';
+import { RqlSandboxModal } from '../modals/RqlSandboxModal';
 import { ActionCatalogModal } from '../modals/ActionCatalogModal';
 import { MixinMapModal } from '../modals/MixinMapModal';
 import { HierarchyAnalyzerModal } from '../modals/HierarchyAnalyzerModal';
@@ -176,6 +177,7 @@ export function AppModals(props: AppModalsProps) {
             <DomainMatrixModal />
             <UiRulesAnalyzerModal />
             <RqlMapModal />
+            <RqlSandboxModal />
             <ActionCatalogModal />
             <MixinMapModal />
             <HierarchyAnalyzerModal />

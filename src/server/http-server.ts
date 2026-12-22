@@ -36,6 +36,7 @@ import {
   handleModelRequest,
   handleModelSummary,
   handleModelDiff,
+  handleModelLive,
   getModelIndexCached,
   setModelIndexStale,
 } from "./routes/model";
@@ -264,7 +265,7 @@ async function handleRefreshCache(
 
     const rawDomains = ctx.analyzer.getRawDomainsForModelIndex();
     const newIndex = buildModelIndex(rawDomains);
-    setModelIndex(newIndex);
+    setModelIndex(newIndex, rawDomains);
 
     // Зафиксировать semantic diff сразу после refresh — иначе «Что нового»
     // и «Что изменилось в модели» не увидят изменений до перезапуска сервера.
@@ -394,7 +395,7 @@ export function startServer(opts: StartServerOptions): http.Server {
 
   const rawDomains = analyzer.getRawDomainsForModelIndex();
   const modelIndex = buildModelIndex(rawDomains);
-  setModelIndex(modelIndex);
+  setModelIndex(modelIndex, rawDomains);
 
   console.log(
     `📊 Model index: ${modelIndex.stats.entityCount} entities, ` +
@@ -688,6 +689,8 @@ export function startServer(opts: StartServerOptions): http.Server {
       handleModelSummary(res);
     } else if (url === "/api/model/diff" && req.method === "GET") {
       handleModelDiff(res);
+    } else if (url === "/api/model/live" && req.method === "POST") {
+      handleModelLive(req, res);
     } else if (url.startsWith("/api/check-outdated") && req.method === "GET") {
       try {
         await handleCheckOutdated(req, res, state);

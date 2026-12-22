@@ -3611,6 +3611,34 @@ function collectViewMeta(raw: any, domainId: string): ViewMetaResult {
           if (refs.length > 0) rec.linkedGroupsLinkages = refs;
         }
 
+        // linkage_list.rules.includes/excludes[].only/except[] — используемые связи
+        if (w.type === "linkage_list" && w.rules && typeof w.rules === "object") {
+          const listRefs: Array<{ linkage: string; domainId?: string }> = [];
+          const seen = new Set<string>();
+          const collect = (groups: unknown): void => {
+            if (!Array.isArray(groups)) return;
+            for (const g of groups) {
+              if (!g || typeof g !== "object") continue;
+              const domainId =
+                typeof g.id === "string" && g.id ? g.id : undefined;
+              for (const key of ["only", "except"]) {
+                const arr = g[key];
+                if (!Array.isArray(arr)) continue;
+                for (const lk of arr) {
+                  if (typeof lk !== "string" || !lk) continue;
+                  const dedup = `${domainId || ""}#${lk}`;
+                  if (seen.has(dedup)) continue;
+                  seen.add(dedup);
+                  listRefs.push({ linkage: lk, domainId });
+                }
+              }
+            }
+          };
+          collect(w.rules.includes);
+          collect(w.rules.excludes);
+          if (listRefs.length > 0) rec.linkageListRefs = listRefs;
+        }
+
         // linked_objects_groups.joins[] + control.displayMode
         if (w.type === "linked_objects_groups") {
           if (Array.isArray(w.joins)) {
@@ -4072,7 +4100,7 @@ function collectViewMeta(raw: any, domainId: string): ViewMetaResult {
   };
 }
 
-export function buildModelIndex(rawDomains: RawDomainEntry[]): ModelIndex {
+export function buildModelIndex(rawDomains: RawDomainEntry[], opts?: { light?: boolean }): ModelIndex {
   const rawDomainsById = new Map<string, RawDomainEntry>();
   rawDomains.forEach((d) => rawDomainsById.set(d.id, d));
 
@@ -4479,6 +4507,24 @@ export function buildModelIndex(rawDomains: RawDomainEntry[]): ModelIndex {
     viewMenuActions,
     orphans,
   } as ModelIndex;
+
+  // Лёгкий режим (живой индекс открытого домена): только структура,
+  // без тяжёлых lint/sonar/martin/pii — для быстрой пересборки при правках.
+  if (opts?.light) {
+    return {
+      ...partialIndex,
+      scenarios,
+      scenariosById,
+      genericSections,
+      orphans,
+      martin: { dependencies: [], afferent: {}, efferent: {}, instability: {} } as any,
+      pii: { findings: [], stats: {} } as any,
+      lint: {
+        lintReport: { stats: { total: 0, errors: 0, warnings: 0, info: 0 }, issues: [] },
+        sonar: { overall: { score: 0 }, categories: {} },
+      } as any,
+    };
+  }
 
   const lintReport = lintModel(partialIndex);
   const sonar = computeSonarScores(partialIndex, lintReport);

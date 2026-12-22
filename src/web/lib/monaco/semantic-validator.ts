@@ -258,11 +258,34 @@ function checkAllAttributes(lines: string[], emit: EmitFn): void {
 
 // ─── Linkages ──────────────────────────────────────────────────────
 
-function checkLinkages(lines: string[], emit: EmitFn): void {
+function checkLinkages(
+  lines: string[],
+  emit: EmitFn,
+  index: ModelIndex | null,
+  domainId: string,
+  localIds?: Set<string>,
+): void {
   const sec = findTopSection(lines, "linkages");
   if (!sec) return;
   const linkages = collectItems(lines, sec);
   for (const lk of linkages) {
+    // side1/side2 должны ссылаться на существующие сущности
+    if (index || localIds) {
+      for (const sideKey of ["side1", "side2"]) {
+        const side = lk.fields.get(sideKey);
+        if (!side) continue;
+        const missing = unknownEntityRef(index, domainId, side.value, localIds);
+        if (missing) {
+          emit(
+            `«${missing}» — сущность не найдена (${sideKey} связи)`,
+            side.lineIdx + 1,
+            "linkage/side-unknown-entity",
+            "warning",
+          );
+        }
+      }
+    }
+
     const useForSearch = lk.fields.get("useForSearch")?.value === "true";
     const excludeOnGraph = lk.fields.get("excludeOnGraph")?.value;
 
@@ -300,6 +323,7 @@ function checkActions(
   emit: EmitFn,
   index: ModelIndex | null,
   domainId: string,
+  localIds?: Set<string>,
 ): void {
   const sec = findTopSection(lines, "actions");
   if (!sec) return;
@@ -311,6 +335,19 @@ function checkActions(
     const view = a.fields.get("view");
     const pageView = a.fields.get("pageView");
     const entity = a.fields.get("entity");
+
+    // entity действия должен ссылаться на существующую сущность
+    if (entity && (index || localIds)) {
+      const missing = unknownEntityRef(index, domainId, entity.value, localIds);
+      if (missing) {
+        emit(
+          `«${missing}» — сущность не найдена (entity действия)`,
+          entity.lineIdx + 1,
+          "action/entity-unknown",
+          "warning",
+        );
+      }
+    }
 
     if (
       type === "open_page" &&
@@ -719,6 +756,90 @@ function checkLabels(
   }
 }
 
+// ─── Проверки существования ссылок на сущности (inherits / Reference entity) ──
+
+/**
+ * Возвращает ref, если сущность точно не найдена; null — если существует
+ * ИЛИ проверить нельзя (чужой домен не загружен в кэш — не ложное «не найдено»).
+ * localIds — id сущностей текущего документа (чтобы новые сущности, ещё не
+ * попавшие в индекс модели, не флагались как несуществующие).
+ */
+function unknownEntityRef(
+  index: ModelIndex | null,
+  domainId: string,
+  raw: string,
+  localIds?: Set<string>,
+): string | null {
+  const r = raw.trim().replace(/^["']|["']$/g, "");
+  if (!r) return null;
+  const isFqid = r.includes("/");
+  const domain = isFqid ? r.slice(0, r.indexOf("/")).toLowerCase() : domainId.toLowerCase();
+  const entityId = (isFqid ? r.slice(r.indexOf("/") + 1) : r).toLowerCase();
+  // Сущность объявлена в текущем документе (даже если индекс ещё не обновлён).
+  if (domain === domainId.toLowerCase() && localIds?.has(entityId)) return null;
+  if (!index) return null;
+  if (isFqid) {
+    const loaded = (index.domains || []).some(
+      (d) => String(d.id).toLowerCase() === domain,
+    );
+    if (!loaded) return null; // домен не загружен — существование не проверяем
+  }
+  const fqid = (isFqid ? r : `${domainId}/${r}`).toLowerCase();
+  return index.entitiesByFqid[fqid] ? null : r;
+}
+
+function checkEntityReferences(
+  lines: string[],
+  emit: EmitFn,
+  index: ModelIndex | null,
+  domainId: string,
+  localIds?: Set<string>,
+): void {
+  const checkRef = (raw: string, line: number, code: string, what: string) => {
+    const missing = unknownEntityRef(index, domainId, raw, localIds);
+    if (!missing) return;
+    emit(`«${missing}» — сущность не найдена (${what})`, line, code, "warning");
+  };
+
+  const sec = findTopSection(lines, "entities");
+  if (!sec) return;
+  const entities = collectItems(lines, sec);
+
+  for (const entity of entities) {
+    // inherits: скаляр, inline-массив или блочный массив
+    const inh = entity.fields.get("inherits");
+    if (inh) {
+      const v = inh.value.trim();
+      if (v.startsWith("[")) {
+        v.replace(/[\[\]]/g, "").split(",").forEach((p) => checkRef(p, inh.lineIdx, "entity/inherits-unknown", "inherits"));
+      } else if (v && !v.startsWith("-")) {
+        checkRef(v, inh.lineIdx, "entity/inherits-unknown", "inherits");
+      } else if (!v) {
+        // блочная форма inherits:\n  - Foo — разбираем только дочерние элементы
+        collectNestedItems(lines, entity, "inherits").forEach((child) =>
+          checkRef(child.id, child.startIdx, "entity/inherits-unknown", "inherits"),
+        );
+      }
+    }
+
+    // entity у Reference-атрибутов (включая Array с itemDataType: Reference)
+    collectNestedItems(lines, entity, "attributes").forEach((attr) => {
+      const dt = attr.fields.get("dataType")?.value;
+      const itemDt = attr.fields.get("itemDataType")?.value;
+      const isRef = dt === "Reference" || (dt === "Array" && itemDt === "Reference");
+      if (!isRef) return;
+      const ent = attr.fields.get("entity");
+      if (!ent) return; // отсутствие entity ловит checkAttribute
+      const v = ent.value.trim();
+      if (v.startsWith("[")) {
+        v.replace(/[\[\]]/g, "").split(",").forEach((p) => checkRef(p, ent.lineIdx, "attribute/reference-unknown-entity", "entity атрибута Reference"));
+      } else {
+        checkRef(v, ent.lineIdx, "attribute/reference-unknown-entity", "entity атрибута Reference");
+      }
+    });
+  }
+}
+
 // ─── Публичная функция ─────────────────────────────────────────────
 
 export function applySemanticValidators(
@@ -749,18 +870,26 @@ export function applySemanticValidators(
     });
   };
 
+  // id сущностей текущего документа — новые сущности (ещё не в индексе модели)
+  // не должны флагаться как несуществующие по локальным ссылкам.
+  const localIds = new Set<string>();
+  try {
+    const entSec = findTopSection(lines, "entities");
+    if (entSec) collectItems(lines, entSec).forEach((e) => localIds.add(e.id.toLowerCase()));
+  } catch { /* ignore */ }
+
   try {
     checkAllAttributes(lines, emit);
   } catch (e) {
     console.warn("[sem/attr]", e);
   }
   try {
-    checkLinkages(lines, emit);
+    checkLinkages(lines, emit, index, domainId, localIds);
   } catch (e) {
     console.warn("[sem/link]", e);
   }
   try {
-    checkActions(lines, emit, index, domainId);
+    checkActions(lines, emit, index, domainId, localIds);
   } catch (e) {
     console.warn("[sem/act]", e);
   }
@@ -788,6 +917,11 @@ export function applySemanticValidators(
     checkLabels(lines, emit, index, domainId);
   } catch (e) {
     console.warn("[sem/lbl]", e);
+  }
+  try {
+    checkEntityReferences(lines, emit, index, domainId, localIds);
+  } catch (e) {
+    console.warn("[sem/ref]", e);
   }
 
   monaco.editor.setModelMarkers(model, "semantic-validator", markers);

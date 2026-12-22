@@ -131,7 +131,7 @@ export const AttributeForm: FC<Props> = ({
         commit((d) => changeAttributeType(d, ownerType, ownerId, attribute.id, next));
     };
 
-    const noReadonly = hideReadonly || attribute.dataType === 'Counter' || attribute.dataType === 'Identifier';
+    const noReadonly = hideReadonly;
     const consCount = attribute.constraints?.length ?? 0;
 
     const groupedUsages = useMemo(() => {

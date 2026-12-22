@@ -18,6 +18,7 @@ import type {
   UiRuleSchema,
   UiPresetSchema,
   MixinSchema,
+  DomainWidgetSchema,
   ElementKey,
   PathMap,
   TreeSchema,
@@ -205,6 +206,16 @@ export function parseDomainSchema(doc: YamlDocument): ParsedDomain {
     pathMap.set(`mixin:${raw.id}`, path);
   });
 
+  // ---- Доменные виджеты (widgets) ----
+  const widgets: DomainWidgetSchema[] = [];
+  arr<unknown>(["widgets"]).forEach((_, i) => {
+    const path: YamlPath = ["widgets", i];
+    const raw = get<Record<string, unknown>>(path);
+    if (!raw || typeof raw.id !== "string") return;
+    widgets.push(parseDomainWidgetItem(raw, path));
+    pathMap.set(`widget:${raw.id}`, path);
+  });
+
   // ---- Trees / TransitiveLinkages / ExchangeSettings — L2 ----
   // ---- Trees ----
   const trees: TreeSchema[] = [];
@@ -250,6 +261,7 @@ export function parseDomainSchema(doc: YamlDocument): ParsedDomain {
     uiRules,
     uiPresets,
     mixins,
+    widgets,
     exchangeSettings,
   };
 
@@ -860,6 +872,18 @@ function parseSequenceItem(raw: Record<string, unknown>, path: YamlPath) {
   };
 }
 
+function parseDomainWidgetItem(raw: Record<string, unknown>, path: YamlPath) {
+  return {
+    path,
+    id: String(raw.id),
+    type: str(raw.type) || "card",
+    action: str(raw.action),
+    icon: str(raw.icon),
+    label: str(raw.label),
+    description: str(raw.description),
+  };
+}
+
 function parseMixinItem(raw: Record<string, unknown>, path: YamlPath) {
   return {
     path,
@@ -1209,6 +1233,9 @@ export function parseSectionItem(
     case "mixins":
       pathMap.set(`mixin:${raw.id}`, path);
       return parseMixinItem(raw, path);
+    case "widgets":
+      pathMap.set(`widget:${raw.id}`, path);
+      return parseDomainWidgetItem(raw, path);
     default: return null;
   }
 }

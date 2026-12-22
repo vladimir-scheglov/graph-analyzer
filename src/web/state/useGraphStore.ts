@@ -363,6 +363,8 @@ export interface GraphState {
   setUiRulesAnalyzerOpen: (v: boolean) => void;
   rqlMapOpen: boolean;
   setRqlMapOpen: (v: boolean) => void;
+  rqlSandboxOpen: boolean;
+  setRqlSandboxOpen: (v: boolean) => void;
   actionCatalogOpen: boolean;
   setActionCatalogOpen: (v: boolean) => void;
   mixinMapOpen: boolean;
@@ -436,6 +438,9 @@ export interface GraphState {
   /** true — в открытом YAML-редакторе есть несохранённые изменения. */
   yamlViewerDirty: boolean;
   setYamlViewerDirty: (v: boolean) => void;
+  /** Живой индекс открытого в редакторе домена (текущий YAML, не кэш /api/model). */
+  yamlViewerLiveIndex: ModelIndex | null;
+  setYamlViewerLiveIndex: (v: ModelIndex | null) => void;
   modelVersion: number;
   bumpModelVersion: () => void;
 
@@ -469,6 +474,9 @@ export interface GraphState {
   setGenerateSchemaDomainId: (v: string | null) => void;
   generateSchemaEntityId: string | null;
   setGenerateSchemaEntityId: (v: string | null) => void;
+  /** Снапшот YAML редактора на момент открытия модалки генерации (для /api/generate). */
+  generateSchemaSourceYaml: string | null;
+  setGenerateSchemaSourceYaml: (v: string | null) => void;
 
   yamlViewerPendingManifest: {
     domainId: string;
@@ -535,6 +543,8 @@ export interface GraphState {
   /** Предустановка: только этот домен (lowercase). null = все. */
   piiInitialDomain: string | null;
   setPiiInitialDomain: (v: string | null) => void;
+  lintInitialDomain: string | null;
+  setLintInitialDomain: (v: string | null) => void;
   /** Предустановка: только эта severity. null = все. */
   piiInitialSeverity: "critical" | "high" | "medium" | "low" | null;
   setPiiInitialSeverity: (
@@ -724,6 +734,8 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   setUiRulesAnalyzerOpen: (v) => set({ uiRulesAnalyzerOpen: v }),
   rqlMapOpen: false,
   setRqlMapOpen: (v) => set({ rqlMapOpen: v }),
+  rqlSandboxOpen: false,
+  setRqlSandboxOpen: (v) => set({ rqlSandboxOpen: v }),
   actionCatalogOpen: false,
   setActionCatalogOpen: (v) => set({ actionCatalogOpen: v }),
   mixinMapOpen: false,
@@ -796,6 +808,8 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   setYamlViewerPendingIssue: (v) => set({ yamlViewerPendingIssue: v }),
   yamlViewerDirty: false,
   setYamlViewerDirty: (v) => set({ yamlViewerDirty: v }),
+  yamlViewerLiveIndex: null,
+  setYamlViewerLiveIndex: (v) => set({ yamlViewerLiveIndex: v }),
   modelVersion: 0,
   bumpModelVersion: () => set((s) => ({ modelVersion: s.modelVersion + 1 })),
   viewMode: readString("dg-view-mode", "list") as ViewMode,
@@ -1206,11 +1220,14 @@ export const useGraphStore = create<GraphState>((set, get) => ({
     set({ yamlViewerPendingGeneration: v }),
 
   generateSchemaOpen: false,
-  setGenerateSchemaOpen: (v) => set({ generateSchemaOpen: v }),
+  setGenerateSchemaOpen: (v) =>
+    set(v ? { generateSchemaOpen: v } : { generateSchemaOpen: v, generateSchemaSourceYaml: null }),
   generateSchemaDomainId: null,
   setGenerateSchemaDomainId: (v) => set({ generateSchemaDomainId: v }),
   generateSchemaEntityId: null,
   setGenerateSchemaEntityId: (v) => set({ generateSchemaEntityId: v }),
+  generateSchemaSourceYaml: null,
+  setGenerateSchemaSourceYaml: (v) => set({ generateSchemaSourceYaml: v }),
   yamlViewerPendingManifest: null,
   setYamlViewerPendingManifest: (v) => set({ yamlViewerPendingManifest: v }),
   generateBatchOpen: false,
@@ -1287,6 +1304,8 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   setHealthDashboardOpen: (v) => set({ healthDashboardOpen: v }),
   piiInitialDomain: null,
   setPiiInitialDomain: (v) => set({ piiInitialDomain: v }),
+  lintInitialDomain: null,
+  setLintInitialDomain: (v) => set({ lintInitialDomain: v }),
   piiInitialSeverity: null,
   setPiiInitialSeverity: (v) => set({ piiInitialSeverity: v }),
   deletionSimulationOpen: false,

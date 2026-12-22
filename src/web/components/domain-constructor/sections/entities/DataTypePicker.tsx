@@ -13,6 +13,8 @@ const KIND_META: Record<string, { label: string; short: string; glyph: string; h
     Enum: { label: 'перечисление', short: 'enum', glyph: '≡', hue: '--ent-blue' },
     Workflow: { label: 'рабочий процесс', short: 'workflow', glyph: '⇄', hue: '--ent-violet' },
     Table: { label: 'таблица', short: 'table', glyph: '▦', hue: '--ent-orange' },
+    EnumSet: { label: 'множество перечисления', short: 'enumset', glyph: '≣', hue: '--ent-blue' },
+    KeyValue: { label: 'пары ключ-значение', short: 'keyvalue', glyph: '⚯', hue: '--ent-teal' },
 };
 
 const LINKAGE_TYPES_ALLOWED = [

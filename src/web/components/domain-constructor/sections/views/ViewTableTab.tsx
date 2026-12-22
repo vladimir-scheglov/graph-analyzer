@@ -159,7 +159,8 @@ export const ViewTableTab: FC<Props> = ({ viewId, raw }) => {
                             onClick={() => commit((d) => listRemove(d, viewId, ['table', 'sortingBy', 'columns'], i))}>×</button>
                     </div>
                 ))}
-                <Row label="По умолчанию">
+                <div className="vw-sortdefault">
+                    <span className="vw-sortdefault__label">По умолчанию</span>
                     <div className="vw-inline">
                         <RefPicker
                             value={str(def?.column)} glyph="▦" placeholder="Не задано"
@@ -171,7 +172,7 @@ export const ViewTableTab: FC<Props> = ({ viewId, raw }) => {
                             onClick={() => commit((d) => setSortingDefault(d, viewId, def?.column, def?.direction === 'desc' ? 'asc' : 'desc'))}
                         >{def?.direction === 'desc' ? '↓ убыв.' : '↑ возр.'}</button>
                     </div>
-                </Row>
+                </div>
             </SectionCard>
 
             {/* ---------- Фильтрация ---------- */}
@@ -319,7 +320,7 @@ const FilterSection: FC<{
                         <div key={i} className="vw-filterlink">
                             <div className="vw-item vw-item--wide">
                                 <Segmented
-                                    active={u?.join ? 'join' : 'linkage'}
+                                    active={u && typeof u === 'object' && 'join' in u ? 'join' : 'linkage'}
                                     onChange={(k) => commit((d) => {
                                         listSet(d, viewId, ['table', 'filter', 'linkages', 'use'], i, 'join', k === 'join' ? '' : undefined);
                                         listSet(d, viewId, ['table', 'filter', 'linkages', 'use'], i, 'linkage', k === 'linkage' ? '' : undefined);
@@ -378,6 +379,11 @@ const TreeFilterSection: FC<{ viewId: string; raw: Record<string, unknown> }> = 
         walk(tree?.hierarchy);
         return [...new Set(out)];
     }, [tree]);
+    const attrOptsFor = (ref: string) => {
+        const e = schema.entities.find((x) => fqidOf(schema, x.id) === fqidOf(schema, ref));
+        return arr(e?.attributes).map((a: any) => ({ value: str(a.id), label: str(a.name) || str(a.id), hint: str(a.id), group: 'Атрибуты', badge: str(a.dataType) }));
+    };
+    const linkageOptions = useMemo(() => schema.linkages.map((l) => ({ value: l.id, label: l.name || l.id, hint: l.id, group: 'Связи домена', badge: l.type })), [schema.linkages]);
 
     return (
         <SectionCard
@@ -405,17 +411,49 @@ const TreeFilterSection: FC<{ viewId: string; raw: Record<string, unknown> }> = 
                                 active={str(f?.attributes?.type) || 'all'}
                                 onChange={(k) => commit((d) => updateViewPath(d, viewId, ['table', 'filter', i, 'attributes'],
                                     k === 'all' ? { type: 'all' } : { type: 'specific', use: arr(f?.attributes?.use) }))}
-                                tabs={[{ key: 'all', label: 'Все' }, { key: 'specific', label: 'Выбранные' }]}
+                                tabs={[{ key: 'all', label: 'Все' }, { key: 'specific', label: 'Выбранные', count: arr(f?.attributes?.use).length || null }]}
                             />
                         </Row>
+                        {str(f?.attributes?.type) === 'specific' && (
+                            <div className="vw-sub">
+                                {arr(f?.attributes?.use).map((u: any, k: number) => (
+                                    <div key={k} className="vw-item">
+                                        <div className="vw-item__pick">
+                                            <RefPicker value={str(u?.attribute)} options={attrOptsFor(str(f?.entity))} glyph="▦" placeholder="Атрибут"
+                                                onChange={(v) => commit((d) => listSet(d, viewId, ['table', 'filter', i, 'attributes', 'use'], k, 'attribute', v))} />
+                                        </div>
+                                        <button className="ent-iconbtn ent-iconbtn--danger"
+                                            onClick={() => commit((d) => listRemove(d, viewId, ['table', 'filter', i, 'attributes', 'use'], k))}>×</button>
+                                    </div>
+                                ))}
+                                <button className="ent-btn ent-btn--sm"
+                                    onClick={() => commit((d) => { listAdd(d, viewId, ['table', 'filter', i, 'attributes', 'use'], { attribute: '' }); })}>+ Атрибут</button>
+                            </div>
+                        )}
                         <Row label="Связи">
                             <Segmented
                                 active={str(f?.linkages?.type) || 'all'}
                                 onChange={(k) => commit((d) => updateViewPath(d, viewId, ['table', 'filter', i, 'linkages'],
                                     k === 'all' ? { type: 'all' } : { type: 'specific', use: arr(f?.linkages?.use) }))}
-                                tabs={[{ key: 'all', label: 'Все' }, { key: 'specific', label: 'Выбранные' }]}
+                                tabs={[{ key: 'all', label: 'Все' }, { key: 'specific', label: 'Выбранные', count: arr(f?.linkages?.use).length || null }]}
                             />
                         </Row>
+                        {str(f?.linkages?.type) === 'specific' && (
+                            <div className="vw-sub">
+                                {arr(f?.linkages?.use).map((u: any, k: number) => (
+                                    <div key={k} className="vw-item">
+                                        <div className="vw-item__pick">
+                                            <RefPicker value={str(u?.linkage)} options={linkageOptions} glyph="⇄" placeholder="Связь"
+                                                onChange={(v) => commit((d) => listSet(d, viewId, ['table', 'filter', i, 'linkages', 'use'], k, 'linkage', v))} />
+                                        </div>
+                                        <button className="ent-iconbtn ent-iconbtn--danger"
+                                            onClick={() => commit((d) => listRemove(d, viewId, ['table', 'filter', i, 'linkages', 'use'], k))}>×</button>
+                                    </div>
+                                ))}
+                                <button className="ent-btn ent-btn--sm"
+                                    onClick={() => commit((d) => { listAdd(d, viewId, ['table', 'filter', i, 'linkages', 'use'], { linkage: '' }); })}>+ Связь</button>
+                            </div>
+                        )}
                     </div>
                 </div>
             ))}

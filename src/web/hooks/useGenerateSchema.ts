@@ -59,6 +59,9 @@ export function useGenerateSchema({
   enabled,
 }: UseGenerateSchemaParams): State & { reload: () => void } {
   const modelVersion = useGraphStore((s) => s.modelVersion);
+  // Снапшот YAML редактора на момент открытия модалки: генерация должна
+  // отражать текущий документ (новые/удалённые сущности), а не кэш сервера.
+  const sourceYaml = useGraphStore((s) => s.generateSchemaSourceYaml);
   const [state, setState] = useState<State>({
     result: null,
     loading: false,
@@ -72,6 +75,7 @@ export function useGenerateSchema({
     const isDomain = isDomainScopeProfile(profile as any);
     const body: any = { domainId, profile, options };
     if (!isDomain) body.entityId = entityId;
+    if (sourceYaml) body.yaml = sourceYaml;
 
     if (!enabled || !domainId) return;
     if (!isDomain && !entityId) return;
@@ -104,7 +108,7 @@ export function useGenerateSchema({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, domainId, entityId, profile, optionsKey, modelVersion, tick]);
+  }, [enabled, domainId, entityId, profile, optionsKey, modelVersion, tick, sourceYaml]);
 
   const reload = useCallback(() => setTick((v) => v + 1), []);
   return { ...state, reload };

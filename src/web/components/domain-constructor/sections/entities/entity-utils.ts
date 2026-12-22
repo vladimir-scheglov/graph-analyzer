@@ -220,6 +220,8 @@ export const ALL_DATA_TYPES = [
   "Automation",
   "Configuration",
   "Variable",
+  "EnumSet",
+  "KeyValue",
 ];
 
 export const ARRAY_ITEM_TYPES = [

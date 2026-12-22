@@ -13,6 +13,7 @@ import {
   type ResolvedTreeNode,
 } from "./tree-model";
 import { cardTitle } from "../actions/action-model";
+import { applyUiKit, defaultUiKitDraft, planUiKit } from "../actions/entity-ui-kit";
 
 export type TreeViewVariant = "merged" | "splitted";
 export type OrderingMode = "off" | "simple" | "multi";
@@ -91,6 +92,7 @@ export interface TreeViewDraft {
   actionWidgets: string[];
   entityViews: Record<string, string>;
   openAfter: boolean;
+  generateLeafKit: boolean;
 }
 
 export interface PlannedColumn {
@@ -233,7 +235,7 @@ export function defaultDraft(
     nodeChunkSize: 20,
     ordering: tree.type === "orderable" ? "simple" : "off",
     showLeaf: false,
-    reloadOnExpand: false,
+    reloadOnExpand: true,
     reloadStrategy: "smart",
     selection: true,
     pagingSizes: [20, 50, 100],
@@ -252,6 +254,7 @@ export function defaultDraft(
     actionWidgets: [],
     entityViews: {},
     openAfter: true,
+    generateLeafKit: false,
   };
 }
 
@@ -653,7 +656,7 @@ export function planTreeView(
   };
   if (draft.ordering !== "off" && tree.type === "orderable")
     view.ordering = draft.ordering;
-  if (draft.reloadOnExpand) view.reloadOnExpand = true;
+  if (!draft.reloadOnExpand) view.reloadOnExpand = false;
   if (draft.reloadStrategy !== "smart")
     view.reloadStrategy = draft.reloadStrategy;
 
@@ -715,7 +718,8 @@ export function applyTreeView(
   doc: YamlDocument,
   treeId: string,
   plan: TreeViewPlan,
-): { viewId: string; listId: string | null; rulesAdded: number } {
+  leafKit?: { schema: DomainSchema; modelIndex: ModelIndexLike; leafFqid: string },
+): { viewId: string; listId: string | null; rulesAdded: number; leafKitActions: number } {
   const trees = doc.get(["trees"]);
   const ti = Array.isArray(trees)
     ? trees.findIndex((t: any) => t?.id === treeId)
@@ -739,7 +743,19 @@ export function applyTreeView(
     listId = String(plan.listView.id);
   }
   doc.appendToArray(["views"], plan.view);
-  return { viewId: String(plan.view.id), listId, rulesAdded };
+
+  // Паритет с комплектом UI сущности: формы/карточки/связи-вкладки для листового узла.
+  let leafKitActions = 0;
+  if (leafKit?.leafFqid) {
+    const entity = entityInfo(leafKit.schema, leafKit.modelIndex, leafKit.leafFqid).id || shortRef(leafKit.leafFqid);
+    const kd = defaultUiKitDraft(leafKit.schema, leafKit.modelIndex, entity);
+    const kp = planUiKit(leafKit.schema, leafKit.modelIndex, doc, kd);
+    if (!kp.issues.some((i) => i.severity === "error")) {
+      leafKitActions = applyUiKit(doc, kd, kp, leafKit.schema, leafKit.modelIndex).actions;
+    }
+  }
+
+  return { viewId: String(plan.view.id), listId, rulesAdded, leafKitActions };
 }
 
 // ============ YAML превью ============

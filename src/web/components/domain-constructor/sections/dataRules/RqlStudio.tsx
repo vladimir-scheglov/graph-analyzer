@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { cx } from "../entities/ui";
 import { Icon } from "../../ui/icons";
 import { toast } from "../../ui/toast";
@@ -145,7 +145,7 @@ export function completionAt(text: string, offset: number, ctx: RqlContextInfo):
             return { items, from: at };
         }
         pushAttrs(ctx.entityAttrs, prefix, ctx.ruleEntity ?? "Сущность правила");
-        if (!items.length) { pushAttrs(SYS_ATTRS, prefix, "Системные"); return { items, from: at, note: "атрибуты сущности не заданы" }; }
+        pushAttrs(SYS_ATTRS.filter((a) => !ctx.entityAttrs.some((x) => low(x.id) === low(a.id))), prefix, "Системные");
         return { items, from: at };
     }
 
@@ -156,9 +156,9 @@ export function completionAt(text: string, offset: number, ctx: RqlContextInfo):
         const domainId = c.domainArg || current;
         const entry = ctx.catalog?.domains.get(low(domainId));
         if (traversal && c.argIndex === 1) {
-            const pool = fnLow.startsWith("join") ? [...(entry?.linkages.values() ?? [])] : [...(entry?.entities.values() ?? []), ...(entry?.linkages.values() ?? [])];
+            const pool = [...(entry?.entities.values() ?? []), ...(entry?.linkages.values() ?? [])];
             for (const s of pool) if (hit(s.id)) items.push({ label: `@${s.id}`, insert: `@${s.id}`, detail: s.kind === "linkage" ? `Связь · ${s.side1} ↔ ${s.side2}` : "Сущность", group: `Домен ${domainId || "current"}`, kind: "alias" });
-            if (!items.length && !entry) for (const id of (fnLow.startsWith("join") ? ctx.linkages : ctx.entities)) if (hit(id)) items.push({ label: `@${id}`, insert: `@${id}`, detail: "Текущий домен", group: "Текущий домен", kind: "alias" });
+            if (!items.length && !entry) for (const id of [...ctx.entities, ...ctx.linkages]) if (hit(id)) items.push({ label: `@${id}`, insert: `@${id}`, detail: "Текущий домен", group: "Текущий домен", kind: "alias" });
             return { items, from: at, note: entry ? undefined : `домен ${domainId} не в кэше` };
         }
         if (traversal && c.argIndex >= 2) {
@@ -310,14 +310,18 @@ function ensureLanguage(m: any) {
             const startPos = model.getPositionAt(Math.max(0, Math.min(set.from, offset)));
             const K = m.languages.CompletionItemKind;
             return {
-                suggestions: set.items.map((s, i) => ({
-                    label: s.label,
-                    kind: s.kind === "fn" ? K.Function : s.kind === "alias" ? K.Variable : s.kind === "attr" ? K.Field : K.Value,
-                    insertText: parseTemplate(s.insert).text, filterText: s.label, insertTextRules: 0,
-                    detail: s.detail, documentation: { value: `**${s.group}**\n\n${s.detail}` },
-                    range: { startLineNumber: startPos.lineNumber, startColumn: startPos.column, endLineNumber: position.lineNumber, endColumn: position.column },
-                    sortText: String(i).padStart(4, "0"), preselect: i === 0,
-                })),
+                suggestions: set.items.map((s, i) => {
+                    const preview = s.skeleton ? s.insert : parseTemplate(s.insert).text;
+                    return {
+                        label: s.label,
+                        kind: s.kind === "fn" ? K.Function : s.kind === "alias" ? K.Variable : s.kind === "attr" ? K.Field : K.Value,
+                        insertText: parseTemplate(s.insert).text, filterText: s.label, insertTextRules: 0,
+                        detail: s.detail,
+                        documentation: { value: `**${s.group}** · ${s.detail}\n\nВставится:\n\`\`\`\n${preview}\n\`\`\`` },
+                        range: { startLineNumber: startPos.lineNumber, startColumn: startPos.column, endLineNumber: position.lineNumber, endColumn: position.column },
+                        sortText: String(i).padStart(4, "0"), preselect: i === 0,
+                    };
+                }),
             };
         },
     });
@@ -384,7 +388,8 @@ function ensureLanguage(m: any) {
                     return { range, contents: md };
                 }
                 if (rootLow === "doc") {
-                    const attr = ctx.entityAttrs.find((a) => low(a.id) === low(head));
+                    const attr = ctx.entityAttrs.find((a) => low(a.id) === low(head))
+                        ?? SYS_ATTRS.find((a) => low(a.id) === low(head));
                     md.push({ value: `**@doc.${mm[2]}** · сущность правила \`${ctx.ruleEntity ?? "—"}\`` });
                     md.push({ value: attr ? fmtType(attr) : "⚠ Атрибут не найден" });
                     return { range, contents: md };
@@ -450,9 +455,91 @@ const readPrefs = (): Prefs => {
     } catch { return DEF; }
 };
 
-type RailTab = "fields" | "build" | "library" | "scope";
+type RailTab = "fields" | "build" | "library" | "scope" | "syntax" | "history";
 type BuildMode = "condition" | "chain" | "function";
 interface Hop { id: number; linkage: string; target: string; side: 1 | 2; }
+
+// ---- История выражений (localStorage) ----
+interface HistItem { expr: string; ts: number; fav: boolean }
+const HIST_KEY = "dg-rql-history";
+function loadHistory(): HistItem[] {
+    try { const v = JSON.parse(localStorage.getItem(HIST_KEY) || "[]"); return Array.isArray(v) ? v : []; }
+    catch { return []; }
+}
+function saveHistory(items: HistItem[]): void {
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(items.slice(0, 60))); } catch { /* ignore */ }
+}
+
+/** Searchable-комбобокс для пикеров построителя цепочек. */
+function Combobox({ options, value, onChange, placeholder }: {
+    options: Array<{ value: string; label: string; hint?: string }>;
+    value: string;
+    onChange: (v: string) => void;
+    placeholder: string;
+}) {
+    const [q, setQ] = useState("");
+    const [open, setOpen] = useState(false);
+    const [active, setActive] = useState(0);
+    const ref = useRef<HTMLDivElement>(null);
+    const filtered = useMemo(() => {
+        const ql = q.trim().toLowerCase();
+        const score = (o: { value: string; label: string; hint?: string }): number => {
+            if (!ql) return 0;
+            const v = o.value.toLowerCase(), l = o.label.toLowerCase(), h = (o.hint ?? "").toLowerCase();
+            if (v === ql || l === ql) return 0;
+            if (v.startsWith(ql) || l.startsWith(ql)) return 1;
+            if (h.startsWith(ql)) return 2;
+            if (v.includes(ql) || l.includes(ql)) return 3;
+            if (h.includes(ql)) return 4;
+            return 9;
+        };
+        return options
+            .map((o) => ({ o, s: score(o) }))
+            .filter((x) => x.s < 9)
+            .sort((a, b) => a.s - b.s || a.o.label.localeCompare(b.o.label, "en"))
+            .slice(0, 60)
+            .map((x) => x.o);
+    }, [options, q]);
+    useEffect(() => setActive(0), [q]);
+    useEffect(() => {
+        if (!open) return;
+        const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+        document.addEventListener("mousedown", onDown, true);
+        return () => document.removeEventListener("mousedown", onDown, true);
+    }, [open]);
+    const sel = options.find((o) => o.value === value);
+    return (
+        <div className="rs-combo" ref={ref}>
+            <input
+                className="rs-inp rs-combo__inp"
+                value={open ? q : (sel?.label ?? value)}
+                placeholder={placeholder}
+                onFocus={() => { setOpen(true); setQ(""); }}
+                onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+                onKeyDown={(e) => {
+                    if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => Math.min(i + 1, filtered.length - 1)); }
+                    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+                    else if (e.key === "Enter") { const o = filtered[active]; if (o) { e.preventDefault(); onChange(o.value); setOpen(false); } }
+                    else if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+                }}
+            />
+            {open && (
+                <div className="rs-combo__list">
+                    {filtered.length === 0 && <div className="rs-combo__empty">Ничего не найдено</div>}
+                    {filtered.map((o, i) => (
+                        <button key={o.value} type="button"
+                            className={cx("rs-combo__opt", i === active && "active", o.value === value && "sel")}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => { onChange(o.value); setOpen(false); }}
+                            onMouseEnter={() => setActive(i)}>
+                            <span>{o.label}</span>{o.hint && <em>{o.hint}</em>}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
 
 export interface RqlStudioProps {
     value: string;
@@ -466,9 +553,11 @@ export interface RqlStudioProps {
     compact?: boolean;
     /** Сразу забрать фокус в редактор студии (для модалки песочницы). */
     autoFocus?: boolean;
+    /** Скрыть собственные кнопки «Копировать»/«Закрыть» — их даёт внешний тулбар модалки. */
+    hideWindowButtons?: boolean;
 }
 
-export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "RQL-выражение", expect = "condition", onClose, onExpand, expanded, compact, autoFocus }) => {
+export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "RQL-выражение", expect, onClose, onExpand, expanded, compact, autoFocus, hideWindowButtons }) => {
     const effCtx = useMemo<RqlContextInfo>(() => ({ ...ctx, expect }), [ctx, expect]);
     const [prefs, setPrefs] = useState<Prefs>(readPrefs);
     const [monaco, setMonaco] = useState<any>(() => (window as any).monaco ?? null);
@@ -485,6 +574,28 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
     const [chainProjection, setChainProjection] = useState("array_agg");
     const [chainWhere, setChainWhere] = useState(true);
     const [hops, setHops] = useState<Hop[]>([]);
+    const [chainMode, setChainMode] = useState<"manual" | "path">("manual");
+    const [pathTarget, setPathTarget] = useState("");
+    const [pathDepth, setPathDepth] = useState(4);
+    const [history, setHistory] = useState<HistItem[]>(() => loadHistory());
+
+    const pushHistory = useCallback((expr: string) => {
+        const e = expr.trim();
+        if (e.length < 3) return;
+        setHistory((prev) => {
+            const fav = prev.find((h) => h.expr === e)?.fav ?? false;
+            const next = [{ expr: e, ts: Date.now(), fav }, ...prev.filter((h) => h.expr !== e)].slice(0, 60);
+            saveHistory(next);
+            return next;
+        });
+    }, []);
+    const toggleFav = useCallback((expr: string) => {
+        setHistory((prev) => { const next = prev.map((h) => h.expr === expr ? { ...h, fav: !h.fav } : h); saveHistory(next); return next; });
+    }, []);
+    const removeHist = useCallback((expr: string) => {
+        setHistory((prev) => { const next = prev.filter((h) => h.expr !== expr); saveHistory(next); return next; });
+    }, []);
+    const clearHist = useCallback(() => { setHistory(() => { saveHistory([]); return []; }); }, []);
     const [caretTick, setCaretTick] = useState(0);
     const [stopInfo, setStopInfo] = useState<{ active: number; total: number; mirrors: number } | null>(null);
     const [snippetGroup, setSnippetGroup] = useState("all");
@@ -542,7 +653,18 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
         const st = stopsRef.current;
         if (!st) return false;
         const next = st.active + dir;
-        if (next < 0 || next >= st.groups.length) { clearStops(); return false; }
+        if (next < 0 || next >= st.groups.length) {
+            // Выход из сниппета: курсор за границу последнего/первого параметра.
+            // Возвращаем true, чтобы Tab не вставлял символ табуляции в параметр.
+            const r = st.groups[st.active]?.ranges[0];
+            const ed = edRef.current; const model = ed?.getModel();
+            clearStops();
+            if (ed && model && r) {
+                const pos = model.getPositionAt(Math.max(0, dir === 1 ? r.end : r.start));
+                ed.setPosition(pos); ed.focus();
+            }
+            return true;
+        }
         selectStop(next);
         return true;
     }, [clearStops, selectStop]);
@@ -570,6 +692,21 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
         const model = ed.getModel();
         if (model) CTX_BY_URI.set(model.uri.toString(), ctxRef.current);
         if (autoFocus) ed.focus();
+
+        // Monaco 0.52: панель описания подсказок скрыта по умолчанию — раскрываем
+        // её (как в YAML-редакторе) и удерживаем раскрытой при появлении подсказок.
+        const applyDetailsVisible = () => {
+            const ctrl: any = ed.getContribution?.("editor.contrib.suggestController");
+            const w = ctrl?.widget?.value;
+            if (w && typeof w._setDetailsVisible === "function") w._setDetailsVisible(true);
+        };
+        let detailsTries = 0;
+        const detailsTimer = window.setInterval(() => {
+            applyDetailsVisible();
+            const ctrl: any = ed.getContribution?.("editor.contrib.suggestController");
+            if (ctrl?.widget?.value || ++detailsTries > 40) window.clearInterval(detailsTimer);
+        }, 100);
+        const detailsContentSub = ed.onDidChangeModelContent(applyDetailsVisible);
 
         const contentSub = ed.onDidChangeModelContent((e: any) => {
             if (applying.current || mirroring.current) return;
@@ -607,6 +744,7 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
         });
         requestAnimationFrame(() => ed.layout());
         return () => {
+            window.clearInterval(detailsTimer); detailsContentSub.dispose();
             contentSub.dispose(); caretSub.dispose();
             if (model) { CTX_BY_URI.delete(model.uri.toString()); monaco.editor.setModelMarkers(model, "rql-studio", []); }
             ed.dispose(); edRef.current = null;
@@ -704,9 +842,10 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
             ed.focus();
         }
         onChangeRef.current(parsed.text);
+        pushHistory(parsed.text);
         if (parsed.groups.length) window.setTimeout(() => armStops(parsed.groups), 0);
         else clearStops();
-    }, [armStops, clearStops]);
+    }, [armStops, clearStops, pushHistory]);
 
     const acceptVisibleSuggestion = useCallback(() => {
         const host = hostRef.current; const ed = edRef.current;
@@ -877,39 +1016,117 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
     const chainDom = ctx.catalog?.domains.get(low(chainDomain || (ctx.currentDomain ?? "")));
     const chainEntities = useMemo(() => [...(chainDom?.entities.values() ?? [])], [chainDom]);
     const chainLinkages = useMemo(() => [...(chainDom?.linkages.values() ?? [])], [chainDom]);
-    const hopLinkages = (from: string) => chainLinkages.filter((l) => !from || localPart(l.side1) === localPart(from) || localPart(l.side2) === localPart(from));
+    // Связи всех доменов каталога — для ручных звеньев (кросс-доменные цепочки).
+    const allLinkages = useMemo(() => {
+        const out: Array<{ id: string; name: string; side1?: string; side2?: string; domain: string }> = [];
+        for (const d of ctx.catalog?.domains.values() ?? [])
+            for (const l of d.linkages.values()) out.push({ id: l.id, name: l.name, side1: l.side1, side2: l.side2, domain: d.id });
+        return out;
+    }, [ctx.catalog]);
+    const allEntities = useMemo(() => {
+        const out: Array<{ id: string; name: string; domain: string }> = [];
+        for (const d of ctx.catalog?.domains.values() ?? [])
+            for (const e of d.entities.values()) out.push({ id: e.id, name: e.name, domain: d.id });
+        return out;
+    }, [ctx.catalog]);
+    const findLinkage = (id: string) =>
+        allLinkages.find((l) => l.id === id && l.domain === (chainDomain || ctx.currentDomain)) ??
+        allLinkages.find((l) => l.id === id);
+    // Сохраняем регистр идентификатора сущности (localPart приводит к lower-case).
+    const rawLocal = (ref: unknown): string => {
+        const s = String(ref ?? "");
+        return s.includes("/") ? s.slice(s.indexOf("/") + 1) : s;
+    };
+    const domainPart = (ref: unknown): string => {
+        const s = String(ref ?? "");
+        return s.includes("/") ? s.slice(0, s.indexOf("/")) : "";
+    };
+    const hopLinkages = (from: string) => allLinkages.filter((l) => !from || localPart(l.side1) === localPart(from) || localPart(l.side2) === localPart(from));
     const autoSide = (id: string, from: string): 1 | 2 => {
-        const l = chainLinkages.find((x) => x.id === id);
+        const l = findLinkage(id);
         return l && localPart(l.side1) === localPart(from) ? 1 : 2;
     };
     const otherSide = (id: string, side: 1 | 2) => {
-        const l = chainLinkages.find((x) => x.id === id);
+        const l = findLinkage(id);
         return side === 1 ? (l?.side2 ?? "") : (l?.side1 ?? "");
     };
     const chainText = useMemo(() => {
         if (!chainSource || !hops.length) return "";
         const dom = chainDomain || ctx.currentDomain || "current";
-        const d = `'${dom === ctx.currentDomain ? "current" : dom}'`;
+        const domRef = (dm: string) => `'${dm === ctx.currentDomain ? "current" : dm}'`;
+        const d = domRef(dom);
         const last = `t${hops.length}`;
-        const lines = [`SELECT ${chainProjection === "array_agg" ? `array_agg(@${last}.id)` : `@${last}.id`}`, `FROM(${d}, @${chainSource}, @s)`];
+        // Элементы списка SELECT (проекция, FROM, JOIN…) разделяются запятыми;
+        // WHERE — отдельная клауза без запятой (SQL-подобный синтаксис RQL).
+        const selectItems = [chainProjection === "array_agg" ? `array_agg(@${last}.id)` : `@${last}.id`, `FROM(${d}, @${chainSource}, @s)`];
         let prev = "s";
         hops.forEach((h, i) => {
             if (!h.linkage) return;
             const la = `l${i + 1}`; const ta = `t${i + 1}`;
-            lines.push(`JOIN(${d}, @${h.linkage}, @${la}, on(eq(@${la}.side${h.side}, @${prev}.id)))`);
-            const target = h.target || localPart(otherSide(h.linkage, h.side));
-            if (target) lines.push(`JOIN(${d}, @${target}, @${ta}, on(eq(@${ta}.id, @${la}.side${h.side === 1 ? 2 : 1})))`);
+            const otherFqid = otherSide(h.linkage, h.side);
+            const target = h.target || rawLocal(otherFqid);
+            // Домен связи и целевой сущности — из самой связи/стороны (кросс-доменные).
+            const linkDom = findLinkage(h.linkage)?.domain ?? dom;
+            const targetDom = domainPart(otherFqid) || linkDom;
+            selectItems.push(`JOIN(${domRef(linkDom)}, @${h.linkage}, @${la}, on(eq(@${la}.side${h.side}, @${prev}.id)))`);
+            if (target) selectItems.push(`JOIN(${domRef(targetDom)}, @${target}, @${ta}, on(eq(@${ta}.id, @${la}.side${h.side === 1 ? 2 : 1})))`);
             prev = target ? ta : la;
         });
-        if (chainWhere) lines.push(`WHERE @s.id = @doc.id`);
-        return lines.join("\n");
-    }, [chainSource, hops, chainDomain, chainProjection, chainWhere, ctx.currentDomain, chainLinkages]);
+        const where = chainWhere ? `\nWHERE @s.id = @doc.id` : "";
+        return `SELECT ${selectItems.join(",\n")}${where}`;
+    }, [chainSource, hops, chainDomain, chainProjection, chainWhere, ctx.currentDomain, allLinkages]);
 
     const addHop = () => {
-        const from = hops.length ? (hops[hops.length - 1].target || localPart(otherSide(hops[hops.length - 1].linkage, hops[hops.length - 1].side))) : chainSource;
+        const from = hops.length ? (hops[hops.length - 1].target || rawLocal(otherSide(hops[hops.length - 1].linkage, hops[hops.length - 1].side))) : chainSource;
         const first = hopLinkages(from)[0];
         const side = first ? autoSide(first.id, from) : 1;
-        setHops((p) => [...p, { id: hopId.current++, linkage: first?.id ?? "", target: first ? localPart(otherSide(first.id, side)) : "", side }]);
+        setHops((p) => [...p, { id: hopId.current++, linkage: first?.id ?? "", target: first ? rawLocal(otherSide(first.id, side)) : "", side }]);
+    };
+
+    // ---- Подбор пути A→B по связям домена ----
+    interface PathHop { linkage: string; side: 1 | 2; from: string; to: string }
+    const foundPaths = useMemo<PathHop[][]>(() => {
+        if (chainMode !== "path" || !chainSource || !pathTarget || low(chainSource) === low(pathTarget)) return [];
+        // Ключи — lower-case для сопоставления, значения — оригинальный регистр.
+        const rawByLower = new Map<string, string>();
+        for (const e of chainEntities) rawByLower.set(low(e.id), e.id);
+        const adj = new Map<string, Array<{ linkage: string; side: 1 | 2; toKey: string; toRaw: string }>>();
+        for (const l of chainLinkages) {
+            const a = localPart(l.side1), b = localPart(l.side2);
+            const aRaw = rawLocal(l.side1), bRaw = rawLocal(l.side2);
+            if (!a || !b || a === b) continue;
+            if (!rawByLower.has(a)) rawByLower.set(a, aRaw);
+            if (!rawByLower.has(b)) rawByLower.set(b, bRaw);
+            if (!adj.has(a)) adj.set(a, []);
+            if (!adj.has(b)) adj.set(b, []);
+            adj.get(a)!.push({ linkage: l.id, side: 1, toKey: b, toRaw: bRaw });
+            adj.get(b)!.push({ linkage: l.id, side: 2, toKey: a, toRaw: aRaw });
+        }
+        const startKey = low(chainSource), targetKey = low(pathTarget);
+        const out: PathHop[][] = [];
+        const visited = new Set<string>([startKey]);
+        const path: PathHop[] = [];
+        const dfs = (nodeKey: string, depth: number) => {
+            if (out.length >= 6) return;
+            if (nodeKey === targetKey) { out.push(path.slice()); return; }
+            if (depth >= pathDepth) return;
+            for (const e of adj.get(nodeKey) ?? []) {
+                if (visited.has(e.toKey)) continue;
+                visited.add(e.toKey);
+                path.push({ linkage: e.linkage, side: e.side, from: rawByLower.get(nodeKey) ?? nodeKey, to: e.toRaw });
+                dfs(e.toKey, depth + 1);
+                path.pop(); visited.delete(e.toKey);
+                if (out.length >= 6) return;
+            }
+        };
+        dfs(startKey, 0);
+        out.sort((a, b) => a.length - b.length);
+        return out;
+    }, [chainMode, chainSource, pathTarget, pathDepth, chainLinkages, chainEntities]);
+
+    const applyPath = (p: PathHop[]) => {
+        setHops(p.map((h) => ({ id: hopId.current++, linkage: h.linkage, side: h.side, target: h.to })));
+        setChainMode("manual");
     };
 
     const RAIL: Array<{ key: RailTab; label: string; glyph: string; hint: string }> = [
@@ -917,6 +1134,8 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
         { key: "build", label: "Сборка", glyph: "⚙", hint: "Собрать условие, цепочку связей или вызов функции" },
         { key: "library", label: "Шаблоны", glyph: "❖", hint: "Готовые выражения с параметрами" },
         { key: "scope", label: "Область", glyph: "◈", hint: "Источники запроса и их атрибуты" },
+        { key: "syntax", label: "Синтаксис", glyph: "≡", hint: "Шпаргалка: операторы, функции, алиасы, ключевые слова" },
+        { key: "history", label: "История", glyph: "↺", hint: "Недавние и избранные выражения" },
     ];
 
     return (
@@ -932,20 +1151,28 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                     {errors.length ? `${errors.length} ошибок` : warns.length ? `${warns.length} замечаний` : "корректно"}
                 </span>
                 <div className="rs-top__spacer" />
-                <button className="rs-tool" onClick={() => patch({ font: Math.max(12, prefs.font - 1) })} title="Мельче">A−</button>
-                <button className="rs-tool" onClick={() => patch({ font: Math.min(20, prefs.font + 1) })} title="Крупнее">A+</button>
-                <button className={cx("rs-tool", prefs.wrap && "on")} onClick={() => patch({ wrap: !prefs.wrap })} title="Перенос строк">↵</button>
-                <button className={cx("rs-tool", prefs.theme === "light" && "on")} onClick={() => patch({ theme: prefs.theme === "dark" ? "light" : "dark" })} title="Тема">{prefs.theme === "dark" ? "☾" : "☀"}</button>
-                {onExpand && (
-                    <button className={cx("rs-tool", "rs-tool--wide", expanded && "on")} onClick={onExpand}
-                        title={expanded ? "Вернуть редактор во вкладку" : "Открыть в отдельном окне — больше места"}>
-                        {expanded ? "⤡ Во вкладку" : "⤢ В окно"}
-                    </button>
-                )}
-                <button className="rs-tool" onClick={() => replaceAll(formatRql(value))} title="Форматировать (Ctrl+Enter)">⌁</button>
-                <button className="rs-tool" onClick={async () => { const ok = await copyText(value); toast[ok ? "success" : "error"](ok ? "Скопировано" : "Не удалось"); }} title="Копировать">⧉</button>
-                <button className="rs-tool rs-tool--danger" onClick={() => replaceAll("")} title="Очистить">∅</button>
-                {onClose && <button className="rs-tool" onClick={onClose} title="Закрыть">×</button>}
+                <div className="rs-top__group">
+                    <button className="rs-tool" onClick={() => patch({ font: Math.max(12, prefs.font - 1) })} title="Мельче">A−</button>
+                    <button className="rs-tool" onClick={() => patch({ font: Math.min(20, prefs.font + 1) })} title="Крупнее">A+</button>
+                    <button className={cx("rs-tool", prefs.wrap && "on")} onClick={() => patch({ wrap: !prefs.wrap })} title="Перенос строк">↵</button>
+                    <button className={cx("rs-tool", prefs.theme === "light" && "on")} onClick={() => patch({ theme: prefs.theme === "dark" ? "light" : "dark" })} title="Тема">{prefs.theme === "dark" ? "☾" : "☀"}</button>
+                </div>
+                <span className="rs-top__sep" />
+                <div className="rs-top__group">
+                    <button className="rs-tool" onClick={() => replaceAll(formatRql(value))} title="Форматировать (Ctrl+Enter)">⌁</button>
+                    {!hideWindowButtons && <button className="rs-tool" onClick={async () => { const ok = await copyText(value); toast[ok ? "success" : "error"](ok ? "Скопировано" : "Не удалось"); }} title="Копировать">⧉</button>}
+                    <button className="rs-tool rs-tool--danger" onClick={() => replaceAll("")} title="Очистить">∅</button>
+                </div>
+                {(onExpand || (onClose && !hideWindowButtons)) && <span className="rs-top__sep" />}
+                <div className="rs-top__group">
+                    {onExpand && (
+                        <button className={cx("rs-tool", "rs-tool--wide", expanded && "on")} onClick={onExpand}
+                            title={expanded ? "Вернуть редактор во вкладку" : "Открыть в отдельном окне — больше места"}>
+                            {expanded ? "⤡" : "⤢"}
+                        </button>
+                    )}
+                    {onClose && !hideWindowButtons && <button className="rs-tool" onClick={onClose} title="Закрыть">×</button>}
+                </div>
             </div>
 
             {stopInfo && (
@@ -996,13 +1223,19 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
 
                 <aside className="rs-rail">
                     <div className="rs-rail__nav">
-                        {RAIL.map((t) => (
-                            <button key={t.key} className={cx("rs-rail__tab", rail === t.key && "on")} onClick={() => setRail(t.key)} title={t.hint}>
-                                <span className="rs-rail__glyph">{t.glyph}</span>
-                                <span className="rs-rail__name">{t.label}</span>
-                                {t.key === "scope" && bindings.length > 0 && <i>{bindings.length}</i>}
-                            </button>
-                        ))}
+                        <select
+                            className="rs-rail__select"
+                            value={rail}
+                            onChange={(e) => setRail(e.target.value as RailTab)}
+                            title="Раздел правой панели"
+                        >
+                            {RAIL.map((t) => (
+                                <option key={t.key} value={t.key}>
+                                    {t.glyph} {t.label}{t.key === "scope" && bindings.length > 0 ? ` (${bindings.length})` : ""}
+                                </option>
+                            ))}
+                        </select>
+                        <span className="rs-rail__hint">{RAIL.find((t) => t.key === rail)?.hint}</span>
                     </div>
 
                     <div className="rs-rail__search">
@@ -1024,6 +1257,18 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                                         <span className="rs-card__go">Вставить</span>
                                     </button>
                                 ))}
+                                {SYS_ATTRS.filter((a) => match(a.id)).length > 0 && (
+                                    <>
+                                        <div className="rs-sec__head"><b>Системные атрибуты</b><span>всегда доступны у @doc</span></div>
+                                        {SYS_ATTRS.filter((a) => match(a.id)).map((a) => (
+                                            <button key={a.id} className="rs-card" onClick={() => insertText(`${aliasPrefix}.${a.id}`)}>
+                                                <code className="rs-card__token">{aliasPrefix}.{a.id}</code>
+                                                <span className="rs-card__type">{a.dataType}</span>
+                                                <span className="rs-card__go">Вставить</span>
+                                            </button>
+                                        ))}
+                                    </>
+                                )}
                                 {ctx.candidateAttrs && ctx.candidateAttrs.length > 0 && (
                                     <>
                                         <div className="rs-sec__head"><b>Справочник · {ctx.candidateEntity}</b><span>атрибуты выбираемых объектов</span></div>
@@ -1061,19 +1306,22 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                                         {rows.map((r, i) => (
                                             <div key={r.id} className="rs-step">
                                                 <div className="rs-step__num">{i === 0 ? "где" : (
-                                                    <select value={r.join} onChange={(e) => setRows((p) => p.map((x) => x.id === r.id ? { ...x, join: e.target.value as "AND" | "OR" } : x))}>
-                                                        <option value="AND">И</option><option value="OR">ИЛИ</option>
-                                                    </select>
+                                                    <span className="rs-join">
+                                                        {(["AND", "OR"] as const).map((j) => (
+                                                            <button key={j} className={cx("rs-join__btn", r.join === j && "on")}
+                                                                onClick={() => setRows((p) => p.map((x) => x.id === r.id ? { ...x, join: j } : x))}>
+                                                                {j === "AND" ? "И" : "ИЛИ"}
+                                                            </button>
+                                                        ))}
+                                                    </span>
                                                 )}</div>
-                                                <select className="rs-inp" value={r.field} onChange={(e) => setRows((p) => p.map((x) => x.id === r.id ? { ...x, field: e.target.value } : x))}>
-                                                    <option value="">Поле…</option>
-                                                    {scopeAttrs.map((a) => <option key={a.id} value={a.id}>{a.id}</option>)}
-                                                    <option value="@CurrentUser.id">@CurrentUser.id</option>
-                                                </select>
+                                                <Combobox placeholder="Поле…" value={r.field}
+                                                    options={[...scopeAttrs.map((a) => ({ value: a.id, label: a.id, hint: a.dataType })), { value: "@CurrentUser.id", label: "@CurrentUser.id" }]}
+                                                    onChange={(field) => setRows((p) => p.map((x) => x.id === r.id ? { ...x, field } : x))} />
                                                 <div className="rs-step__pair">
-                                                    <select className="rs-inp" value={r.op} onChange={(e) => setRows((p) => p.map((x) => x.id === r.id ? { ...x, op: e.target.value } : x))}>
-                                                        {["=", "!=", ">", ">=", "<", "<=", "IN", "CONTAINS", "IS NULL", "IS NOT NULL"].map((o) => <option key={o}>{o}</option>)}
-                                                    </select>
+                                                    <Combobox placeholder="Оператор" value={r.op}
+                                                        options={["=", "!=", ">", ">=", "<", "<=", "IN", "CONTAINS", "IS NULL", "IS NOT NULL"].map((o) => ({ value: o, label: o }))}
+                                                        onChange={(op) => setRows((p) => p.map((x) => x.id === r.id ? { ...x, op } : x))} />
                                                     {!r.op.startsWith("IS") && (
                                                         <input className="rs-inp" value={r.val} placeholder={r.op === "IN" ? "a, b" : "Значение"}
                                                             onChange={(e) => setRows((p) => p.map((x) => x.id === r.id ? { ...x, val: e.target.value } : x))} />
@@ -1098,51 +1346,107 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                                 {buildMode === "chain" && (
                                     <>
                                         <div className="rs-sec__head"><b>Цепочка связей</b><span>FROM → JOIN → WHERE со сторонами</span></div>
+                                        <div className="rs-modes">
+                                            <button className={cx("rs-mode", chainMode === "manual" && "on")} onClick={() => setChainMode("manual")}>Вручную</button>
+                                            <button className={cx("rs-mode", chainMode === "path" && "on")} onClick={() => setChainMode("path")}>Подобрать путь A→B</button>
+                                        </div>
                                         <label className="rs-lab"><span>Домен</span>
-                                            <select className="rs-inp" value={chainDomain || ctx.currentDomain || ""} onChange={(e) => { setChainDomain(e.target.value); setChainSource(""); setHops([]); }}>
-                                                {(ctx.catalog?.list ?? []).map((d) => <option key={d.id} value={d.id}>{d.id}{d.loaded ? "" : " · нет кэша"}</option>)}
-                                            </select>
+                                            <Combobox placeholder="Домен…" value={chainDomain || ctx.currentDomain || ""}
+                                                options={(ctx.catalog?.list ?? []).map((d) => ({ value: d.id, label: d.id, hint: d.loaded ? undefined : "нет кэша" }))}
+                                                onChange={(v) => { setChainDomain(v); setChainSource(""); setHops([]); }} />
                                         </label>
                                         <label className="rs-lab"><span>Исходная сущность</span>
-                                            <select className="rs-inp" value={chainSource} onChange={(e) => { setChainSource(e.target.value); setHops([]); }}>
-                                                <option value="">Выберите…</option>
-                                                {chainEntities.map((e) => <option key={e.id} value={e.id}>{e.id}</option>)}
-                                            </select>
+                                            <Combobox placeholder="Выберите…" value={chainSource}
+                                                options={chainEntities.map((e) => ({ value: e.id, label: e.id }))}
+                                                onChange={(v) => { setChainSource(v); setHops([]); }} />
                                         </label>
                                         <label className="rs-lab"><span>Что вернуть</span>
-                                            <select className="rs-inp" value={chainProjection} onChange={(e) => setChainProjection(e.target.value)}>
-                                                <option value="array_agg">Набор значений — array_agg</option>
-                                                <option value="plain">Одно поле</option>
-                                            </select>
+                                            <Combobox placeholder="Проекция" value={chainProjection}
+                                                options={[{ value: "array_agg", label: "Набор значений — array_agg" }, { value: "plain", label: "Одно поле" }]}
+                                                onChange={(v) => setChainProjection(v)} />
                                         </label>
+                                        {chainMode === "manual" && (<>
+                                        {hops.length > 0 && (
+                                            <div className="rs-flow">
+                                                <span className="rs-flow__node rs-flow__node--src">{chainSource || "…"}</span>
+                                                {hops.map((h, i) => (
+                                                    <Fragment key={h.id}>
+                                                        <span className="rs-flow__edge" title={`связь ${h.linkage || "…"}, сторона ${h.side}`}>→{h.linkage || "?"}→</span>
+                                                        <span className="rs-flow__node">{h.target || rawLocal(otherSide(h.linkage, h.side)) || "…"}</span>
+                                                    </Fragment>
+                                                ))}
+                                            </div>
+                                        )}
                                         {hops.map((h, i) => {
-                                            const from = i === 0 ? chainSource : (hops[i - 1].target || localPart(otherSide(hops[i - 1].linkage, hops[i - 1].side)));
+                                            const from = i === 0 ? chainSource : (hops[i - 1].target || rawLocal(otherSide(hops[i - 1].linkage, hops[i - 1].side)));
+                                            const lk = findLinkage(h.linkage);
                                             return (
                                                 <div key={h.id} className="rs-hop">
-                                                    <div className="rs-hop__head"><b>Звено {i + 1}</b><em>из {from || "…"}</em><button className="rs-x" onClick={() => setHops((p) => p.filter((x) => x.id !== h.id))}>×</button></div>
-                                                    <select className="rs-inp" value={h.linkage} onChange={(e) => {
-                                                        const linkage = e.target.value; const side = autoSide(linkage, from);
-                                                        setHops((p) => p.map((x) => x.id === h.id ? { ...x, linkage, side, target: localPart(otherSide(linkage, side)) } : x));
-                                                    }}>
-                                                        <option value="">Связь…</option>
-                                                        {hopLinkages(from).map((l) => <option key={l.id} value={l.id}>{l.id}</option>)}
-                                                    </select>
-                                                    <div className="rs-hop__sides">
-                                                        {([1, 2] as const).map((s) => (
-                                                            <button key={s} className={cx("rs-mode", h.side === s && "on")}
-                                                                onClick={() => setHops((p) => p.map((x) => x.id === h.id ? { ...x, side: s, target: localPart(otherSide(x.linkage, s)) } : x))}>
-                                                                сторона {s} → {localPart(s === 1 ? (chainLinkages.find((l) => l.id === h.linkage)?.side1 ?? "") : (chainLinkages.find((l) => l.id === h.linkage)?.side2 ?? ""))}
-                                                            </button>
-                                                        ))}
+                                                    <div className="rs-hop__head">
+                                                        <b>Звено {i + 1}</b>
+                                                        <em>{from || "…"} → {h.target || rawLocal(otherSide(h.linkage, h.side)) || "…"}</em>
+                                                        <button className="rs-x" title="Убрать звено" onClick={() => setHops((p) => p.filter((x) => x.id !== h.id))}>×</button>
                                                     </div>
-                                                    <select className="rs-inp" value={h.target} onChange={(e) => setHops((p) => p.map((x) => x.id === h.id ? { ...x, target: e.target.value } : x))}>
-                                                        <option value="">Целевая сущность…</option>
-                                                        {chainEntities.map((en) => <option key={en.id} value={en.id}>{en.id}</option>)}
-                                                    </select>
+                                                    <Combobox
+                                                        placeholder="Связь…"
+                                                        value={h.linkage}
+                                                        options={hopLinkages(from).map((l) => ({ value: l.id, label: l.id, hint: `${l.domain} · ${rawLocal(l.side1)} ↔ ${rawLocal(l.side2)}` }))}
+                                                        onChange={(linkage) => {
+                                                            const side = autoSide(linkage, from);
+                                                            setHops((p) => p.map((x) => x.id === h.id ? { ...x, linkage, side, target: rawLocal(otherSide(linkage, side)) } : x));
+                                                        }}
+                                                    />
+                                                    <div className="rs-hop__dir">
+                                                        <button className="rs-mode on" title="Направление перехода по связи"
+                                                            onClick={() => setHops((p) => p.map((x) => x.id === h.id ? { ...x, side: x.side === 1 ? 2 : 1, target: rawLocal(otherSide(x.linkage, x.side === 1 ? 2 : 1)) } : x))}>
+                                                            {lk ? `${rawLocal(h.side === 1 ? lk.side1 : lk.side2)} → ${rawLocal(h.side === 1 ? lk.side2 : lk.side1)}` : `сторона ${h.side}`} ⇄
+                                                        </button>
+                                                    </div>
+                                                    <Combobox
+                                                        placeholder="Целевая сущность…"
+                                                        value={h.target}
+                                                        options={allEntities.map((en) => ({ value: en.id, label: en.id, hint: en.domain }))}
+                                                        onChange={(target) => setHops((p) => p.map((x) => x.id === h.id ? { ...x, target } : x))}
+                                                    />
                                                 </div>
                                             );
                                         })}
                                         <button className="rs-add" disabled={!chainSource} onClick={addHop}>＋ Добавить звено</button>
+                                        </>)}
+
+                                        {chainMode === "path" && (
+                                            <div className="rs-path">
+                                                <label className="rs-lab"><span>Конечная сущность (B)</span>
+                                                    <Combobox placeholder="Выберите…" value={pathTarget}
+                                                        options={chainEntities.map((e) => ({ value: e.id, label: e.id }))}
+                                                        onChange={(v) => setPathTarget(v)} />
+                                                </label>
+                                                <label className="rs-lab"><span>Макс. звеньев</span>
+                                                    <Combobox placeholder="Глубина" value={String(pathDepth)}
+                                                        options={[2, 3, 4, 5, 6].map((d) => ({ value: String(d), label: String(d) }))}
+                                                        onChange={(v) => setPathDepth(Number(v))} />
+                                                </label>
+                                                {!chainSource && <p className="rs-empty">Выберите исходную сущность (A) выше.</p>}
+                                                {chainSource && pathTarget && foundPaths.length === 0 && (
+                                                    <p className="rs-empty">Путь не найден (до {pathDepth} звеньев). Увеличьте глубину или проверьте связи.</p>
+                                                )}
+                                                {foundPaths.map((p, i) => (
+                                                    <div key={i} className="rs-path__item">
+                                                        <div className="rs-path__flow">
+                                                            <span className="rs-path__node">{chainSource}</span>
+                                                            {p.map((h, j) => (
+                                                                <Fragment key={j}>
+                                                                    <span className="rs-path__edge" title={`связь ${h.linkage}, сторона ${h.side}`}>→{h.linkage}→</span>
+                                                                    <span className="rs-path__node">{h.to}</span>
+                                                                </Fragment>
+                                                            ))}
+                                                        </div>
+                                                        <div className="rs-path__meta">{p.length} звеньев · кратчайший {i === 0 ? "✓" : ""}</div>
+                                                        <button className="rs-primary rs-primary--sm" onClick={() => applyPath(p)}>Собрать этот путь</button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
                                         <label className="rs-check"><input type="checkbox" checked={chainWhere} onChange={(e) => setChainWhere(e.target.checked)} /><span>WHERE @s.id = @doc.id</span></label>
                                         <pre className="rs-out rs-out--tall">{chainText || "Выберите сущность и добавьте звено"}</pre>
                                         <div className="rs-acts">
@@ -1182,10 +1486,9 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                                                         <label key={a.name} className="rs-lab">
                                                             <span>{a.name}{a.optional ? " · необязательно" : ""}</span>
                                                             {opts ? (
-                                                                <select className="rs-inp" value={wizArgs[i] ?? ""} onChange={(e) => set(e.target.value)}>
-                                                                    <option value="">Выберите…</option>
-                                                                    {opts.map((o) => <option key={o} value={o}>{o}</option>)}
-                                                                </select>
+                                                                <Combobox placeholder="Выберите…" value={wizArgs[i] ?? ""}
+                                                                    options={opts.map((o) => ({ value: o, label: o }))}
+                                                                    onChange={(v) => set(v)} />
                                                             ) : (
                                                                 <input className="rs-inp" value={wizArgs[i] ?? ""} placeholder={a.kind === "string" ? "текст" : a.kind === "number" ? "0" : `${aliasPrefix}.поле`} onChange={(e) => set(e.target.value)} />
                                                             )}
@@ -1281,6 +1584,81 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                                         <ol className="rs-steps">{explanation.map((n, i) => <li key={i}>{n.text}</li>)}</ol>
                                     </>
                                 )}
+                            </div>
+                        )}
+
+                        {rail === "syntax" && (
+                            <div className="rs-sec rs-syntax">
+                                <div className="rs-sec__head"><b>Операторы</b><span>сравнение и логика</span></div>
+                                <div className="rs-syntax__ops">
+                                    {OPERATORS.filter((o) => match(o.op) || match(o.detail)).map((o) => (
+                                        <button key={o.op} className="rs-syntax__op" title={o.detail} onClick={() => insertText(` ${o.op} `)}>
+                                            <code>{o.op}</code><span>{o.detail}</span>
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="rs-sec__head"><b>Функции</b><span>{FUNCTIONS.length} · клик — вставить вызов</span></div>
+                                {(Object.keys(FN_CATEGORY_LABEL) as FnCategory[]).map((cat) => {
+                                    const fns = FUNCTIONS.filter((f) => f.category === cat && (match(f.name) || match(f.detail)));
+                                    if (!fns.length) return null;
+                                    return (
+                                        <div key={cat} className="rs-syntax__cat">
+                                            <div className="rs-syntax__catname">{FN_CATEGORY_LABEL[cat]}</div>
+                                            {fns.map((f) => (
+                                                <button key={f.name} className="rs-syntax__fn" title={`${f.signature}\n${f.detail}`}
+                                                    onClick={() => insertText(QUERY_SKELETONS[low(f.name)] ? QUERY_SKELETONS[low(f.name)].body : `${f.name}(`, !!QUERY_SKELETONS[low(f.name)])}>
+                                                    <code>{f.name}</code><span>{f.detail}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    );
+                                })}
+
+                                <div className="rs-sec__head"><b>Системные алиасы</b><span>контекст выполнения</span></div>
+                                {ALIASES.filter((a) => match(a.name) || match(a.detail)).map((a) => (
+                                    <button key={a.name} className="rs-syntax__fn" title={a.detail} onClick={() => insertText(a.name)}>
+                                        <code>{a.name}</code><span>{a.detail}</span>
+                                    </button>
+                                ))}
+
+                                <div className="rs-sec__head"><b>Ключевые слова</b></div>
+                                <div className="rs-syntax__kws">
+                                    {KEYWORDS.filter((k) => match(k)).map((k) => (
+                                        <button key={k} className="rs-syntax__kw" onClick={() => insertText(`${k} `)}>{k}</button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {rail === "history" && (
+                            <div className="rs-sec rs-hist">
+                                <div className="rs-sec__head">
+                                    <b>История</b>
+                                    <span>{history.length} выражений</span>
+                                </div>
+                                <div className="rs-hist__acts">
+                                    <button className="rs-mini rs-mini--go" disabled={value.trim().length < 3} onClick={() => pushHistory(value)}>＋ Сохранить текущее</button>
+                                    <button className="rs-mini" disabled={!history.length} onClick={clearHist}>Очистить</button>
+                                </div>
+                                {history.length === 0 && (
+                                    <p className="rs-empty">История пуста. Выражения сохраняются при «Заменить всё» и кнопкой выше. Отмечайте ★ избранные.</p>
+                                )}
+                                {[...history].sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || b.ts - a.ts)
+                                    .filter((h) => match(h.expr))
+                                    .map((h) => (
+                                        <div key={h.expr} className={cx("rs-hist__item", h.fav && "rs-hist__item--fav")}>
+                                            <pre className="rs-hist__expr">{h.expr}</pre>
+                                            <div className="rs-hist__row">
+                                                <button className={cx("rs-hist__fav", h.fav && "on")} title={h.fav ? "Убрать из избранного" : "В избранное"} onClick={() => toggleFav(h.expr)}>{h.fav ? "★" : "☆"}</button>
+                                                <span className="rs-hist__date">{new Date(h.ts).toLocaleDateString()}</span>
+                                                <div className="rs-top__spacer" />
+                                                <button className="rs-mini rs-mini--go" onClick={() => replaceAll(h.expr)}>Загрузить</button>
+                                                <button className="rs-mini" onClick={() => insertText(h.expr)}>Вставить</button>
+                                                <button className="rs-x" title="Удалить" onClick={() => removeHist(h.expr)}>×</button>
+                                            </div>
+                                        </div>
+                                    ))}
                             </div>
                         )}
                     </div>

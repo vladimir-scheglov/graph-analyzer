@@ -103,5 +103,14 @@ self.onmessage = (e: MessageEvent) => {
   run(() => applyTransitiveMarkers(fakeMonaco, model, lines, idx, dom));
   run(() => applySemanticValidators(fakeMonaco, model, lines, idx, dom));
 
+  // Пользовательские отключения проверок (глобально для всех доменов).
+  const disabled: string[] = Array.isArray(d.disabledCodes) ? d.disabledCodes : [];
+  if (disabled.length) {
+    const dis = new Set(disabled);
+    for (const owner of Object.keys(collected)) {
+      collected[owner] = collected[owner].filter((m: any) => !m?.code || !dis.has(String(m.code)));
+    }
+  }
+
   (self as any).postMessage({ type: "markers", id: d.id, markers: collected });
 };

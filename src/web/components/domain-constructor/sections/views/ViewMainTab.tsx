@@ -228,8 +228,8 @@ const TreeSettings: FC<{
                     />
                 </Row>
                 <ToggleRow
-                    label="Перезагружать при раскрытии узла" checked={raw.reloadOnExpand === true}
-                    onChange={(v) => set(['reloadOnExpand'], v ? true : undefined)}
+                    label="Перезагружать при раскрытии узла" checked={raw.reloadOnExpand !== false}
+                    onChange={(v) => set(['reloadOnExpand'], v ? undefined : false)}
                 />
             </SectionCard>
 
@@ -255,7 +255,7 @@ const TreeSettings: FC<{
                 </SectionCard>
             )}
 
-            <SectionCard title="Переходы по узлам" hint="Для каждой сущности дерева можно задать представление, открывающееся по клику">
+            <SectionCard title="Переходы по узлам" hint="Поле views дерева: для каждой сущности узлов — представление (список/дерево), открывающееся по клику на узел. Задаётся в самом дереве, а не в actions.">
                 <EntityViewMap viewId={viewId} raw={raw} />
             </SectionCard>
         </>

@@ -182,6 +182,14 @@ export function ModelMenu({ close }: ModelMenuProps) {
                     ),
                 },
                 {
+                    icon: 'functions',
+                    label: 'RQL-песочница',
+                    hotkey: '⇧⌘Q',
+                    onClick: run(() =>
+                        useGraphStore.getState().setRqlSandboxOpen(true),
+                    ),
+                },
+                {
                     icon: 'inventory_2',
                     label: 'Порядок установки',
                     onClick: run(() =>

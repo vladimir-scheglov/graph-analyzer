@@ -68,7 +68,7 @@ export const TransitiveNodeInspector: FC<Props> = ({
 
     return (
         <div className="ent-inspector__inner">
-            <header className="ent-inspector__head">
+            <header className="ent-inspector__head ent-inspector__head--row">
                 <div className="ent-inspector__title">
                     <span className="ent-inspector__id">{node.id}</span>
                 </div>

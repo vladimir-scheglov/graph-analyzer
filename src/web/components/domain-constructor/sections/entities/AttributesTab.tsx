@@ -402,7 +402,7 @@ export const AttributesTab: FC<{ entity: EntitySchema }> = ({ entity }) => {
                                 const v = validation.get(attr.id);
                                 const isReq = attrRequired(attr);
                                 const isSelected = attr.id === selectedAttrId;
-                                const noReadonly = attr.dataType === 'Counter' || attr.dataType === 'Identifier';
+                                const noReadonly = false;
                                 const consCount = attr.constraints?.length ?? 0;
                                 const unused = (usageCounts.get(attr.id) ?? 0) === 0;
                                 const issueTitle = v

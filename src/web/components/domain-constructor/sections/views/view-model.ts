@@ -736,6 +736,7 @@ export const viewFqid = (schema: DomainSchema, id: string) =>
 export type ViewTab =
   | "main"
   | "structure"
+  | "preview"
   | "columns"
   | "table"
   | "widgets"
@@ -888,10 +889,10 @@ export function validateView(
     }
   }
 
-  for (const v of schema.views) {
-    if (v.type !== "entity" || !v.id) continue;
-    const rep = checkForms(doc, schema, String(v.id), modelIndex);
-    for (const iss of toConstructorIssues(rep, String(v.id))) {
+  // Полнота форм — только для текущего представления (не для всех entity view сразу).
+  if (type === "entity" && raw.id) {
+    const rep = checkForms(doc, schema, String(raw.id), modelIndex);
+    for (const iss of toConstructorIssues(rep, String(raw.id))) {
       add(iss.severity, iss.message, "cards", undefined, iss.selectKey);
     }
   }
@@ -1113,12 +1114,18 @@ export function validateView(
             `Фильтр связей #${i + 1}: нельзя указать join и linkage одновременно`,
             "table",
           );
-        if (!u?.join && !u?.linkage)
+        const hasJoin = u && typeof u === "object" && "join" in u;
+        const hasLinkage = u && typeof u === "object" && "linkage" in u;
+        if (!hasJoin && !hasLinkage)
           add(
             "error",
             `Фильтр связей #${i + 1}: нужен join или linkage`,
             "table",
           );
+        else if (hasJoin && !str(u.join))
+          add("warning", `Фильтр связей #${i + 1}: выберите транзитивное звено`, "table");
+        else if (hasLinkage && !str(u.linkage))
+          add("warning", `Фильтр связей #${i + 1}: выберите связь`, "table");
       });
     }
     filterList.forEach((f: any, i) => {
@@ -1991,19 +1998,36 @@ export function findViewUsages(
       });
     }
     if (["open_panel", "open_modal", "open_page"].includes(t)) {
-      const ref = str(a?.panel ?? a?.modal ?? a?.pageView);
-      const local = ref.includes(".") ? ref.split(".").slice(1).join(".") : ref;
-      const owner = ref.includes(".") ? ref.split(".")[0] : "";
-      const ev = read("views").find((v) => v?.id === viewId);
-      if (ev && local === viewId)
-        add({
-          group: "Действия",
-          title: str(a?.name) || a.id,
-          hint: t,
-          selectKey: `action:${a.id}`,
-          tab: "actions",
-        });
-      void owner;
+      const ref = str(a?.panel ?? a?.modal ?? a?.page ?? a?.pageView ?? a?.view);
+      if (ref) {
+        const local = ref.includes(".") ? ref.split(".").slice(1).join(".") : ref;
+        const views = read("views");
+        const current = views.find((v) => v?.id === viewId);
+        const cards = arr(current?.views);
+        const card = cards.find((c: any) => str(c?.id) === local);
+        const cardLabel = card ? `${str(card?.label) || str(card?.id)} (${str(card?.type)})` : local;
+        if (current?.type === "entity") {
+          // Entity view напрямую не используется: считаем только модальные окна
+          // (панель/полноэкранная открываются автоматически по типу сущности).
+          if (t === "open_modal" && card && str(card?.type) === "modal") {
+            add({
+              group: "Модальные окна",
+              title: str(a?.name) || a.id,
+              hint: `открывает ${cardLabel}`,
+              selectKey: `action:${a.id}`,
+              tab: "actions",
+            });
+          }
+        } else if (card || local === viewId || hit(ref)) {
+          add({
+            group: "Действия",
+            title: str(a?.name) || a.id,
+            hint: t,
+            selectKey: `action:${a.id}`,
+            tab: "actions",
+          });
+        }
+      }
     }
   });
 
@@ -2175,11 +2199,16 @@ export function exportViewAsJson(doc: YamlDocument, id: string): string {
 export function tabsForView(type: ViewType): ViewTab[] {
   switch (type) {
     case "entity":
-      return ["main", "structure", "widgets", "groups", "cards", "usages", "yaml"];
+      return ["main", "structure", "preview", "widgets", "groups", "cards", "usages", "yaml"];
     case "list":
-      return ["main", "columns", "table", "usages", "yaml"];
+      return ["main", "preview", "columns", "table", "usages", "yaml"];
     case "tree":
-      return ["main", "columns", "table", "usages", "yaml"];
+      return ["main", "preview", "columns", "table", "usages", "yaml"];
+    case "tabs_list":
+      return ["main", "preview", "usages", "yaml"];
+    case "dashboard":
+    case "dashboard_tree":
+      return ["main", "preview", "usages", "yaml"];
     default:
       return ["main", "usages", "yaml"];
   }
@@ -2188,6 +2217,7 @@ export function tabsForView(type: ViewType): ViewTab[] {
 export const TAB_LABELS: Record<ViewTab, string> = {
   main: "Основное",
   structure: "Холст",
+  preview: "Предпросмотр",
   columns: "Столбцы",
   table: "Таблица",
   widgets: "Виджеты",

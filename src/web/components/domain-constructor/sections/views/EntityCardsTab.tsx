@@ -182,7 +182,7 @@ const CardInspector: FC<{
 
     return (
         <div className="ent-inspector__inner">
-            <header className="ent-inspector__head">
+            <header className="ent-inspector__head ent-inspector__head--row">
                 <div className="ent-inspector__title">
                     <span className="ent-inspector__id">{cardTitle(card)}</span>
                     <span className="ent-inspector__sub">{meta.label} · {card.id}</span>
@@ -440,17 +440,19 @@ const RefListSection: FC<{
                 );
             }
             return (
-                <div key={i} className={cx('vw-item', 'vw-item--wide', drag.rowClass(i))} {...drag.row(i)}>
+                <div key={i} className={cx('vw-item', 'vw-item--wide', 'vw-item--stacked', drag.rowClass(i))} {...drag.row(i)}>
                     <span className="vw-item__ord">{i + 1}</span>
                     <span className="ent-drag" {...(drag.handle(i) as any)}>⋮⋮</span>
-                    <div className="vw-item__pick">
-                        <RefPicker value={refOf(x?.[field])} options={options} glyph={glyph} placeholder="—"
-                            onChange={(v) => onSet(i, v)} />
+                    <div className="vw-item__stack">
+                        <div className="vw-item__pick">
+                            <RefPicker value={refOf(x?.[field])} options={options} glyph={glyph} placeholder="—"
+                                onChange={(v) => onSet(i, v)} />
+                        </div>
+                        {withLabel && onLabel && (
+                            <input key={`lbl:${str(x?.label)}`} className="ent-inline vw-item__labelinput" defaultValue={str(x?.label)} placeholder="Название"
+                                onKeyDown={(e) => e.stopPropagation()} onBlur={(e) => onLabel(i, e.target.value)} />
+                        )}
                     </div>
-                    {withLabel && onLabel && (
-                        <input key={`lbl:${str(x?.label)}`} className="ent-inline vw-item__labelinput" defaultValue={str(x?.label)} placeholder="Название"
-                            onKeyDown={(e) => e.stopPropagation()} onBlur={(e) => onLabel(i, e.target.value)} />
-                    )}
                     <button className="ent-iconbtn ent-iconbtn--danger" onClick={() => onRemove(i)}>×</button>
                 </div>
             );

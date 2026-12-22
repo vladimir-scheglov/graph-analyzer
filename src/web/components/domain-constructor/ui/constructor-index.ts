@@ -33,6 +33,7 @@ const SECTION_MAP: SectionMap[] = [
   { arr: (s) => s.uiRules, prefix: "uiRule", tab: "uiRules" },
   { arr: (s) => s.uiPresets, prefix: "uiPreset", tab: "uiPresets" },
   { arr: (s) => s.mixins, prefix: "mixin", tab: "mixins" },
+  { arr: (s) => s.widgets, prefix: "widget", tab: "widgets" },
 ];
 
 /** Плоский индекс всех элементов схемы. */

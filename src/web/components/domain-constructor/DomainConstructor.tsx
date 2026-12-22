@@ -17,10 +17,12 @@ import { UiRulesSection } from './sections/uiRules/UiRulesSection';
 import { UiPresetsSection } from './sections/uiPresets/UiPresetsSection';
 import { TreesSection } from './sections/trees/TreesSection';
 import { MixinsSection } from './sections/mixins/MixinsSection';
+import { WidgetsSection } from './sections/widgets/WidgetsSection';
 import { ExchangeSettingsSection } from './sections/exchangeSettings/ExchangeSettingsSection';
 import { YamlDocument } from './yaml/document';
 import { MetadataSection } from './sections/metadata/MetadataSection';
 import { SectionNavigator } from './ui/SectionNavigator';
+import { MIcon } from '../common/MIcon';
 import { ToastContainer } from './ui/ToastContainer';
 import { toast } from './ui/toast';
 import { DomainGraph } from './graph/DomainGraph';
@@ -166,6 +168,10 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
     const redoStack = useEditorStore((s) => s.redoStack);
     const canUndo = undoStack.length > 0;
     const canRedo = redoStack.length > 0;
+    const goBack = useEditorStore((s) => s.goBack);
+    const goForward = useEditorStore((s) => s.goForward);
+    const canBack = useEditorStore((s) => s.navBack.length > 0);
+    const canForward = useEditorStore((s) => s.navForward.length > 0);
 
     const handleUndo = useCallback(() => {
         if (!canUndo) return;
@@ -318,6 +324,22 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
                             )}
                         </div>
                     )}
+                    <div className="dc-navbar__spacer" />
+                    <div className="dc-navbar__actions">
+                        <button type="button" className="dc-navbtn" title="Отменить (Ctrl+Z)" disabled={!canUndo} onClick={handleUndo}>
+                            <MIcon name="undo" size="sm" />
+                        </button>
+                        <button type="button" className="dc-navbtn" title="Вернуть (Ctrl+Shift+Z)" disabled={!canRedo} onClick={handleRedo}>
+                            <MIcon name="redo" size="sm" />
+                        </button>
+                        <span className="dc-navbar__sep" />
+                        <button type="button" className="dc-navbtn" title="Назад по истории переходов" disabled={!canBack} onClick={goBack}>
+                            <MIcon name="arrow_back" size="sm" />
+                        </button>
+                        <button type="button" className="dc-navbtn" title="Вперёд по истории переходов" disabled={!canForward} onClick={goForward}>
+                            <MIcon name="arrow_forward" size="sm" />
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -377,6 +399,7 @@ function renderSection(tab: string): React.ReactNode {
         case 'uiRules': return <UiRulesSection />;
         case 'uiPresets': return <UiPresetsSection />;
         case 'mixins': return <MixinsSection />;
+        case 'widgets': return <WidgetsSection />;
         case 'sequences': return <SequencesSection />;
         case 'counterColorPatterns': return <CounterColorPatternsSection />;
         case 'exchangeSettings': return <ExchangeSettingsSection />;

@@ -41,7 +41,7 @@ export type AttributeDataType =
   | 'Bool' | 'Enum' | 'IpAddress' | 'CIDR' | 'Reference'
   | 'Workflow' | 'Array' | 'Table' | 'Calculation' | 'Configuration'
   | 'Variable' | 'URL' | 'Identifier' | 'Attachment' | 'Counter'
-  | 'RQL' | 'Automation'
+  | 'RQL' | 'Automation' | 'EnumSet' | 'KeyValue'
   // пользовательский тип данных — строка вида 'enumIocTypes'
   | (string & {});
 
@@ -590,5 +590,19 @@ export interface DomainSchema {
   uiRules: UiRuleSchema[];
   uiPresets: UiPresetSchema[];
   mixins: MixinSchema[];
+  widgets: DomainWidgetSchema[];
   exchangeSettings?: ExchangeSettingsSchema;
+}
+
+// ============ Доменные виджеты (верхнеуровневая секция widgets) ============
+
+export interface DomainWidgetSchema {
+  path: YamlPath;
+  id: string;
+  /** currently только 'card' */
+  type: string;
+  action?: string;
+  icon?: string;
+  label?: string;
+  description?: string;
 }

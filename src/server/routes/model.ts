@@ -4,6 +4,7 @@ import {
   buildModelIndex,
   RawDomainEntry,
 } from "../../core/analyzer/model-builder";
+import { loadYaml } from "../../core/analyzer/yaml-loader";
 
 /**
  * Кэш ModelIndex — строится один раз при старте.
@@ -52,8 +53,15 @@ export function handleModelDiff(res: ServerResponse): void {
   );
 }
 
-export function setModelIndex(index: ModelIndex): void {
+export function setModelIndex(
+  index: ModelIndex,
+  rawDomains?: RawDomainEntry[],
+): void {
   cachedIndex = index;
+  // rawDomains нужен handleModelLive: без него живой индекс открытого домена
+  // строится из пустой базы и теряет все внешние домены → ложные «домен не
+  // загружен в кэш» для реально загруженных доменов.
+  if (rawDomains) cachedRawDomains = rawDomains;
   lintComputed = true;
 }
 
@@ -113,6 +121,74 @@ export function handleModelRequest(
     "Cache-Control": "no-cache",
   });
   res.end(JSON.stringify(cachedIndex));
+}
+
+/**
+ * Живой индекс открытого домена: пересобирает структуру (без lint/sonar)
+ * с подменой открытого домена на текущий YAML из редактора. Для актуальных
+ * маркеров Monaco при правках (debounce на клиенте + кнопка «Пересчитать»).
+ */
+export function handleModelLive(
+  req: IncomingMessage,
+  res: ServerResponse,
+): void {
+  let body = "";
+  req.on("data", (c) => {
+    body += c;
+    if (body.length > 8_000_000) req.destroy();
+  });
+  req.on("end", () => {
+    try {
+      const { domainId, yaml: text } = JSON.parse(body || "{}");
+      if (!domainId || typeof text !== "string") {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end('{"error":"domainId and yaml required"}');
+        return;
+      }
+      const base = cachedRawDomains ?? [];
+      // Если сырые домены недоступны, живой индекс содержал бы только открытый
+      // домен и ложно помечал внешние ссылки как «домен не загружен в кэш».
+      // В этом случае отдаём стабильный полный кэш-индекс.
+      if (base.length === 0 && cachedIndex) {
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-cache",
+        });
+        res.end(JSON.stringify(cachedIndex));
+        return;
+      }
+      let rawData: any;
+      try {
+        // loadYaml обрабатывает кастомные теги (!rql и т.п.) — plain yaml.load
+        // падает на них и обнуляет сущности домена, ломая проверки существования.
+        rawData = loadYaml(text).data ?? {};
+      } catch {
+        rawData = {};
+      }
+      const meta = base.find((d) => d.id === domainId);
+      const entry: RawDomainEntry = {
+        id: domainId,
+        name: String(rawData?.name ?? meta?.name ?? domainId),
+        version: String(rawData?.version ?? meta?.version ?? ""),
+        author: String(rawData?.author ?? meta?.author ?? ""),
+        tags: Array.isArray(rawData?.tags) ? rawData.tags.map(String) : meta?.tags ?? [],
+        rawData,
+      };
+      const domains = base.filter((d) => d.id !== domainId);
+      domains.push(entry);
+      // Полный индекс (с lint): dg-linter маркеры редактора должны отражать
+      // актуальный документ, а не устаревший кэш. Запрос debounce+abort на клиенте.
+      const index = buildModelIndex(domains);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-cache",
+      });
+      res.end(JSON.stringify(index));
+    } catch (e: any) {
+      res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: String(e?.message ?? e) }));
+    }
+  });
 }
 
 /**

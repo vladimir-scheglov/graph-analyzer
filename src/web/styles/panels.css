@@ -1192,8 +1192,8 @@
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
     border: 1px solid #334155 !important;
 }
-/* 1. Возвращаем размер шрифта и высоту строки тексту, защищая от сброса в 0 */
-.monaco-editor .suggest-widget .monaco-list .monaco-list-row .contents .left .monaco-highlight-label span {
+/* 1. Возвращаем размер шрифта и высоту строки тексту, защищая от сброса в 0. */
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row .contents .left .monaco-highlighted-label span {
     font-size: 12px !important;
     line-height: 18px !important;
     display: inline-block !important;
@@ -1201,7 +1201,7 @@
     opacity: 1 !important;
 }
 
-/* 2. Лечим ссылку-обертку, принудительно давая ей высоту и текстовый размер */
+/* 2. Ссылка-обёртка: принудительная высота и текстовый размер (иначе текст скрыт). */
 .monaco-editor .suggest-widget .monaco-list .monaco-list-row .contents .left .label-name {
     font-size: 12px !important;
     line-height: 18px !important;
@@ -1210,22 +1210,33 @@
     height: auto !important;
 }
 
-/* 3. Жестко отодвигаем текст от иконки, чтобы она его не перекрывала (баг float) */
+/* 3. Текст отодвинут от иконки. Контейнер .left НЕ позиционируем — якорем для
+   иконки служит строка списка (фиксированной высоты). */
 .monaco-editor .suggest-widget .monaco-list .monaco-list-row .contents .left {
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
-    padding-left: 24px !important; /* Освобождаем место, куда уедет иконка */
+    padding-left: 24px !important;
+    position: static !important;
+}
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row .contents {
     position: relative !important;
+    height: 100% !important;
+}
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row .monaco-icon-label {
+    position: static !important;
 }
 
-/* 4. Принудительно позиционируем иконку абсолютно слева, чтобы она не сжимала flex-контейнер */
+/* 4. Иконка абсолютно слева, привязана к строке (фикс. высота), а не к .left,
+   высота которого меняется при выделении стрелками — поэтому не «уезжает». */
 .monaco-editor .suggest-widget .monaco-list .monaco-list-row .suggest-icon {
     position: absolute !important;
     left: 2px !important;
     top: 50% !important;
-    transform: translateY(-50%) !important;
+    bottom: auto !important;
+    height: 16px !important;
     margin: 0 !important;
+    transform: translateY(-50%) !important;
 }
 /* ============ Breadcrumbs (Sticky Header) ============ */
 .yaml-viewer-breadcrumbs__item {

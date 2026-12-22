@@ -630,6 +630,10 @@ export interface ViewWidgetRecord {
   /** widget.linkages[] — источники объектов для группировки. */
   linkedGroupsLinkages?: ViewWidgetLinkageRef[];
 
+  // ============ type: linkage_list ============
+  /** Связи из rules.includes/excludes[].only/except[] (domainId — домен правила). */
+  linkageListRefs?: Array<{ linkage: string; domainId?: string }>;
+
   // ============ type: join ============
   joinId?: string;
   openView?: string;

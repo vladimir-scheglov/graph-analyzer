@@ -68,6 +68,14 @@ export function buildLinkageUsageIndex(index: ModelIndex): LinkageUsageIndex {
         ownerFqid,
       });
     }
+    for (const lr of w.linkageListRefs || []) {
+      add(lr.linkage, lr.domainId || w.domainId, {
+        group: "Виджеты",
+        title: `${w.parentViewId} · ${w.id}`,
+        hint: "linkage_list (rules)",
+        ownerFqid,
+      });
+    }
   }
 
   // ---- Legacy source.joins ----

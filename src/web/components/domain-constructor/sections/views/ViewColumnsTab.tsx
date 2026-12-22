@@ -153,8 +153,9 @@ function buildJoins(schema: any, mi: any, raw: any): JoinInfo[] {
         const lref = linkageRefOf(j?.linkage);
         const explicit = str(j?.entity);
         const side = Number(j?.side);
+        // join.entity — СВОЯ сторона (сущность записи); цель — противоположная сторона.
         const target = explicit
-            ? fqidOf(schema, explicit)
+            ? oppositeSide(schema, mi, lref, fqidOf(schema, explicit), side === 1 || side === 2 ? side : undefined)
             : oppositeSide(schema, mi, lref, rootFq, side === 1 || side === 2 ? side : undefined);
         out.push(pack(id, 'source', 1, lref, target));
     }
@@ -167,7 +168,7 @@ function buildJoins(schema: any, mi: any, raw: any): JoinInfo[] {
                 const explicit = str(j?.entity);
                 const side = Number(j?.side);
                 const target = explicit
-                    ? fqidOf(schema, explicit)
+                    ? oppositeSide(schema, mi, lref, fqidOf(schema, explicit), side === 1 || side === 2 ? side : undefined)
                     : oppositeSide(schema, mi, lref, fromFq, side === 1 || side === 2 ? side : undefined);
                 if (id && !seen.has(low(id))) {
                     seen.add(low(id));

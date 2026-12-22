@@ -146,15 +146,15 @@ export const ActionParamsTab: FC<Props> = ({ actionId, raw }) => {
                         label={type === 'open_panel' ? 'Панель (panel)' : type === 'open_modal' ? 'Окно (modal)' : 'Карточка (page)'}
                     >
                         <RefPicker
-                            value={str(type === 'open_page' ? raw.pageView : type === 'open_modal' ? raw.modal : raw.panel)}
+                            value={str(type === 'open_page' ? (raw.view || raw.pageView) : type === 'open_modal' ? raw.modal : raw.panel)}
                             options={cardOptions(schema, modelIndex, entity, type === 'open_panel' ? 'panel' : type === 'open_modal' ? 'modal' : 'page')}
                             glyph={meta.glyph}
                             placeholder="Карточка сущности"
                             emptyHint={entity ? 'У сущности и её родителей нет таких карточек' : 'Сначала выберите сущность'}
-                            invalid={!!err(type === 'open_page' ? 'pageView' : type === 'open_modal' ? 'modal' : 'panel')}
-                            onChange={(v) => set(type === 'open_page' ? 'pageView' : type === 'open_modal' ? 'modal' : 'panel', v || undefined)}
+                            invalid={!!err(type === 'open_page' ? 'view' : type === 'open_modal' ? 'modal' : 'panel')}
+                            onChange={(v) => set(type === 'open_page' ? 'view' : type === 'open_modal' ? 'modal' : 'panel', v || undefined)}
                         />
-                        <FieldErr field={type === 'open_page' ? 'pageView' : type === 'open_modal' ? 'modal' : 'panel'} />
+                        <FieldErr field={type === 'open_page' ? 'view' : type === 'open_modal' ? 'modal' : 'panel'} />
                     </Field>
                     {type === 'open_modal' && (
                         <Row label="Операция">

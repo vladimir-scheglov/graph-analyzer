@@ -302,7 +302,7 @@ const WidgetInspector: FC<{
 
     return (
         <div className="ent-inspector__inner">
-            <header className="ent-inspector__head">
+            <header className="ent-inspector__head ent-inspector__head--row">
                 <div className="ent-inspector__title">
                     <span className="ent-inspector__id">{str(widget.description) || widget.id}</span>
                     <span className="ent-inspector__sub">{meta.label} · {widget.id}</span>
@@ -799,20 +799,22 @@ const SimpleColumnList: FC<{
         <div className="vw-sub">
             <span className="ent-label">Столбцы таблицы</span>
             {columns.map((c: any, i: number) => (
-                <div key={i} className={cx('vw-item', 'vw-item--wide', drag.rowClass(i))} {...drag.row(i)}>
+                <div key={i} className={cx('vw-item', 'vw-item--wide', 'vw-item--stacked', drag.rowClass(i))} {...drag.row(i)}>
                     <span className="ent-drag" {...(drag.handle(i) as any)}>⋮⋮</span>
-                    <input key={`id:${str(c?.id)}`} className="ent-inline ent-inline--mono vw-item__id" defaultValue={str(c?.id)}
-                        onKeyDown={(e) => e.stopPropagation()} onBlur={(e) => onSet(i, 'id', e.target.value)} />
-                    <div className="vw-item__pick">
-                        <RefPicker value={str(c?.attribute ?? c?.linkageAttribute)} options={attrOptions} glyph="▦" placeholder="Атрибут"
-                            onChange={(v) => onSet(i, 'attribute', v)} />
-                    </div>
-                    {joinOptions && (
+                    <div className="vw-item__stack">
+                        <input key={`id:${str(c?.id)}`} className="ent-inline ent-inline--mono vw-item__id" defaultValue={str(c?.id)}
+                            onKeyDown={(e) => e.stopPropagation()} onBlur={(e) => onSet(i, 'id', e.target.value)} />
                         <div className="vw-item__pick">
-                            <RefPicker value={str(c?.join)} options={joinOptions} glyph="↳" placeholder="Без связи"
-                                onChange={(v) => onSet(i, 'join', v || undefined)} />
+                            <RefPicker value={str(c?.attribute ?? c?.linkageAttribute)} options={attrOptions} glyph="▦" placeholder="Атрибут"
+                                onChange={(v) => onSet(i, 'attribute', v)} />
                         </div>
-                    )}
+                        {joinOptions && (
+                            <div className="vw-item__pick">
+                                <RefPicker value={str(c?.join)} options={joinOptions} glyph="↳" placeholder="Без связи"
+                                    onChange={(v) => onSet(i, 'join', v || undefined)} />
+                            </div>
+                        )}
+                    </div>
                     <button className="ent-iconbtn ent-iconbtn--danger" onClick={() => onRemove(i)}>×</button>
                 </div>
             ))}

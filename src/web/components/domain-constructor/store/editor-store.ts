@@ -41,6 +41,7 @@ const EMPTY_SCHEMA: DomainSchema = {
   uiRules: [],
   uiPresets: [],
   mixins: [],
+  widgets: [],
   exchangeSettings: undefined,
 };
 

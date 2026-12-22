@@ -84,6 +84,8 @@ import { PinButton } from '../../annotations/PinButton';
 import { Annotation, annotationsStore, matchLineTarget } from '../../../lib/storage/annotations';
 import { isAutoFixable } from '../../../lib/monaco/quickfix-rules';
 import { setupRegexTester } from '../../../lib/monaco/regex-tester';
+import { getDisabledChecks, subscribeDisabledChecks } from '../../../lib/monaco/lint-settings';
+import { LintSettingsModal } from '../LintSettingsModal';
 import { setupIconWidgets } from '../../../lib/monaco/icon-widget';
 import { setupQuickInsertWidget } from '../../../lib/monaco/quick-insert-widget';
 import { setupWidgetHost } from '../../../lib/monaco/widgets/host';
@@ -527,6 +529,7 @@ export function YamlViewerModal() {
     const [ignoredVersion, setIgnoredVersion] = useState(0);
     const [diffAgainst, setDiffAgainst] = useState<DiffAgainst>(null);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [lintSettingsOpen, setLintSettingsOpen] = useState(false);
     const [previousContent, setPreviousContent] = useState<string | null>(null);
     const [publishedContent, setPublishedContent] = useState<string | null>(null);
     const diffContainerRef = useRef<HTMLDivElement>(null);
@@ -1391,6 +1394,7 @@ export function YamlViewerModal() {
     const [copyFeedback, setCopyFeedback] = useState(false);
     const [saveFeedback, setSaveFeedback] = useState(false);
     const [inlineMarkersVersion, setInlineMarkersVersion] = useState(0);
+    const [lintDisabledVersion, setLintDisabledVersion] = useState(0);
     const inlineMarkersRef = useRef<Set<string> | null>(null);
 
     const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
@@ -1450,6 +1454,57 @@ export function YamlViewerModal() {
     const saveAbortRef = useRef<AbortController | null>(null);
     const editorTopLineRef = useRef(1);
     const [contentReadyForPath, setContentReadyForPath] = useState<string | null>(null);
+
+    // Живой индекс открытого домена: пересобирается на сервере из текущего YAML
+    // (debounce после правок + кнопка «Пересчитать»), чтобы маркеры не были устаревшими.
+    const [liveIndex, setLiveIndex] = useState<ModelIndex | null>(null);
+    const liveIndexTimer = useRef<number | null>(null);
+    const liveIndexAbort = useRef<AbortController | null>(null);
+    const fetchLiveIndex = useCallback(() => {
+        const ed = editorRef.current;
+        const text = ed?.getModel()?.getValue();
+        if (!ed || !domainId || typeof text !== "string") return;
+        liveIndexAbort.current?.abort();
+        const ctrl = new AbortController();
+        liveIndexAbort.current = ctrl;
+        fetch("/api/model/live", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ domainId, yaml: text }),
+            signal: ctrl.signal,
+        })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((idx) => { if (idx && !idx.error) setLiveIndex(idx as ModelIndex); })
+            .catch(() => { /* abort/сеть — оставляем прежний индекс */ });
+    }, [domainId]);
+    const scheduleLiveIndex = useCallback(() => {
+        if (liveIndexTimer.current) clearTimeout(liveIndexTimer.current);
+        liveIndexTimer.current = window.setTimeout(fetchLiveIndex, 1500);
+    }, [fetchLiveIndex]);
+    const liveIndexRef = useRef<ModelIndex | null>(null);
+    useEffect(() => {
+        liveIndexRef.current = liveIndex;
+        // Пробрасываем живой индекс в стор — модалка генерации схемы должна
+        // видеть текущие сущности документа, а не устаревший кэш /api/model.
+        useGraphStore.getState().setYamlViewerLiveIndex(liveIndex);
+        // Пересчитать маркеры с новым индексом (без пересоздания воркера).
+        runAllMarkersRef.current?.(true);
+    }, [liveIndex]);
+    useEffect(() => () => useGraphStore.getState().setYamlViewerLiveIndex(null), []);
+    // При открытии модалки генерации фиксируем текущий YAML редактора, чтобы
+    // генерация видела несохранённые правки (меню, сущности) из любой точки входа.
+    const generateSchemaOpen = useGraphStore((s) => s.generateSchemaOpen);
+    useEffect(() => {
+        if (generateSchemaOpen && editorRef.current) {
+            useGraphStore.getState().setGenerateSchemaSourceYaml(
+                editorRef.current.getModel()?.getValue() ?? null,
+            );
+        }
+    }, [generateSchemaOpen]);
+    useEffect(() => subscribeDisabledChecks(() => {
+        setLintDisabledVersion((v) => v + 1);
+        runAllMarkersRef.current?.(true);
+    }), []);
 
     const tabs = useGraphStore((s) => s.editorTabs);
     const addTab = useGraphStore((s) => s.addEditorTab);
@@ -1630,9 +1685,11 @@ export function YamlViewerModal() {
     );
 
     const domainIssues = useMemo(() => {
-        if (!index || !effectiveDomainId) return [];
-        const raw = index.lint.lintReport.issues.filter(
-            (i) => i.domainId === effectiveDomainId,
+        const effIndex = liveIndex ?? index;
+        if (!effIndex || !effectiveDomainId) return [];
+        const disabled = getDisabledChecks();
+        const raw = effIndex.lint.lintReport.issues.filter(
+            (i) => i.domainId === effectiveDomainId && !disabled.has(i.ruleId),
         );
         if (!lineMap || !idleContent) return raw;
 
@@ -1642,12 +1699,12 @@ export function YamlViewerModal() {
                 issue,
                 lineMap,
                 contentLines,
-                index,
+                effIndex,
                 effectiveDomainId,
             );
             return { ...issue, __resolvedLine: resolved };
         });
-    }, [index, effectiveDomainId, lineMap, contentLines]);
+    }, [liveIndex, index, effectiveDomainId, lineMap, contentLines, lintDisabledVersion]);
 
     // ============ Счётчики для шапки ============
     const counters = useMemo(() => {
@@ -1755,12 +1812,45 @@ export function YamlViewerModal() {
 
         const combined = [...domainIssues, ...mapped];
 
+        // Inline-маркеры валидаторов воркера (dataType/semantic/attribute/…) —
+        // тоже показываем в панели проблем, а не только в редакторе.
+        const ed = editorRef.current;
+        const mdl = ed?.getModel();
+        if (mdl) {
+            const sevMap: Record<number, string> = { 8: "error", 4: "warning", 2: "info", 1: "info" };
+            const lintKeys = new Set(
+                domainIssues.map((i: any) => `${i.ruleId}#${i.__resolvedLine ?? i.line}`),
+            );
+            for (const source of INLINE_SOURCES) {
+                if (source === "rql-check") continue; // уже через scanRqlInText
+                let list: any[] = [];
+                try { list = ed.getModelMarkers({ resource: mdl.uri, owner: source }) || []; } catch { /* ignore */ }
+                for (const mk of list) {
+                    const code = mk.code || source;
+                    const line = mk.startLineNumber;
+                    if (lintKeys.has(`${code}#${line}`)) continue;
+                    combined.push({
+                        ruleId: code,
+                        rule: code,
+                        severity: sevMap[mk.severity] || "warning",
+                        category: "validation",
+                        message: mk.message,
+                        domainId,
+                        line,
+                        propertyPath: "",
+                        __clientOnly: true,
+                        __key: `inline-${source}-${code}-${line}`,
+                    } as any);
+                }
+            }
+        }
+
         if (yamlSyntaxIssue) {
             combined.unshift(yamlSyntaxIssue as any);
         }
 
         return combined;
-    }, [domainIssues, lineMap, idleContent, index, domainId, yamlSyntaxIssue, checksEnabled]);
+    }, [domainIssues, lineMap, idleContent, index, domainId, yamlSyntaxIssue, checksEnabled, inlineMarkersVersion]);
 
     const recheckModel = useMemo(
         () => (checksEnabled ? buildRecheckModel(idleContent || "") : null),
@@ -3685,7 +3775,12 @@ export function YamlViewerModal() {
             if (worker && !workerBroken) {
                 const id = ++seq;
                 pendingVersions.set(id, runKey);
-                const indexKey = String((index as any)?.generatedAt ?? "");
+                // Воркер-валидаторы используют стабильный кэш-индекс (/api/model):
+                // он полон по всем доменам. Живой индекс — только для dg-linter
+                // панели проблем (domainIssues), иначе неполный live-индекс даёт
+                // ложные «не найдено» на FQID-ссылки.
+                const effectiveIndex = index;
+                const indexKey = String((effectiveIndex as any)?.generatedAt ?? "");
                 const payload: any = {
                     type: "run",
                     id,
@@ -3694,10 +3789,11 @@ export function YamlViewerModal() {
                     currentDomainId: domainId,
                     indexKey,
                     lineContexts: Array.from(lineMapRef.current?.lineContexts ?? []),
+                    disabledCodes: [...getDisabledChecks()],
                 };
                 // modelIndex большой — шлём только при смене версии модели.
                 if (indexKey !== lastSentIndexKey) {
-                    payload.modelIndex = index;
+                    payload.modelIndex = effectiveIndex;
                     lastSentIndexKey = indexKey;
                 }
                 try {
@@ -3715,10 +3811,12 @@ export function YamlViewerModal() {
             // 800ms — комфортно для пользователя: маркеры обновляются
             // только когда он остановился и читает ошибку, а не во время печати.
             timer = setTimeout(runAll, 800);
+            scheduleLiveIndex();
         };
 
         const disposable = editorRef.current.onDidChangeModelContent(schedule);
         runAll(); // первый запуск — после открытия файла
+        fetchLiveIndex(); // живой индекс открытого домена для актуальных маркеров
         runAllMarkersRef.current = runAll;
 
         return () => {
@@ -3727,7 +3825,7 @@ export function YamlViewerModal() {
             try { worker?.terminate(); } catch { /* ignore */ }
             try { disposable?.dispose?.(); } catch { /* ignore */ }
         };
-    }, [checksEnabled, monacoReady, editorCreated, index, domainId, severityFilter]);
+    }, [checksEnabled, monacoReady, editorCreated, index, domainId, severityFilter, scheduleLiveIndex, fetchLiveIndex]);
 
     // lineMap появляется/обновляется с задержкой после загрузки/правки текста.
     // Контекстные маркеры (view-ref, RQL) без него не строятся — пересчитываем.
@@ -4485,17 +4583,23 @@ export function YamlViewerModal() {
         const text = model.getValue();
         try {
             const doc = parseDocument(text);
-            if (doc.errors.length) {
-                useGraphStore.getState().showSnackbar("Форматирование недоступно: ошибки YAML");
+            const hasErrors = doc.errors.length > 0;
+            const formatted = doc.toString({ indent: 2, lineWidth: 0 });
+            // Защита от потери данных при совсем «битом» YAML
+            if (!formatted.trim() && text.trim()) {
+                useGraphStore.getState().showSnackbar("Не удалось отформатировать: YAML не распознан");
                 return;
             }
-            const formatted = doc.toString({ indent: 2, lineWidth: 0 });
             if (formatted === text) {
                 useGraphStore.getState().showSnackbar("Форматирование не требуется");
                 return;
             }
             ed.executeEdits("format", [{ range: model.getFullModelRange(), text: formatted }]);
-            useGraphStore.getState().showSnackbar("Документ отформатирован (Ctrl+Z — отменить)");
+            useGraphStore.getState().showSnackbar(
+                hasErrors
+                    ? "⚠ В YAML есть ошибки — результат может отличаться. Ctrl+Z — отменить"
+                    : "Документ отформатирован (Ctrl+Z — отменить)",
+            );
         } catch {
             useGraphStore.getState().showSnackbar("Не удалось отформатировать");
         }
@@ -6201,9 +6305,11 @@ export function YamlViewerModal() {
                     const ctx = lineMap.lineContexts.get(pos.lineNumber);
                     const entityCrumb = ctx?.breadcrumbs.find(b => b.type === "entity");
                     if (entityCrumb && domainId) {
-                        useGraphStore.getState().setGenerateSchemaDomainId(domainId);
-                        useGraphStore.getState().setGenerateSchemaEntityId(entityCrumb.id);
-                        useGraphStore.getState().setGenerateSchemaOpen(true);
+                        const st = useGraphStore.getState();
+                        st.setGenerateSchemaSourceYaml(editor.getModel()?.getValue() ?? null);
+                        st.setGenerateSchemaDomainId(domainId);
+                        st.setGenerateSchemaEntityId(entityCrumb.id);
+                        st.setGenerateSchemaOpen(true);
                     }
                 }
             })
@@ -7254,6 +7360,8 @@ export function YamlViewerModal() {
                                                     style={dimStyle(moreDisabled)}
                                                     onClick={() => {
                                                         const st = useGraphStore.getState();
+                                                        fetchLiveIndex(); // актуальные сущности документа для модалки
+                                                        st.setGenerateSchemaSourceYaml(editorRef.current?.getModel()?.getValue() ?? null);
                                                         st.setGenerateSchemaDomainId(domainId);
                                                         st.setGenerateSchemaEntityId(entityIdUnderCursor);
                                                         st.setGenerateSchemaOpen(true);
@@ -7281,6 +7389,8 @@ export function YamlViewerModal() {
                                                     style={dimStyle(moreDisabled)}
                                                     onClick={() => {
                                                         const st = useGraphStore.getState();
+                                                        fetchLiveIndex(); // актуальные сущности документа для модалки
+                                                        st.setGenerateSchemaSourceYaml(editorRef.current?.getModel()?.getValue() ?? null);
                                                         st.setGenerateSchemaDomainId(domainId);
                                                         st.setGenerateSchemaEntityId(null);
                                                         st.setGenerateSchemaPrefillProfile("domain-extras");
@@ -7445,6 +7555,36 @@ export function YamlViewerModal() {
                                             <button
                                                 className="menu__item"
                                                 onClick={() => {
+                                                    fetchLiveIndex();
+                                                    close();
+                                                }}
+                                            >
+                                                <span className="menu__icon">
+                                                    <MIcon name="refresh" size="sm" />
+                                                </span>
+                                                <span className="menu__text">
+                                                    Пересчитать индекс домена
+                                                </span>
+                                            </button>
+
+                                            <button
+                                                className="menu__item"
+                                                onClick={() => {
+                                                    setLintSettingsOpen(true);
+                                                    close();
+                                                }}
+                                            >
+                                                <span className="menu__icon">
+                                                    <MIcon name="tune" size="sm" />
+                                                </span>
+                                                <span className="menu__text">
+                                                    Настройки проверок…
+                                                </span>
+                                            </button>
+
+                                            <button
+                                                className="menu__item"
+                                                onClick={() => {
                                                     useGraphStore.getState().setYamlHighlightUnused(!yamlHighlightUnused);
                                                     close();
                                                 }}
@@ -7503,31 +7643,6 @@ export function YamlViewerModal() {
                                     )}
                                 </Popover>
                             </>
-                        )}
-
-                        {editorMode === "constructor" && (
-                            <div style={{ display: "inline-flex", gap: 4, marginRight: 6 }}>
-                                <button
-                                    type="button"
-                                    className="dc-btn dc-btn--icon"
-                                    disabled={!ctorCanUndo}
-                                    title="Отменить правку конструктора (Ctrl+Z / ⌘Z)"
-                                    onClick={() => {
-                                        flushPendingCommits();
-                                        useEditorStore.getState().undo();
-                                    }}
-                                >↶</button>
-                                <button
-                                    type="button"
-                                    className="dc-btn dc-btn--icon"
-                                    disabled={!ctorCanRedo}
-                                    title="Повторить правку конструктора (Ctrl+Shift+Z / Ctrl+Y)"
-                                    onClick={() => {
-                                        flushPendingCommits();
-                                        useEditorStore.getState().redo();
-                                    }}
-                                >↷</button>
-                            </div>
                         )}
 
                         <div
@@ -9159,6 +9274,7 @@ export function YamlViewerModal() {
                     onApply={handleApplyHistory}
                 />
             )}
+            <LintSettingsModal open={lintSettingsOpen} onClose={() => setLintSettingsOpen(false)} />
         </div>
     );
 }

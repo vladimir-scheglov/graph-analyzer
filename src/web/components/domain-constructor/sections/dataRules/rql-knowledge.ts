@@ -686,6 +686,76 @@ export const FUNCTIONS: FnDoc[] = [
     returns: "Uuid",
     evaluable: true,
   },
+  // ---- v3.5: арифметика (функциональная форма) ----
+  { name: "plus", category: "number", signature: "plus(a, b)", detail: "Сложение a + b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "plus(@doc.a, @doc.b)", returns: "Number", evaluable: true },
+  { name: "minus", category: "number", signature: "minus(a, b)", detail: "Вычитание a − b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "minus(@doc.a, @doc.b)", returns: "Number", evaluable: true },
+  { name: "multiply", category: "number", signature: "multiply(a, b)", detail: "Умножение a × b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "multiply(@doc.a, 2)", returns: "Number", evaluable: true },
+  { name: "divide", category: "number", signature: "divide(a, b)", detail: "Деление a / b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "divide(@doc.a, 2)", returns: "Number", evaluable: true },
+  { name: "modulo", category: "number", signature: "modulo(a, b)", detail: "Остаток от деления a % b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "modulo(@doc.a, 10)", returns: "Number", evaluable: true },
+  { name: "negate", category: "number", signature: "negate(a)", detail: "Смена знака −a", args: [{ name: "a", kind: "expr" }], example: "negate(@doc.a)", returns: "Number", evaluable: true },
+  { name: "abs", category: "number", signature: "abs(a)", detail: "Модуль числа", args: [{ name: "a", kind: "expr" }], example: "abs(@doc.delta)", returns: "Number", evaluable: true },
+  // ---- v3.5: сравнение (функциональная форма) ----
+  { name: "equals", category: "logic", signature: "equals(a, b)", detail: "Равенство a = b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "equals(@doc.status, 'NEW')", returns: "Boolean", evaluable: true },
+  { name: "notEquals", category: "logic", signature: "notEquals(a, b)", detail: "Неравенство a != b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "notEquals(@doc.status, 'CLOSED')", returns: "Boolean", evaluable: true },
+  { name: "greater", category: "logic", signature: "greater(a, b)", detail: "Больше a > b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "greater(@doc.count, 0)", returns: "Boolean", evaluable: true },
+  { name: "greaterOrEquals", category: "logic", signature: "greaterOrEquals(a, b)", detail: "Больше или равно a >= b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "greaterOrEquals(@doc.count, 1)", returns: "Boolean", evaluable: true },
+  { name: "less", category: "logic", signature: "less(a, b)", detail: "Меньше a < b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "less(@doc.count, 10)", returns: "Boolean", evaluable: true },
+  { name: "lessOrEquals", category: "logic", signature: "lessOrEquals(a, b)", detail: "Меньше или равно a <= b", args: [{ name: "a", kind: "expr" }, { name: "b", kind: "expr" }], example: "lessOrEquals(@doc.count, 10)", returns: "Boolean", evaluable: true },
+  { name: "isNull", category: "logic", signature: "isNull(x)", detail: "Проверка на NULL", args: [{ name: "x", kind: "expr" }], example: "isNull(@doc.closedAt)", returns: "Boolean", evaluable: true },
+  { name: "multiIf", category: "logic", signature: "multiIf(cond1, val1, …, else)", detail: "Множественное условие (CASE)", args: [{ name: "cond1", kind: "expr" }, { name: "val1", kind: "expr" }, { name: "else", kind: "expr" }], example: "multiIf(greater(@doc.n, 0), 'pos', 'zero')", returns: "значение", evaluable: true },
+  // ---- v3.5: приведение типов ----
+  { name: "accurateCast", category: "cast", signature: "accurateCast(x, 'Type')", detail: "Точное приведение типа (с ошибкой при потере)", args: [{ name: "x", kind: "expr" }, { name: "type", kind: "type" }], example: "accurateCast(@doc.s, 'Integer')", returns: "Type", evaluable: true },
+  { name: "accurateCastOrNull", category: "cast", signature: "accurateCastOrNull(x, 'Type')", detail: "Точное приведение, NULL при неудаче", args: [{ name: "x", kind: "expr" }, { name: "type", kind: "type" }], example: "accurateCastOrNull(@doc.s, 'Integer')", returns: "Type | NULL", evaluable: true },
+  { name: "accurateCastOrDefault", category: "cast", signature: "accurateCastOrDefault(x, 'Type')", detail: "Точное приведение, значение по умолчанию при неудаче", args: [{ name: "x", kind: "expr" }, { name: "type", kind: "type" }], example: "accurateCastOrDefault(@doc.s, 'Integer')", returns: "Type", evaluable: true },
+  // ---- v3.5: массивы скалярных значений ----
+  { name: "arrayMap", category: "array", signature: "arrayMap(x -> expr, arr)", detail: "Преобразовать каждый элемент массива", args: [{ name: "lambda", kind: "expr" }, { name: "arr", kind: "expr" }], example: "arrayMap(x -> plus(x, 1), @doc.nums)", returns: "Array", evaluable: true },
+  { name: "arrayFilter", category: "array", signature: "arrayFilter(x -> cond, arr)", detail: "Отфильтровать элементы массива", args: [{ name: "lambda", kind: "expr" }, { name: "arr", kind: "expr" }], example: "arrayFilter(x -> greater(x, 0), @doc.nums)", returns: "Array", evaluable: true },
+  { name: "arrayConcat", category: "array", signature: "arrayConcat(arr1, arr2, …)", detail: "Объединить массивы", args: [{ name: "arr1", kind: "expr" }, { name: "arr2", kind: "expr" }], example: "arrayConcat(@doc.a, @doc.b)", returns: "Array", evaluable: true },
+  { name: "arrayDistinct", category: "array", signature: "arrayDistinct(arr)", detail: "Уникальные элементы", args: [{ name: "arr", kind: "expr" }], example: "arrayDistinct(@doc.tags)", returns: "Array", evaluable: true },
+  { name: "arraySort", category: "array", signature: "arraySort(arr)", detail: "Отсортировать массив", args: [{ name: "arr", kind: "expr" }], example: "arraySort(@doc.nums)", returns: "Array", evaluable: true },
+  { name: "arrayReverse", category: "array", signature: "arrayReverse(arr)", detail: "Развернуть массив", args: [{ name: "arr", kind: "expr" }], example: "arrayReverse(@doc.nums)", returns: "Array", evaluable: true },
+  { name: "arraySlice", category: "array", signature: "arraySlice(arr, offset, length)", detail: "Срез массива", args: [{ name: "arr", kind: "expr" }, { name: "offset", kind: "number" }, { name: "length", kind: "number", optional: true }], example: "arraySlice(@doc.nums, 1, 3)", returns: "Array", evaluable: true },
+  { name: "arraySum", category: "array", signature: "arraySum(arr)", detail: "Сумма элементов", args: [{ name: "arr", kind: "expr" }], example: "arraySum(@doc.nums)", returns: "Number", evaluable: true },
+  { name: "arrayAvg", category: "array", signature: "arrayAvg(arr)", detail: "Среднее элементов", args: [{ name: "arr", kind: "expr" }], example: "arrayAvg(@doc.nums)", returns: "Number", evaluable: true },
+  { name: "arrayMin", category: "array", signature: "arrayMin(arr)", detail: "Минимум элементов", args: [{ name: "arr", kind: "expr" }], example: "arrayMin(@doc.nums)", returns: "Number", evaluable: true },
+  { name: "arrayMax", category: "array", signature: "arrayMax(arr)", detail: "Максимум элементов", args: [{ name: "arr", kind: "expr" }], example: "arrayMax(@doc.nums)", returns: "Number", evaluable: true },
+  { name: "arrayCount", category: "array", signature: "arrayCount(arr)", detail: "Число элементов", args: [{ name: "arr", kind: "expr" }], example: "arrayCount(@doc.tags)", returns: "Number", evaluable: true },
+  { name: "arrayExists", category: "array", signature: "arrayExists(x -> cond, arr)", detail: "Есть ли элемент, удовлетворяющий условию", args: [{ name: "lambda", kind: "expr" }, { name: "arr", kind: "expr" }], example: "arrayExists(x -> equals(x, 'a'), @doc.tags)", returns: "Boolean", evaluable: true },
+  { name: "arrayAll", category: "array", signature: "arrayAll(x -> cond, arr)", detail: "Все ли элементы удовлетворяют условию", args: [{ name: "lambda", kind: "expr" }, { name: "arr", kind: "expr" }], example: "arrayAll(x -> greater(x, 0), @doc.nums)", returns: "Boolean", evaluable: true },
+  { name: "arrayFirst", category: "array", signature: "arrayFirst(x -> cond, arr)", detail: "Первый элемент по условию", args: [{ name: "lambda", kind: "expr" }, { name: "arr", kind: "expr" }], example: "arrayFirst(x -> greater(x, 0), @doc.nums)", returns: "элемент", evaluable: true },
+  { name: "arrayLast", category: "array", signature: "arrayLast(x -> cond, arr)", detail: "Последний элемент по условию", args: [{ name: "lambda", kind: "expr" }, { name: "arr", kind: "expr" }], example: "arrayLast(x -> greater(x, 0), @doc.nums)", returns: "элемент", evaluable: true },
+  { name: "arrayPushBack", category: "array", signature: "arrayPushBack(arr, x)", detail: "Добавить элемент в конец", args: [{ name: "arr", kind: "expr" }, { name: "x", kind: "expr" }], example: "arrayPushBack(@doc.tags, 'new')", returns: "Array", evaluable: true },
+  { name: "arrayPushFront", category: "array", signature: "arrayPushFront(arr, x)", detail: "Добавить элемент в начало", args: [{ name: "arr", kind: "expr" }, { name: "x", kind: "expr" }], example: "arrayPushFront(@doc.tags, 'new')", returns: "Array", evaluable: true },
+  { name: "arrayRemove", category: "array", signature: "arrayRemove(arr, x)", detail: "Удалить элементы, равные x", args: [{ name: "arr", kind: "expr" }, { name: "x", kind: "expr" }], example: "arrayRemove(@doc.tags, 'old')", returns: "Array", evaluable: true },
+  { name: "arrayUnion", category: "array", signature: "arrayUnion(arr1, arr2)", detail: "Объединение множеств", args: [{ name: "arr1", kind: "expr" }, { name: "arr2", kind: "expr" }], example: "arrayUnion(@doc.a, @doc.b)", returns: "Array", evaluable: true },
+  { name: "arrayIntersect", category: "array", signature: "arrayIntersect(arr1, arr2)", detail: "Пересечение множеств", args: [{ name: "arr1", kind: "expr" }, { name: "arr2", kind: "expr" }], example: "arrayIntersect(@doc.a, @doc.b)", returns: "Array", evaluable: true },
+  { name: "arrayExcept", category: "array", signature: "arrayExcept(arr1, arr2)", detail: "Разность множеств", args: [{ name: "arr1", kind: "expr" }, { name: "arr2", kind: "expr" }], example: "arrayExcept(@doc.a, @doc.b)", returns: "Array", evaluable: true },
+  { name: "arrayUniq", category: "array", signature: "arrayUniq(arr)", detail: "Число уникальных элементов", args: [{ name: "arr", kind: "expr" }], example: "arrayUniq(@doc.tags)", returns: "Number", evaluable: true },
+  { name: "arrayCompact", category: "array", signature: "arrayCompact(arr)", detail: "Убрать подряд идущие дубликаты", args: [{ name: "arr", kind: "expr" }], example: "arrayCompact(@doc.nums)", returns: "Array", evaluable: true },
+  { name: "arrayElement", category: "array", signature: "arrayElement(arr, n)", detail: "Элемент массива по индексу", args: [{ name: "arr", kind: "expr" }, { name: "n", kind: "number" }], example: "arrayElement(@doc.tags, 1)", returns: "элемент", evaluable: true },
+  { name: "indexOf", category: "array", signature: "indexOf(arr, x)", detail: "Индекс первого вхождения x", args: [{ name: "arr", kind: "expr" }, { name: "x", kind: "expr" }], example: "indexOf(@doc.tags, 'a')", returns: "Number", evaluable: true },
+  { name: "has", category: "array", signature: "has(arr, x)", detail: "Содержит ли массив элемент x", args: [{ name: "arr", kind: "expr" }, { name: "x", kind: "expr" }], example: "has(@doc.tags, 'a')", returns: "Boolean", evaluable: true },
+  { name: "empty", category: "array", signature: "empty(arr)", detail: "Пуст ли массив/строка", args: [{ name: "arr", kind: "expr" }], example: "empty(@doc.tags)", returns: "Boolean", evaluable: true },
+  { name: "notEmpty", category: "array", signature: "notEmpty(arr)", detail: "Не пуст ли массив/строка", args: [{ name: "arr", kind: "expr" }], example: "notEmpty(@doc.tags)", returns: "Boolean", evaluable: true },
+  { name: "range", category: "array", signature: "range(n)", detail: "Массив [0, 1, …, n−1]", args: [{ name: "n", kind: "number" }], example: "range(5)", returns: "Array", evaluable: true },
+  // ---- v3.5: таблицы (JSON-массивы объектов) ----
+  { name: "jsonArrayCollect", category: "array", signature: "jsonArrayCollect(expr)", detail: "Собрать значения в JSON-массив (агрегат)", args: [{ name: "expr", kind: "expr" }], example: "jsonArrayCollect(@i.id)", returns: "Array", evaluable: false },
+  { name: "jsonArrayFilter", category: "array", signature: "jsonArrayFilter(x -> cond, arr)", detail: "Отфильтровать JSON-массив", args: [{ name: "lambda", kind: "expr" }, { name: "arr", kind: "expr" }], example: "jsonArrayFilter(x -> greater(x.n, 0), @doc.items)", returns: "Array", evaluable: true },
+  { name: "jsonArrayMatches", category: "array", signature: "jsonArrayMatches(arr, x -> cond)", detail: "Элементы JSON-массива по условию", args: [{ name: "arr", kind: "expr" }, { name: "lambda", kind: "expr" }], example: "jsonArrayMatches(@doc.items, x -> equals(x.type, 'a'))", returns: "Array", evaluable: true },
+  { name: "jsonArraySize", category: "array", signature: "jsonArraySize(arr)", detail: "Размер JSON-массива", args: [{ name: "arr", kind: "expr" }], example: "jsonArraySize(@doc.items)", returns: "Number", evaluable: true },
+  { name: "jsonArraySum", category: "array", signature: "jsonArraySum(arr, key)", detail: "Сумма по полю JSON-массива", args: [{ name: "arr", kind: "expr" }, { name: "key", kind: "string", optional: true }], example: "jsonArraySum(@doc.items, 'amount')", returns: "Number", evaluable: true },
+  { name: "jsonArrayAvg", category: "array", signature: "jsonArrayAvg(arr, key)", detail: "Среднее по полю JSON-массива", args: [{ name: "arr", kind: "expr" }, { name: "key", kind: "string", optional: true }], example: "jsonArrayAvg(@doc.items, 'amount')", returns: "Number", evaluable: true },
+  { name: "jsonArrayMin", category: "array", signature: "jsonArrayMin(arr, key)", detail: "Минимум по полю JSON-массива", args: [{ name: "arr", kind: "expr" }, { name: "key", kind: "string", optional: true }], example: "jsonArrayMin(@doc.items, 'amount')", returns: "Number", evaluable: true },
+  { name: "jsonArrayMax", category: "array", signature: "jsonArrayMax(arr, key)", detail: "Максимум по полю JSON-массива", args: [{ name: "arr", kind: "expr" }, { name: "key", kind: "string", optional: true }], example: "jsonArrayMax(@doc.items, 'amount')", returns: "Number", evaluable: true },
+  { name: "jsonArrayContains", category: "array", signature: "jsonArrayContains(arr, x)", detail: "Содержит ли JSON-массив элемент", args: [{ name: "arr", kind: "expr" }, { name: "x", kind: "expr" }], example: "jsonArrayContains(@doc.items, @doc.item)", returns: "Boolean", evaluable: true },
+  // ---- v3.5: диапазоны времени (TimestampRange) ----
+  { name: "tsrangeAfter", category: "datetime", signature: "tsrangeAfter(ts, range)", detail: "Момент времени после диапазона", args: [{ name: "ts", kind: "expr" }, { name: "range", kind: "expr" }], example: "tsrangeAfter(@doc.at, @doc.period)", returns: "Boolean", evaluable: true },
+  { name: "tsrangeBefore", category: "datetime", signature: "tsrangeBefore(ts, range)", detail: "Момент времени до диапазона", args: [{ name: "ts", kind: "expr" }, { name: "range", kind: "expr" }], example: "tsrangeBefore(@doc.at, @doc.period)", returns: "Boolean", evaluable: true },
+  { name: "tsrangeIncludes", category: "datetime", signature: "tsrangeIncludes(range, ts)", detail: "Диапазон содержит момент времени", args: [{ name: "range", kind: "expr" }, { name: "ts", kind: "expr" }], example: "tsrangeIncludes(@doc.period, @doc.at)", returns: "Boolean", evaluable: true },
+  { name: "tsrangeIntersects", category: "datetime", signature: "tsrangeIntersects(range1, range2)", detail: "Диапазоны пересекаются", args: [{ name: "range1", kind: "expr" }, { name: "range2", kind: "expr" }], example: "tsrangeIntersects(@doc.p1, @doc.p2)", returns: "Boolean", evaluable: true },
+  // ---- v3.5: строки / id ----
+  { name: "extract", category: "string", signature: "extract(str, regex)", detail: "Извлечь подстроку по регулярному выражению", args: [{ name: "str", kind: "expr" }, { name: "regex", kind: "string" }], example: "extract(@doc.s, '\\d+')", returns: "String", evaluable: true },
+  { name: "gen_random_uuid", category: "id", signature: "gen_random_uuid()", detail: "Случайный UUID (v4)", args: [], example: "gen_random_uuid()", returns: "Uuid", evaluable: true },
 ];
 
 export const CAST_TYPES = [
@@ -979,7 +1049,7 @@ export const SNIPPETS: Snippet[] = [
     label: "Обход по связи",
     group: "Запросы",
     hint: "from + join по цепочке",
-    body: "SELECT @t.id\nFROM('${1:current}', @${2:Source}, @s)\nJOIN('${1:current}', @${3:Linkage}, @l, ON(eq(@l.side1, @s.id)))\nJOIN('${1:current}', @${4:Target}, @t, ON(eq(@t.id, @l.side2)))\nWHERE @s.id = @doc.id",
+    body: "SELECT @t.id,\nFROM('${1:current}', @${2:Source}, @s),\nJOIN('${1:current}', @${3:Linkage}, @l, ON(eq(@l.side1, @s.id))),\nJOIN('${1:current}', @${4:Target}, @t, ON(eq(@t.id, @l.side2)))\nWHERE @s.id = @doc.id",
     needs: "entity",
   },
   {
@@ -1186,14 +1256,14 @@ export const QUERY_SNIPPETS: Snippet[] = [
     group: "Запросы",
     label: "Набор через связь",
     hint: "Допустимые значения из связанной сущности — для effect: allowed",
-    body: "SELECT array_agg(@${3:t}.${4:id})\nFROM('${5:current}', @${1:Source}, @${2:s})\nJOIN('${5:current}', @${6:Linkage}, @${7:l}, on(eq(@${7:l}.${8:side1}, @${2:s}.${9:id})))\nJOIN('${5:current}', @${10:Target}, @${3:t}, on(eq(@${3:t}.${11:id}, @${7:l}.${12:side2})))\nWHERE @${2:s}.${13:id} = @doc.${14:id}",
+    body: "SELECT array_agg(@${3:t}.${4:id}),\nFROM('${5:current}', @${1:Source}, @${2:s}),\nJOIN('${5:current}', @${6:Linkage}, @${7:l}, on(eq(@${7:l}.${8:side1}, @${2:s}.${9:id}))),\nJOIN('${5:current}', @${10:Target}, @${3:t}, on(eq(@${3:t}.${11:id}, @${7:l}.${12:side2})))\nWHERE @${2:s}.${13:id} = @doc.${14:id}",
   },
   {
     id: "q-set-plain",
     group: "Запросы",
     label: "Набор из сущности",
     hint: "Все объекты сущности, отфильтрованные условием",
-    body: "SELECT array_agg(@${2:x}.${3:id})\nFROM('${4:current}', @${1:Entity}, @${2:x})\nWHERE @${2:x}.${5:organizationId} = @CurrentUser.organizationId",
+    body: "SELECT array_agg(@${2:x}.${3:id}),\nFROM('${4:current}', @${1:Entity}, @${2:x})\nWHERE @${2:x}.${5:organizationId} = @CurrentUser.organizationId",
   },
   {
     id: "q-count-condition",
@@ -1214,7 +1284,7 @@ export const QUERY_SNIPPETS: Snippet[] = [
     group: "Запросы",
     label: "CTE + основной запрос",
     hint: "Подзапрос в with(), затем выборка из него",
-    body: "with(@${1:sub}, select(array_agg(@${3:x}.id), from('${4:current}', @${2:Entity}, @${3:x})))\nSELECT @${1:sub}.${5:id}",
+    body: "SELECT @${1:sub}.${5:id},\nwith(@${1:sub}, select(array_agg(@${3:x}.id), from('${4:current}', @${2:Entity}, @${3:x})))",
   },
 ];
 
@@ -1664,7 +1734,7 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     group: "Запросы",
     label: "Каскадный справочник запросом",
     hint: "Набор значений, связанных с выбранным объектом",
-    body: "SELECT array_agg(@${3:t}.${4:id})\nFROM('${5:current}', @${1:Source}, @${2:s})\nJOIN('${5:current}', @${6:Linkage}, @${7:l}, on(eq(@${7:l}.${8:side1}, @${2:s}.${9:id})))\nJOIN('${5:current}', @${10:Target}, @${3:t}, on(eq(@${3:t}.${11:id}, @${7:l}.${12:side2})))\nWHERE @${2:s}.${13:id} = @doc.${14:parentID}",
+    body: "SELECT array_agg(@${3:t}.${4:id}),\nFROM('${5:current}', @${1:Source}, @${2:s}),\nJOIN('${5:current}', @${6:Linkage}, @${7:l}, on(eq(@${7:l}.${8:side1}, @${2:s}.${9:id}))),\nJOIN('${5:current}', @${10:Target}, @${3:t}, on(eq(@${3:t}.${11:id}, @${7:l}.${12:side2})))\nWHERE @${2:s}.${13:id} = @doc.${14:parentID}",
   },
   {
     id: "q-has-links",
@@ -1692,7 +1762,7 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     group: "Запросы",
     label: "Одно значение из справочника",
     hint: "Скаляр для значения по умолчанию",
-    body: "SELECT @${2:x}.${3:id}\nFROM('${4:current}', @${1:Entity}, @${2:x})\nWHERE @${2:x}.${5:type} = '${6:base}'\nLIMIT 1",
+    body: "SELECT @${2:x}.${3:id},\nFROM('${4:current}', @${1:Entity}, @${2:x})\nWHERE @${2:x}.${5:type} = '${6:base}'\nLIMIT 1",
   },
   {
     id: "q-latest-link",
@@ -1706,7 +1776,7 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     group: "Запросы",
     label: "CTE + основной запрос",
     hint: "Подзапрос в with(), затем выборка",
-    body: "with(@${1:sub}, select(array_agg(@${3:x}.id), from('${4:current}', @${2:Entity}, @${3:x})))\nSELECT @${1:sub}.${5:id}",
+    body: "SELECT @${1:sub}.${5:id},\nwith(@${1:sub}, select(array_agg(@${3:x}.id), from('${4:current}', @${2:Entity}, @${3:x})))",
   },
   {
     id: "q-sum-related",
@@ -1722,7 +1792,7 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     label: "Набор по условию",
     hint: "Допустимые значения с фильтром",
     needs: "entity",
-    body: "SELECT array_agg(@${2:x}.${3:id})\nFROM('${4:current}', @${1:Entity}, @${2:x})\nWHERE @${2:x}.${5:status} = '${6:ACTIVE}'",
+    body: "SELECT array_agg(@${2:x}.${3:id}),\nFROM('${4:current}', @${1:Entity}, @${2:x})\nWHERE @${2:x}.${5:status} = '${6:ACTIVE}'",
   },
   {
     id: "q-set-by-parent",
@@ -1730,7 +1800,7 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     label: "Набор по значению родителя",
     hint: "Справочник ограничивается полем объекта",
     needs: "entity",
-    body: "SELECT array_agg(@${2:x}.id)\nFROM('${3:current}', @${1:Entity}, @${2:x})\nWHERE @${2:x}.${4:type} = @doc.${5:type}\nLIMIT 1000",
+    body: "SELECT array_agg(@${2:x}.id),\nFROM('${3:current}', @${1:Entity}, @${2:x})\nWHERE @${2:x}.${4:type} = @doc.${5:type}\nLIMIT 1000",
   },
   {
     id: "q-latest-linked",
@@ -1738,7 +1808,7 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     label: "Последний связанный объект",
     hint: "Сортировка и LIMIT 1 — скаляр",
     needs: "entity",
-    body: "SELECT @${2:l}.${5:side2}\nFROM('${3:current}', @${1:Linkage}, @${2:l})\nWHERE @${2:l}.${4:side1} = @doc.id\nORDER @${2:l}.createdAt DESC\nLIMIT 1",
+    body: "SELECT @${2:l}.${5:side2},\nFROM('${3:current}', @${1:Linkage}, @${2:l})\nWHERE @${2:l}.${4:side1} = @doc.id\nORDER @${2:l}.createdAt DESC\nLIMIT 1",
   },
   {
     id: "q-cross-domain",
@@ -1746,7 +1816,7 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     label: "Набор из другого домена",
     hint: "Кросс-доменный источник",
     needs: "entity",
-    body: "SELECT array_agg(@${3:x}.${4:id})\nFROM('${1:other.domain.rvision.ru}', @${2:Entity}, @${3:x})\nWHERE @${3:x}.${5:organizationId} = @CurrentUser.organizationId",
+    body: "SELECT array_agg(@${3:x}.${4:id}),\nFROM('${1:other.domain.rvision.ru}', @${2:Entity}, @${3:x})\nWHERE @${3:x}.${5:organizationId} = @CurrentUser.organizationId",
   },
   {
     id: "q-two-hop",
@@ -1754,7 +1824,7 @@ export const EXTRA_SNIPPETS: Snippet[] = [
     label: "Обход через две связи",
     hint: "Цепочка из двух звеньев",
     needs: "entity",
-    body: "SELECT array_agg(@${7:t2}.id)\nFROM('${1:current}', @${2:Source}, @s)\nJOIN('${1:current}', @${3:Link1}, @l1, on(eq(@l1.side1, @s.id)))\nJOIN('${1:current}', @${4:Mid}, @t1, on(eq(@t1.id, @l1.side2)))\nJOIN('${1:current}', @${5:Link2}, @l2, on(eq(@l2.side1, @t1.id)))\nJOIN('${1:current}', @${6:Target}, @${7:t2}, on(eq(@${7:t2}.id, @l2.side2)))\nWHERE @s.id = @doc.id",
+    body: "SELECT array_agg(@${7:t2}.id),\nFROM('${1:current}', @${2:Source}, @s),\nJOIN('${1:current}', @${3:Link1}, @l1, on(eq(@l1.side1, @s.id))),\nJOIN('${1:current}', @${4:Mid}, @t1, on(eq(@t1.id, @l1.side2))),\nJOIN('${1:current}', @${5:Link2}, @l2, on(eq(@l2.side1, @t1.id))),\nJOIN('${1:current}', @${6:Target}, @${7:t2}, on(eq(@${7:t2}.id, @l2.side2)))\nWHERE @s.id = @doc.id",
   },
 
   // ── Сеть и идентификаторы ──

@@ -81,7 +81,9 @@ export function registerInlayHints(monaco: any, getCtx: () => Ctx): void {
             position: { lineNumber: ln, column: col },
             kind: monaco.languages.InlayHintKind.Parameter,
             paddingLeft: true,
-            tooltip: `${field}: ${label}`,
+            // Без tooltip: inlay-hover Monaco при наведении повторно запрашивает
+            // подсказки и рендерит вторую такую же inlay-подсказку в строке
+            // («Project → Проект → Проект»). Инфо и так даёт ховер слова.
           });
         }
         cache = { version, uri, hints: all };

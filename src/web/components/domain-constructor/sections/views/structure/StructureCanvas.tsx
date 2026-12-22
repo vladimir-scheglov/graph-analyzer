@@ -40,7 +40,20 @@ export const StructureCanvas: FC<Props> = ({ viewId, onSelect, modelIndex }) => 
     const [filter, setFilter] = useState("");
     const [newAttr, setNewAttr] = useState("");
     const [status, setStatus] = useState<{ msg: string; tone: "ok" | "warn" } | null>(null);
+    const [widgetsW, setWidgetsW] = useState(250);
+    const [cardsW, setCardsW] = useState(300);
+    const [widgetsCollapsed, setWidgetsCollapsed] = useState(false);
+    const [cardsCollapsed, setCardsCollapsed] = useState(false);
     const timer = useRef<number | null>(null);
+
+    const startResize = (e: { clientX: number; preventDefault: () => void }, current: number, dir: 1 | -1, setter: (n: number) => void) => {
+        e.preventDefault();
+        const startX = e.clientX; const startW = current;
+        const move = (ev: MouseEvent) => setter(Math.max(170, Math.min(560, startW + (ev.clientX - startX) * dir)));
+        const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
+        document.addEventListener("mousemove", move);
+        document.addEventListener("mouseup", up);
+    };
 
     const { folded, toggle, unfold, foldAll, unfoldAll } = useFoldedSet(`canvas.${viewId}`);
     const { register, scrollTo } = useScrollRegistry<HTMLDivElement>();
@@ -154,13 +167,19 @@ export const StructureCanvas: FC<Props> = ({ viewId, onSelect, modelIndex }) => 
                 />
             </div>
 
-            <div className="st-canvas">
+            <div className="st-canvas" style={{ gridTemplateColumns: `${widgetsCollapsed ? 40 : widgetsW}px minmax(0, 1fr) ${cardsCollapsed ? 40 : cardsW}px` }}>
                 {/* ═══ Виджеты ═══ */}
-                <div className="st-lane st-lane--widgets">
+                <div className={cx("st-lane", "st-lane--widgets", widgetsCollapsed && "st-lane--collapsed")}>
+                    {!widgetsCollapsed && <div className="st-lane__resizer st-lane__resizer--right" title="Ширина панели виджетов" onMouseDown={(e) => startResize(e, widgetsW, 1, setWidgetsW)} />}
                     <div className="st-lane__head">
-                        <span className="st-lane__title" style={{ color: "var(--ent-blue, #6366f1)" }}>▦ Виджеты</span>
-                        <span className="st-lane__count">{widgets.length}</span>
+                        {!widgetsCollapsed && <span className="st-lane__title" style={{ color: "var(--ent-blue, #6366f1)" }}>▦ Виджеты</span>}
+                        {!widgetsCollapsed && <span className="st-lane__count">{widgets.length}</span>}
+                        <button className="st-lane__collapse" title={widgetsCollapsed ? "Развернуть виджеты" : "Свернуть виджеты"} onClick={() => setWidgetsCollapsed((v) => !v)}>
+                            {widgetsCollapsed ? "▦" : "⟨"}
+                        </button>
                     </div>
+                    {!widgetsCollapsed && (
+                    <>
                     <input className="st-search" placeholder="Поиск виджета…" value={filter} onChange={(e) => setFilter(e.target.value)} />
                     <div className="st-lane__scroll">
                         {widgets.map((w) => {
@@ -217,6 +236,8 @@ export const StructureCanvas: FC<Props> = ({ viewId, onSelect, modelIndex }) => 
                             }}
                         >＋ Виджет</button>
                     </div>
+                    </>
+                    )}
                 </div>
 
                 {/* ═══ Группы ═══ */}
@@ -325,14 +346,21 @@ export const StructureCanvas: FC<Props> = ({ viewId, onSelect, modelIndex }) => 
                 </div>
 
                 {/* ═══ Карточки ═══ */}
-                <div className="st-lane st-lane--cards">
+                <div className={cx("st-lane", "st-lane--cards", cardsCollapsed && "st-lane--collapsed")}>
+                    {!cardsCollapsed && <div className="st-lane__resizer st-lane__resizer--left" title="Ширина панели карточек" onMouseDown={(e) => startResize(e, cardsW, -1, setCardsW)} />}
                     <div className="st-lane__head">
-                        <span className="st-lane__title" style={{ color: "var(--ent-amber, #f59e0b)" }}>▤ Карточки</span>
-                        <span className="st-lane__count">{cards.length}</span>
+                        <button style={{ marginLeft: 0 }} className="st-lane__collapse" title={cardsCollapsed ? "Развернуть карточки" : "Свернуть карточки"} onClick={() => setCardsCollapsed((v) => !v)}>
+                            {cardsCollapsed ? "▤" : "⟩"}
+                        </button>
+                        {!cardsCollapsed && <span className="st-lane__title" style={{ color: "var(--ent-amber, #f59e0b)" }}>▤ Карточки</span>}
+                        {!cardsCollapsed && <span className="st-lane__count">{cards.length}</span>}
+                        {!cardsCollapsed && (
                         <div className="st-lane__actions">
                             <AddTypeMenu types={CARD_TYPES as never} title="Новая карточка" onPick={addCardOfType} label="Карточка" />
                         </div>
+                        )}
                     </div>
+                    {!cardsCollapsed && (
                     <div className="st-lane__scroll">
                         {cards.map((c) => {
                             const cid = str(c.id);
@@ -415,11 +443,12 @@ export const StructureCanvas: FC<Props> = ({ viewId, onSelect, modelIndex }) => 
                                                         if (d.t === "group") { commit((draft) => setCardForm(draft, viewId, cid, d.id)); scrollTo(foldKey); say(`Форма «${d.id}» → «${cid}»`); }
                                                     })}>
                                                     <div className="st-card__label">Форма (form)</div>
-                                                    {c.form
+                                                    {!own && (c.form
                                                         ? <span className={cx("st-chip", !rv.groups.get(str(c.form)) && "st-chip--missing")}>
                                                             <span className="st-chip__glyph">▣</span><span className="st-chip__id">{str(c.form)}</span>
                                                         </span>
-                                                        : <div className="st-dropzone">Перетащите группу-форму</div>}
+                                                        : <div className="st-dropzone">Форма не задана</div>)}
+                                                    {own && !c.form && <div className="st-dropzone">Перетащите группу-форму</div>}
                                                     {own && (
                                                         <RefPicker
                                                             value={str(c.form ?? "")} glyph="▣" placeholder="Выбрать форму"
@@ -450,6 +479,7 @@ export const StructureCanvas: FC<Props> = ({ viewId, onSelect, modelIndex }) => 
                         })}
                         {!cards.length && <div className="st-empty">Создайте панель, окно или страницу</div>}
                     </div>
+                    )}
                 </div>
             </div>
 

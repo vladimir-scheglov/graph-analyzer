@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyze, type RqlContextInfo } from "./rql-analyzer";
+import { analyze, explainRql, type RqlContextInfo } from "./rql-analyzer";
 import { SYSTEM_ALIAS_ROOTS, buildDomainCatalog } from "./rql-scope";
 import { ALIASES } from "./rql-knowledge";
 
@@ -52,6 +52,17 @@ test("необъявленный алиас по-прежнему предупр
   assert.ok(r.diags.some((d) => d.message.includes("Алиас «@foo» не объявлен")));
 });
 
+test("системные атрибуты @doc (id/label/…) не дают ложного «не найден»", () => {
+  for (const attr of ["id", "label", "createdAt", "updatedAt", "createdBy", "organizationId"]) {
+    const r = analyze(`@doc.${attr} IS NOT NULL`, ctx);
+    assert.deepEqual(
+      r.diags.filter((d) => d.message.includes("не найден у сущности")),
+      [],
+      attr,
+    );
+  }
+});
+
 test("каталог RQL протягивает name атрибутов для подсказок", () => {
   const index = {
     entities: [
@@ -68,4 +79,28 @@ test("каталог RQL протягивает name атрибутов для �
   const ent = catalog.domains.get("test.rvision.ru")?.entities.get("incident");
   const attr = ent?.attrs.find((a) => a.id === "occurredAt");
   assert.equal(attr?.name, "Дата события");
+});
+
+test("explainRql: составное выражение разбирается на несколько шагов", () => {
+  const steps = explainRql("@doc.occurredAt IS NULL OR @doc.occurredAt < @CurrentDateTime", ctx);
+  // два сравнения + соединитель ИЛИ
+  assert.ok(steps.length >= 3, `ожидалось >=3 шагов, получено ${steps.length}`);
+  assert.ok(steps.some((s) => s.text.includes("ИЛИ любое из")));
+  assert.ok(steps.some((s) => s.text.includes("пусто (NULL)")));
+});
+
+test("explainRql: SELECT-запрос с JOIN разбирается без «пустых» шагов из скобок/запятых", () => {
+  const q =
+    "SELECT(@si.id, JOIN('d', @Scale_ScaleItem, @ssi, on(eq(@ssi.side2, @si.id))), " +
+    "JOIN('d', @Audit, @audit, on(eq(@ssi.side1, @audit.scaleID))), @arv.side2 = @doc.id)";
+  const steps = explainRql(q, ctx);
+  const texts = steps.map((s) => s.text);
+  // ни один шаг не состоит из голой пунктуации
+  assert.ok(
+    steps.every((s) => !/^[(),.\s]+$/.test(s.text)),
+    `шаги из пунктуации: ${JSON.stringify(texts)}`,
+  );
+  assert.ok(texts.some((t) => t.includes("SELECT")), JSON.stringify(texts));
+  assert.ok(texts.some((t) => t.includes("Присоединение по связи")), JSON.stringify(texts));
+  assert.ok(texts.some((t) => t.includes("условие:")), JSON.stringify(texts));
 });

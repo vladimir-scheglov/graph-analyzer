@@ -3,6 +3,7 @@ import path from "path";
 import type { IncomingMessage, ServerResponse } from "http";
 import { readJsonBody } from "../../core/remote/http-client";
 import { buildModelIndex } from "../../core/analyzer/model-builder";
+import { loadYaml } from "../../core/analyzer/yaml-loader";
 import type { DomainAnalyzer } from "../../core/analyzer/DomainAnalyzer";
 import type { GeneratorProfile } from "../../core/analyzer/schema-generator/types";
 import { getModelIndex } from "./model";
@@ -37,6 +38,7 @@ export async function handleGenerateRequest(
         entityId?: string;
         profile?: GeneratorProfile;
         options?: Record<string, unknown>;
+        yaml?: string;
     };
     try {
         body = await readJsonBody(req);
@@ -55,8 +57,30 @@ export async function handleGenerateRequest(
     const profile = body.profile ?? "crud";
 
     try {
-        const allDomains = analyzer.getRawDomainsForModelIndex();
-        const index = getModelIndex() ?? buildModelIndex(allDomains);
+        let allDomains = analyzer.getRawDomainsForModelIndex();
+        let index = getModelIndex() ?? buildModelIndex(allDomains);
+
+        // Если пришёл текущий YAML открытого домена (правка в редакторе без
+        // сохранения) — подменяем домен и пересобираем индекс, чтобы генерация
+        // видела новые сущности и не видела удалённые.
+        if (typeof body.yaml === "string" && body.yaml) {
+            try {
+                const rawData = loadYaml(body.yaml).data ?? {};
+                const meta = allDomains.find((d) => d.id === body.domainId);
+                allDomains = allDomains.filter((d) => d.id !== body.domainId);
+                allDomains.push({
+                    id: body.domainId,
+                    name: String(rawData?.name ?? meta?.name ?? body.domainId),
+                    version: String(rawData?.version ?? meta?.version ?? ""),
+                    author: String(rawData?.author ?? meta?.author ?? ""),
+                    tags: Array.isArray(rawData?.tags) ? rawData.tags.map(String) : meta?.tags ?? [],
+                    rawData,
+                });
+                index = buildModelIndex(allDomains);
+            } catch {
+                /* битый YAML — генерируем по кэшу */
+            }
+        }
 
         // ── Domain-scope: entityId не нужен ──
         if (isDomainScopeProfile(profile)) {

@@ -180,6 +180,49 @@
     font-weight: 600;
 }
 
+/* === Domain tree (иерархия идентификаторов) === */
+.domain-tree {
+    display: flex;
+    flex-direction: column;
+}
+.domain-tree__node {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 5px 8px;
+    background: none;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: var(--text-500);
+    text-align: left;
+}
+.domain-tree__node:hover {
+    background: var(--bg-750);
+    color: var(--text-300);
+}
+.domain-tree__node .material-symbols-outlined {
+    font-size: 14px;
+}
+.domain-tree__segment {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--accent-hover);
+}
+.domain-tree__count {
+    padding: 0 6px;
+    background: var(--bg-750);
+    border-radius: 8px;
+    font-size: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    color: var(--text-500);
+}
+
 /* === Row === */
 .domain-list-row {
     display: grid;

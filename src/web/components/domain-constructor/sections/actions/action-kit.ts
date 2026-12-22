@@ -2,7 +2,7 @@ import { Document } from "yaml";
 import type { YamlDocument } from "../../yaml/document";
 import type { DomainSchema } from "../../types";
 import type { ModelIndexLike } from "../../resolver/ref-resolver";
-import { cardTitle, entityAttributes, entityInfo, fqidOf, shortRef } from "./action-model";
+import { cardTitle, entityAttributes, entityChain, entityInfo, fqidOf, shortRef } from "./action-model";
 import { normalizeModelIndex, safeSchema } from "../../resolver/model-index-safe";
 
 export interface KitOptions {
@@ -135,14 +135,17 @@ export function entityFormAttrs(
   const s = safeSchema(schema);
   const idx = normalizeModelIndex(modelIndex);
   const fqid = fqidOf(s, entity);
-  const own = entityInfo(s, idx, fqid);
-  const required = new Set(
-    own.attributes
-      .filter((a: any) =>
-        arr((a as any).constraints).some((c: any) => c?.kind === "required"),
-      )
-      .map((a) => a.id),
-  );
+  // required берём из сырой схемы (entityInfo отдаёт атрибуты без constraints),
+  // с учётом цепочки наследования.
+  const required = new Set<string>();
+  for (const f of entityChain(s, idx, fqid)) {
+    const local = shortRef(f).toLowerCase();
+    const node = arr(s.entities).find((e) => str(e?.id).toLowerCase() === local);
+    for (const a of arr(node?.attributes)) {
+      if (arr(a?.constraints).some((c: any) => c?.kind === "required"))
+        required.add(str(a?.id));
+    }
+  }
   return entityAttributes(s, idx, fqid)
     .filter((a) => !NOT_FORM.has(a.dataType))
     .map((a) => ({ ...a, required: required.has(a.id) }));

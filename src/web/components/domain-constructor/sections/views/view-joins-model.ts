@@ -725,34 +725,36 @@ export function resolveSourceJoin(
     );
   }
 
-  // 2) Явная целевая сущность.
+  // 2) Явная сущность звена — это СВОЯ сторона (сущность записи в представлении);
+  //    цель для колонок — противоположная сторона связи.
   if (join.entity) {
-    const wanted = toFqid(schema, join.entity);
+    const own = toFqid(schema, join.entity);
     const sides = [s1, s2];
-    const direct = sides.find((s) => s === wanted);
-    const viaChild = sides.find((s) =>
-      descendantFqids(modelIndex, s).includes(wanted),
-    );
-    if (direct || viaChild) {
-      const sideUsed: 1 | 2 | null = (direct || viaChild) === s1 ? 1 : 2;
-      return finish(wanted, sideUsed);
+    const ownSide =
+      sides.find((s) => s === own) ??
+      sides.find((s) => descendantFqids(modelIndex, s).includes(own));
+    if (ownSide) {
+      const sideUsed: 1 | 2 | null = ownSide === s1 ? 1 : 2;
+      const target = ownSide === s1 ? s2 : s1;
+      return finish(target, sideUsed);
     }
     // Ссылка записана локально, но сущность живёт в чужом домене.
-    const localPart = wanted.split("/").pop() ?? wanted;
+    const localPart = own.split("/").pop() ?? own;
     const byLocal = sides.filter(
       (s) => (s.split("/").pop() ?? s) === localPart,
     );
     if (byLocal.length === 1) {
-      const target = byLocal[0];
-      const suggested = entityWriteRef(schema, modelIndex, target);
-      return finish(target, target === s1 ? 1 : 2, {
+      const ownSideFqid = byLocal[0];
+      const target = ownSideFqid === s1 ? s2 : s1;
+      const suggested = entityWriteRef(schema, modelIndex, ownSideFqid);
+      return finish(target, ownSideFqid === s1 ? 1 : 2, {
         suggestedRef: suggested,
         ambiguous: true,
         severity: "warning",
         problem: `«${join.entity}» записан как локальная сущность, но сторона связи — «${suggested}». Нужен полный FQID.`,
       });
     }
-    return finish(wanted, null, {
+    return finish(null, null, {
       severity: "error",
       problem: `Сущность «${join.entity}» не лежит ни на одной стороне связи (${shortRef(s1)} ↔ ${shortRef(s2)})`,
     });

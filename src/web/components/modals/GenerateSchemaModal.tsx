@@ -29,6 +29,7 @@ import {
     DOMAIN_SCOPE_PROFILES,
 } from "../../../core/analyzer/schema-generator/scope";
 import yaml from "js-yaml";  // уже используется в YamlViewerModal, безопасно
+import { loadYaml } from "../../../core/analyzer/yaml-loader";
 import { findPayloadByBlockId } from "../../../core/analyzer/schema-generator/block-resolver";
 import { useYamlContent } from "../../hooks/useYamlContent";
 import { DomainContextCard } from "./DomainContextCard";
@@ -198,13 +199,27 @@ function statusBadge(status: string | undefined) {
 }
 
 export function GenerateSchemaModal() {
-    const { index } = useModelIndex();
+    const { index: cachedIndex } = useModelIndex();
     const open = useGraphStore((s) => s.generateSchemaOpen);
     const domainId = useGraphStore((s) => s.generateSchemaDomainId);
     const entityId = useGraphStore((s) => s.generateSchemaEntityId);
+    const yamlViewerOpen = useGraphStore((s) => s.yamlViewerOpen);
+    const yamlViewerDomainId = useGraphStore((s) => s.yamlViewerDomainId);
+    const yamlViewerLiveIndex = useGraphStore((s) => s.yamlViewerLiveIndex);
+    const sourceYaml = useGraphStore((s) => s.generateSchemaSourceYaml);
+    // Когда редактор открыт, генерация опирается на текущий документ (живой
+    // индекс), а не на устаревший кэш /api/model: удалённые сущности не должны
+    // попадать в выпадающий список, новые — должны.
+    const index =
+        yamlViewerOpen && yamlViewerDomainId === domainId && yamlViewerLiveIndex
+            ? yamlViewerLiveIndex
+            : cachedIndex;
 
     const [profile, setProfile] = useState("crud");
     const [tab, setTab] = useState<Tab>("options");
+    const [optStep, setOptStep] = useState(0);
+    const [availSteps, setAvailSteps] = useState<number[]>([0, 1, 2, 3, 4]);
+    const optionsRef = useRef<HTMLDivElement>(null);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [showHelp, setShowHelp] = useState(false);
     const [collapsed, setCollapsed] = useState<Set<string>>(
@@ -270,6 +285,23 @@ export function GenerateSchemaModal() {
 
     const [recommendationDismissed, setRecommendationDismissed] = useState(false);
 
+    // Доступные шаги мастера: только те, для которых есть реально отрендеренные
+    // группы опций (profile-зависимые). Пустые шаги не показываем.
+    useLayoutEffect(() => {
+        if (tab !== "options" || !optionsRef.current) return;
+        const titles = optionsRef.current.querySelectorAll<HTMLElement>(".generate-schema-block-group__title[data-step]");
+        const set = new Set<number>();
+        titles.forEach((t) => {
+            for (const tok of (t.getAttribute("data-step") || "").split(/\s+/)) {
+                if (/^\d+$/.test(tok)) set.add(Number(tok));
+            }
+        });
+        const steps = [...set].sort((a, b) => a - b);
+        if (steps.length === 0) return;
+        setAvailSteps((prev) => (prev.join(",") === steps.join(",") ? prev : steps));
+        setOptStep((cur) => (steps.includes(cur) ? cur : steps[0]));
+    }, [tab, profile, options, entityId, open]);
+
     const entityRecord = useMemo(() => {
         if (!index || !entityId || !domainId) return null;
         return index.entitiesByFqid[`${domainId}/${entityId}`.toLowerCase()] || null;
@@ -300,7 +332,6 @@ export function GenerateSchemaModal() {
         [],
     );
 
-    const yamlViewerOpen = useGraphStore((s) => s.yamlViewerOpen);
     const yamlViewerLocked = useGraphStore((s) => s.yamlViewerLocked);
     const yamlViewerFilePath = useGraphStore((s) => s.yamlViewerFilePath);
 
@@ -504,13 +535,31 @@ export function GenerateSchemaModal() {
     const profileAllowsBehaviorOptions = profile !== "technical";
 
     const menuRoots = useMemo(() => {
-        if (!index || !domainId) return [] as Array<{ id: string; route: string; type: string }>;
+        type Root = { id: string; route: string; type: string };
+        const isRoot = (m: any) => m?.type === "root_group" || m?.type === "root_menu";
+        const toRoot = (m: any): Root => ({ id: String(m.id), route: String(m.route || ""), type: String(m.type) });
+        // Сначала текущий документ редактора (несохранённое меню): снапшот YAML
+        // фиксируется при открытии модалки. menus может быть массивом или
+        // одиночным объектом — учитываем обе формы.
+        if (sourceYaml) {
+            try {
+                const raw = loadYaml(sourceYaml).data ?? {};
+                const menusArr = Array.isArray(raw.menus)
+                    ? raw.menus
+                    : raw.menus && typeof raw.menus === "object"
+                        ? [raw.menus]
+                        : [];
+                const roots = menusArr.filter(isRoot).filter((m: any) => m?.id).map(toRoot);
+                if (roots.length) return roots;
+            } catch { /* битый YAML — fallback на индекс */ }
+        }
+        if (!index || !domainId) return [] as Root[];
         return (
             index.schemasByDomain[domainId]?.sections.menus.items
-                ?.filter((m) => m.type === "root_group" || m.type === "root_menu")
-                .map((m) => ({ id: m.id, route: m.route, type: m.type })) ?? []
+                ?.filter(isRoot)
+                .map(toRoot) ?? []
         );
-    }, [index, domainId]);
+    }, [index, domainId, sourceYaml]);
 
     const listViews = useMemo(() => {
         if (!index || !domainId) return [] as Array<{ id: string; label: string }>;
@@ -728,15 +777,27 @@ export function GenerateSchemaModal() {
         if (!gen.result) return [] as Array<[string, GeneratedBlock[]]>;
         const map = new Map<string, GeneratedBlock[]>();
         for (const b of gen.result.blocks as GeneratedBlock[]) {
-            if (!map.has(b.section)) map.set(b.section, []);
-            map.get(b.section)!.push(b);
+            let key: string = b.section;
+            if (b.section === "views") {
+                const kind = String(b.blockId).split(":")[0];
+                key = kind === "widget" ? "views:widgets" : kind === "group" ? "views:groups" : "views:views";
+            }
+            if (!map.has(key)) map.set(key, []);
+            map.get(key)!.push(b);
         }
-        return Array.from(map.entries());
+        const order = ["entities", "linkages", "sequences", "dataTypes", "actions", "views:widgets", "views:groups", "views:views", "trees", "menus", "medias", "dataRules"];
+        return Array.from(map.entries()).sort((a, b) => {
+            const ia = order.indexOf(a[0]); const ib = order.indexOf(b[0]);
+            return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+        });
     }, [gen.result]);
 
     const sectionLabels: Record<string, { label: string; icon: string }> = {
         actions: { label: "Действия", icon: "bolt" },
         views: { label: "Представления", icon: "view_quilt" },
+        "views:widgets": { label: "Виджеты", icon: "widgets" },
+        "views:groups": { label: "Группы", icon: "view_module" },
+        "views:views": { label: "Представления (карточки)", icon: "view_quilt" },
         trees: { label: "Деревья", icon: "account_tree" },
         menus: { label: "Меню", icon: "menu" },
         medias: { label: "Иконки", icon: "image" },
@@ -1040,35 +1101,24 @@ export function GenerateSchemaModal() {
                         </button>
                     </div>
                 </div>
-                {!isDomainScope ? (
-                    <div className="generate-schema-entity-bar">
-                        <MIcon name="data_object" size="sm" />
-                        <span className="generate-schema-entity-bar__label">Сущность</span>
-                        <EntityCombobox
-                            value={entityId}
-                            onChange={(id) =>
-                                useGraphStore.getState().setGenerateSchemaEntityId(id)
-                            }
-                            entities={allEntities}
-                            disabled={allEntities.length === 0}
-                        />
-                        <span className="generate-schema-entity-bar__domain">{domainId}</span>
-                        {profileInfo && (
-                            <span className="generate-schema-profile-badge">
-                                {profileInfo.label}
-                            </span>
-                        )}
-                    </div>
-                ) : (
-                    <div className="generate-schema-entity-bar generate-schema-entity-bar--domain">
-                        <MIcon name="folder" size="sm" />
-                        <span className="generate-schema-entity-bar__label">Домен</span>
-                        <span className="generate-schema-entity-bar__domain">{domainId}</span>
-                        {profileInfo && (
-                            <span className="generate-schema-profile-badge">
-                                {profileInfo.label}
-                            </span>
-                        )}
+                <div className="generate-schema-entity-bar">
+                    <MIcon name="data_object" size="sm" />
+                    <span className="generate-schema-entity-bar__label">Сущность</span>
+                    <EntityCombobox
+                        value={entityId}
+                        onChange={(id) =>
+                            useGraphStore.getState().setGenerateSchemaEntityId(id)
+                        }
+                        entities={allEntities}
+                        disabled={allEntities.length === 0}
+                    />
+                    <span className="generate-schema-entity-bar__domain">{domainId}</span>
+                    {profileInfo && (
+                        <span className="generate-schema-profile-badge">
+                            {profileInfo.label}
+                        </span>
+                    )}
+                    {isDomainScope && (
                         <span
                             style={{
                                 marginLeft: "auto",
@@ -1077,10 +1127,10 @@ export function GenerateSchemaModal() {
                                 fontStyle: "italic",
                             }}
                         >
-                            Профиль работает на весь домен — сущность не выбирается
+                            Профиль работает на весь домен
                         </span>
-                    </div>
-                )}
+                    )}
+                </div>
                 {gen.result?.skipped?.some((s) => s.reason === "ambiguous-view") && (
                     <div className="generate-schema-id-conflict">
                         <div className="generate-schema-id-conflict__head">
@@ -1148,11 +1198,6 @@ export function GenerateSchemaModal() {
                         </div>
                     </div>
                 )}
-
-                {/* ═══════════════════════════════════════════════════════════ */}
-                {/*  Domain context card                                        */}
-                {/* ═══════════════════════════════════════════════════════════ */}
-                <DomainContextCard domainId={domainId!} index={index} />
 
                 {/* ═══════════════════════════════════════════════════════════ */}
                 {/*  Smart recommendation                                       */}
@@ -1512,10 +1557,34 @@ export function GenerateSchemaModal() {
 
                     {/* ============ TAB: OPTIONS ============ */}
                     {tab === "options" && (
-                        <div className="generate-schema-options">
+                        <div className="generate-schema-options" data-active-step={optStep} ref={optionsRef}>
+                            <div className="generate-schema-stepper">
+                                {availSteps.map((step, idx) => {
+                                    const label = ["Профиль", "Состав", "Дерево и связи", "Вкладки", "Дополнительно"][step];
+                                    return (
+                                        <button
+                                            key={step}
+                                            type="button"
+                                            className={"generate-schema-stepper__step" + (optStep === step ? " active" : "") + (optStep > step ? " done" : "")}
+                                            onClick={() => setOptStep(step)}
+                                        >
+                                            <span className="generate-schema-stepper__num">{optStep > step ? "✓" : idx + 1}</span>
+                                            <span className="generate-schema-stepper__label">{label}</span>
+                                        </button>
+                                    );
+                                })}
+                                <div className="generate-schema-stepper__nav">
+                                    <button type="button" className="btn btn--sm" disabled={availSteps.indexOf(optStep) <= 0} onClick={() => setOptStep((s) => availSteps[Math.max(0, availSteps.indexOf(s) - 1)])}>← Назад</button>
+                                    {availSteps.indexOf(optStep) >= availSteps.length - 1 ? (
+                                        <button type="button" className="btn btn--sm btn--primary" onClick={() => setTab("blocks")}>К блокам →</button>
+                                    ) : (
+                                        <button type="button" className="btn btn--sm btn--primary" onClick={() => setOptStep((s) => availSteps[Math.min(availSteps.length - 1, availSteps.indexOf(s) + 1)])}>Далее →</button>
+                                    )}
+                                </div>
+                            </div>
                             {/* Профиль */}
                             <div className="generate-schema-block-group">
-                                <div className="generate-schema-block-group__title">
+                                <div className="generate-schema-block-group__title" data-step="0">
                                     <MIcon name="tune" size="sm" />
                                     Профиль
                                 </div>
@@ -1524,6 +1593,7 @@ export function GenerateSchemaModal() {
                                         value={profile}
                                         onChange={(e) => setProfile(e.target.value)}
                                     >
+                                        {entityId ? (
                                         <optgroup label="Для сущности">
                                             {ENTITY_PROFILES.map((id) => {
                                                 const info = id;
@@ -1541,6 +1611,9 @@ export function GenerateSchemaModal() {
                                                 );
                                             })}
                                         </optgroup>
+                                        ) : (
+                                        <option disabled value="">— выберите сущность для профилей сущности —</option>
+                                        )}
                                         <optgroup label="Для всего домена">
                                             {DOMAIN_PROFILES.map((info) => (
                                                 <option key={info.id} value={info.id}>
@@ -1549,6 +1622,12 @@ export function GenerateSchemaModal() {
                                             ))}
                                         </optgroup>
                                     </select>
+                                    {!entityId && (
+                                        <div className="generate-schema-profile-picker__hint">
+                                            <MIcon name="info" size="sm" />
+                                            Выберите сущность в дереве слева, чтобы стали доступны профили «Для сущности» (CRUD, дерево и др.). Сейчас доступны только профили для всего домена.
+                                        </div>
+                                    )}
                                 </div>
                                 {profileInfo && (
                                     <div className="generate-schema-profile-card">
@@ -1575,7 +1654,7 @@ export function GenerateSchemaModal() {
                             <div className={"generate-schema-settings-grid" + (!profileAllowsIncludeOptions || !profileAllowsBehaviorOptions ? "generate-schema-settings-grid--single" : "")}>
                                 {profileAllowsIncludeOptions && (
                                     <div className="generate-schema-block-group">
-                                        <div className="generate-schema-block-group__title">
+                                        <div className="generate-schema-block-group__title" data-step="1">
                                             <MIcon name="checklist" size="sm" />
                                             Что включить
                                         </div>
@@ -1679,7 +1758,7 @@ export function GenerateSchemaModal() {
 
                                 {profileAllowsBehaviorOptions && (
                                     <div className="generate-schema-block-group">
-                                        <div className="generate-schema-block-group__title">
+                                        <div className="generate-schema-block-group__title" data-step="1">
                                             <MIcon name="history" size="sm" />
                                             Поведение
                                         </div>
@@ -1752,7 +1831,7 @@ export function GenerateSchemaModal() {
                             {/* Tree-specific */}
                             {profile === "tree-view" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="2">
                                         <MIcon name="account_tree" size="sm" />
                                         Параметры дерева
                                     </div>
@@ -1874,7 +1953,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "tabs-list" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="3">
                                         <MIcon name="tab" size="sm" />
                                         Параметры tabs-list
                                     </div>
@@ -1933,7 +2012,7 @@ export function GenerateSchemaModal() {
                                         </span>
                                     </div>
 
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="3">
                                         Вкладки ({listViews.length} list-view в домене)
                                     </div>
 
@@ -2046,7 +2125,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "sorting-searching" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="1">
                                         <MIcon name="sort" size="sm" />
                                         Параметры sorting / searching
                                     </div>
@@ -2094,7 +2173,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "transitive-chain" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="2">
                                         <MIcon name="conversion_path" size="sm" />
                                         Цепочка транзитивной связи
                                     </div>
@@ -2179,7 +2258,7 @@ export function GenerateSchemaModal() {
                                         </label>
                                     </div>
 
-                                    <div className="generate-schema-block-group__title" style={{ marginTop: 4 }}>
+                                    <div className="generate-schema-block-group__title" style={{ marginTop: 4 }} data-step="2">
                                         <MIcon name="widgets" size="sm" />
                                         Куда добавить
                                     </div>
@@ -2282,7 +2361,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "defaults" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="1">
                                         <MIcon name="rule" size="sm" />
                                         Параметры defaults
                                     </div>
@@ -2360,7 +2439,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "domain-extras" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="4">
                                         <MIcon name="menu" size="sm" />
                                         Меню и иконки домена
                                     </div>
@@ -2420,7 +2499,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "enum-workflow-builder" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="4">
                                         <MIcon name="data_object" size="sm" />
                                         Enum / Workflow Builder
                                     </div>
@@ -2492,7 +2571,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "ui-status-colors" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="4">
                                         <MIcon name="palette" size="sm" />
                                         Цвета статусов
                                     </div>
@@ -2585,7 +2664,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "exchange-settings" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="4">
                                         <MIcon name="swap_horiz" size="sm" />
                                         Настройки обмена данными
                                     </div>
@@ -2658,7 +2737,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "counter-color" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="4">
                                         <MIcon name="timelapse" size="sm" />
                                         Цветовые схемы счётчиков
                                     </div>
@@ -2708,7 +2787,7 @@ export function GenerateSchemaModal() {
 
                             {profile === "linked-groups" && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="1">
                                         <MIcon name="widgets" size="sm" />
                                         Linked Objects Groups
                                     </div>
@@ -2765,7 +2844,7 @@ export function GenerateSchemaModal() {
 
                             {gen.result && selected.size > 0 && (
                                 <div className="generate-schema-block-group">
-                                    <div className="generate-schema-block-group__title">
+                                    <div className="generate-schema-block-group__title" data-step="always">
                                         <MIcon name="visibility" size="sm" />
                                         Что будет создано
                                     </div>
@@ -2803,26 +2882,6 @@ export function GenerateSchemaModal() {
                                                 );
                                             });
                                         })()}
-                                        <button
-                                            className="btn btn--small"
-                                            onClick={() => {
-                                                const blocksToPreview = (gen.result?.blocks as GeneratedBlock[]).filter(
-                                                    (b) => selected.has(b.blockId),
-                                                );
-                                                if (blocksToPreview.length === 0) return;
-                                                const st = useGraphStore.getState();
-                                                st.setGeneratedPreviewData({
-                                                    blocks: blocksToPreview,
-                                                    entityId: entityId || null,
-                                                    domainId: domainId || null,
-                                                });
-                                                st.setGeneratedPreviewOpen(true);
-                                            }}
-                                            style={{ marginLeft: "auto" }}
-                                        >
-                                            <MIcon name="visibility" size="sm" />
-                                            Превью UI
-                                        </button>
                                     </div>
                                 </div>
                             )}
@@ -3296,31 +3355,6 @@ export function GenerateSchemaModal() {
                             Включить зависимости
                         </button>
                         <button
-                            className="btn"
-                            onClick={() => {
-                                if (!gen.result) return;
-                                const blocksToPreview = (gen.result.blocks as GeneratedBlock[]).filter((b) =>
-                                    selected.has(b.blockId),
-                                );
-                                if (blocksToPreview.length === 0) {
-                                    useGraphStore.getState().showSnackbar("Выберите блоки для превью");
-                                    return;
-                                }
-                                const st = useGraphStore.getState();
-                                st.setGeneratedPreviewData({
-                                    blocks: blocksToPreview,
-                                    entityId: entityId || null,
-                                    domainId: domainId || null,
-                                });
-                                st.setGeneratedPreviewOpen(true);
-                            }}
-                            disabled={!gen.result || selected.size === 0}
-                            title="Схематичный предпросмотр: как будут выглядеть views"
-                        >
-                            <MIcon name="visibility" size="sm" />
-                            Превью
-                        </button>
-                        <button
                             className="btn btn--primary"
                             onClick={apply}
                             disabled={!finalCanApply}
@@ -3339,16 +3373,6 @@ export function GenerateSchemaModal() {
                             }
                         >
                             Применить
-                            {applySummary && applySummary.total > 0 && (
-                                <>
-                                    {" "}
-                                    <span className="generate-schema-apply-summary">
-                                        {Object.entries(applySummary.bySection)
-                                            .map(([sec, n]) => `+${n} ${SECTION_SHORT_LABELS[sec] || sec}`)
-                                            .join(", ")}
-                                    </span>
-                                </>
-                            )}
                         </button>
                     </div>
                 </div>

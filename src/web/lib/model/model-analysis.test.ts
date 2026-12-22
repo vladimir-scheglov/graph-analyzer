@@ -19,6 +19,7 @@ import { buildDomainMatrix } from "./domain-matrix";
 import { analyzeUiRules, EMPTY_UIRULES_FILTERS } from "./uirules-analysis";
 import { buildRqlMap, EMPTY_RQL_FILTERS } from "./rql-map";
 import { buildActionUsageIndex, searchActions, EMPTY_ACTION_FILTERS } from "./action-catalog";
+import { buildLinkageUsageIndex, linkageKey } from "./linkage-usages";
 import { buildMixinMap, EMPTY_MIXIN_FILTERS } from "./mixin-map";
 import { buildHierarchyAnalysis, EMPTY_HIERARCHY_FILTERS } from "./hierarchy-analysis";
 
@@ -416,4 +417,22 @@ test("иерархии: структура дерева для визуализ�
   assert.equal(lvl1.children[0].entityName, "c");
   const tb = r.items.find((i) => i.id === "tBroken")!;
   assert.equal(tb.root.children[0].broken, true);
+});
+
+test("использования связей: linkage_list rules.includes.only учитывается", () => {
+  const idx = {
+    entityLinkages: [
+      { id: "llUsed", domainId: D1, side1Fqid: `${D1}/ent`, side2Fqid: `${D2}/other`, name: "", type: "1_n", symmetric: false },
+      { id: "llFree", domainId: D1, side1Fqid: `${D1}/ent`, side2Fqid: `${D2}/other`, name: "", type: "1_n", symmetric: false },
+    ],
+    viewWidgets: [
+      {
+        id: "allLinks", domainId: D1, parentViewId: "V", type: "linkage_list",
+        linkageListRefs: [{ linkage: "llUsed", domainId: D1 }],
+      },
+    ],
+  } as unknown as ModelIndex;
+  const usage = buildLinkageUsageIndex(idx);
+  assert.ok(usage.has(linkageKey(D1, "llUsed")));
+  assert.ok(!usage.has(linkageKey(D1, "llFree")));
 });

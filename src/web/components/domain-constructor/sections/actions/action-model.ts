@@ -920,8 +920,8 @@ export function validateAction(
     if (!info.exists) add("error", `Сущность «${entity}» не найдена`, "entity");
   }
 
-  const needCard = (field: string, kind: "panel" | "modal" | "page") => {
-    const rawRef = str(raw[field]);
+  const needCard = (field: string, kind: "panel" | "modal" | "page", refOverride?: string) => {
+    const rawRef = refOverride ?? str(raw[field]);
     if (!rawRef) {
       add("error", `Не выбрано представление (${kind})`, field);
       return;
@@ -979,7 +979,8 @@ export function validateAction(
       }
       break;
     case "open_page":
-      needCard("pageView", "page");
+      // Платформенное поле — view (pageView — legacy-алиас конструктора).
+      needCard("view", "page", str(raw.view) || str(raw.pageView));
       if (
         raw.operation &&
         !["create", "edit", "view"].includes(str(raw.operation))

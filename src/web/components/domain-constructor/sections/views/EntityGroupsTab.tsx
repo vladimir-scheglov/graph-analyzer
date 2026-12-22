@@ -181,7 +181,7 @@ const GroupInspector: FC<{
 
     return (
         <div className="ent-inspector__inner">
-            <header className="ent-inspector__head">
+            <header className="ent-inspector__head ent-inspector__head--row">
                 <div className="ent-inspector__title">
                     <span className="ent-inspector__id">{str(group.label) || group.id}</span>
                     <span className="ent-inspector__sub">{meta.label} · {group.id}</span>
@@ -288,21 +288,23 @@ const GroupInspector: FC<{
                         const kind: 'widget' | 'block' | 'tab' = c?.widget !== undefined ? 'widget' : c?.tab !== undefined ? 'tab' : 'block';
                         const ref = typeof c[kind] === 'string' ? c[kind] : str(c[kind]?.id);
                         return (
-                            <div key={i} className={cx('vw-item', 'vw-item--wide', drag.rowClass(i))} {...drag.row(i)}>
+                            <div key={i} className={cx('vw-item', 'vw-item--wide', 'vw-item--stacked', drag.rowClass(i))} {...drag.row(i)}>
                                 <span className="vw-item__ord">{i + 1}</span>
                                 <span className="ent-drag" {...(drag.handle(i) as any)}>⋮⋮</span>
-                                <Segmented
-                                    active={kind}
-                                    onChange={(k) => commit((d) => setComponent(d, viewId, group.id, i, k as any, ''))}
-                                    tabs={allowed.map((a) => ({ key: a, label: a === 'widget' ? '▦' : a === 'tab' ? '⊟' : '▭', title: a }))}
-                                />
-                                <div className="vw-item__pick">
-                                    <RefPicker
-                                        value={ref} glyph={kind === 'widget' ? '▦' : '▭'}
-                                        options={kind === 'widget' ? widgetOptions : blockOptions.filter((o) => o.value !== group.id)}
-                                        placeholder={kind === 'widget' ? 'Виджет' : 'Группа'}
-                                        onChange={(v) => commit((d) => setComponent(d, viewId, group.id, i, kind, v))}
+                                <div className="vw-item__stack">
+                                    <Segmented
+                                        active={kind}
+                                        onChange={(k) => commit((d) => setComponent(d, viewId, group.id, i, k as any, ''))}
+                                        tabs={allowed.map((a) => ({ key: a, label: a === 'widget' ? '▦' : a === 'tab' ? '⊟' : '▭', title: a }))}
                                     />
+                                    <div className="vw-item__pick">
+                                        <RefPicker
+                                            value={ref} glyph={kind === 'widget' ? '▦' : '▭'}
+                                            options={kind === 'widget' ? widgetOptions : blockOptions.filter((o) => o.value !== group.id)}
+                                            placeholder={kind === 'widget' ? 'Виджет' : 'Группа'}
+                                            onChange={(v) => commit((d) => setComponent(d, viewId, group.id, i, kind, v))}
+                                        />
+                                    </div>
                                 </div>
                                 <button className="ent-iconbtn ent-iconbtn--danger"
                                     onClick={() => commit((d) => {
