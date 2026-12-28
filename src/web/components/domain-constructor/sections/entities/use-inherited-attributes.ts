@@ -53,7 +53,11 @@ const asAttr = (raw: any): AttributeSchema => ({
   comments: raw?.comments === true ? true : undefined,
   sequence: typeof raw?.sequence === "string" ? raw.sequence : undefined,
   template: typeof raw?.template === "string" ? raw.template : undefined,
-  segment: Array.isArray(raw?.segment) ? raw.segment.map(String) : undefined,
+  segment: Array.isArray(raw?.segmentation ?? raw?.segment)
+    ? (raw.segmentation ?? raw.segment)
+        .map((s: any) => (s && typeof s === "object" ? s.segment : s))
+        .filter((s: any) => typeof s === "string" && s)
+    : undefined,
   defaultPrefix:
     typeof raw?.defaultPrefix === "string" ? raw.defaultPrefix : undefined,
   prefixRules: Array.isArray(raw?.prefixRules) ? raw.prefixRules : undefined,

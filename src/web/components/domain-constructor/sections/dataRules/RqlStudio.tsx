@@ -12,7 +12,7 @@ import {
     analyze, caretContext, formatRql, minifyRql, explainRql, SHAPE_LABEL,
     type RqlContextInfo, type RqlAttrInfo,
 } from "./rql-analyzer";
-import { buildRqlScope, localPart, type RqlBinding } from "./rql-scope";
+import { buildRqlScope, localPart, declaredAttrCount, type RqlBinding } from "./rql-scope";
 import { useGraphStore } from "../../../../state/useGraphStore";
 
 const LANG = "rqlStudio";
@@ -357,7 +357,9 @@ function ensureLanguage(m: any) {
             const describe = (b: RqlBinding) => {
                 md.push({ value: `**@${b.alias}** · ${b.kind === "linkage" ? "связь" : b.kind === "cte" ? "CTE" : "сущность"} \`${b.sourceId}\`` });
                 md.push({ value: `Домен \`${b.domain}\`${b.side1 ? ` · стороны 1 → \`${b.side1}\`, 2 → \`${b.side2}\`` : ""}` });
-                md.push({ value: b.resolved ? `Атрибутов: **${b.attrs.length}**` : "Источник не разрешён" });
+                const declared = declaredAttrCount(b.attrs, b.kind);
+                const sys = b.attrs.length - declared;
+                md.push({ value: b.resolved ? `Атрибутов: **${declared}**${sys ? ` (+ ${sys} системных)` : ""}` : "Источник не разрешён" });
             };
             const fmtType = (a: RqlAttrInfo) => {
                 let t = `Тип \`${a.dataType}\``;
@@ -1567,7 +1569,7 @@ export const RqlStudio: FC<RqlStudioProps> = ({ value, onChange, ctx, title = "R
                                         <div className="rs-src__top">
                                             <code>@{b.alias}</code>
                                             <span className="rs-src__kind">{b.kind === "linkage" ? "связь" : b.kind === "cte" ? "CTE" : "сущность"}</span>
-                                            <span className="rs-src__count">{b.resolved ? `${b.attrs.length} атр.` : "?"}</span>
+                                            <span className="rs-src__count">{b.resolved ? `${declaredAttrCount(b.attrs, b.kind)} атр.` : "?"}</span>
                                         </div>
                                         <div className="rs-src__name">{b.sourceId}</div>
                                         <div className="rs-src__dom">{low(b.domain) === low(ctx.currentDomain ?? "") ? "текущий домен" : b.domain}</div>

@@ -118,6 +118,13 @@ export const SectionNavigator: FC<Props> = ({ tab, onChange, schema }) => {
     const [query, setQuery] = useState('');
     const [activeIdx, setActiveIdx] = useState(0);
     const [showChanges, setShowChanges] = useState(false);
+    const [hideEmpty, setHideEmpty] = useState(() => {
+        try { return localStorage.getItem('dc.nav.hideEmpty') === '1'; } catch { return false; }
+    });
+    const toggleHideEmpty = () => setHideEmpty((v) => {
+        try { localStorage.setItem('dc.nav.hideEmpty', v ? '0' : '1'); } catch { /* ignore */ }
+        return !v;
+    });
     const rootRef = useRef<HTMLDivElement | null>(null);
     const searchRef = useRef<HTMLInputElement | null>(null);
     const itemRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -158,14 +165,13 @@ export const SectionNavigator: FC<Props> = ({ tab, onChange, schema }) => {
 
     const groups = useMemo(() => {
         const q = query.trim().toLowerCase();
-        if (!q) return SECTION_GROUPS;
+        const match = (s: SectionDef) =>
+            (!q || s.label.toLowerCase().includes(q) || s.key.toLowerCase().includes(q))
+            && (!hideEmpty || sectionCount(s.key, schema) !== 0);
         return SECTION_GROUPS
-            .map((g) => ({
-                ...g,
-                items: g.items.filter((s) => s.label.toLowerCase().includes(q) || s.key.toLowerCase().includes(q)),
-            }))
+            .map((g) => ({ ...g, items: g.items.filter(match) }))
             .filter((g) => g.items.length > 0);
-    }, [query]);
+    }, [query, hideEmpty, schema]);
 
     const elementResults = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -226,7 +232,7 @@ export const SectionNavigator: FC<Props> = ({ tab, onChange, schema }) => {
                 type="button"
                 className={cx('sn__current', open && 'sn__current--open')}
                 onClick={() => setOpen((v) => !v)}
-                title="Все секции конструктора"
+                title={`${current.label} — все секции конструктора`}
                 aria-haspopup="menu"
                 aria-expanded={open}
             >
@@ -240,14 +246,27 @@ export const SectionNavigator: FC<Props> = ({ tab, onChange, schema }) => {
 
             {open && (
                 <div className="sn__pop" role="menu">
-                    <input
-                        ref={searchRef}
-                        className="sn__search"
-                        placeholder="Поиск секции или элемента… (↑↓ + Enter)"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        onKeyDown={onSearchKey}
-                    />
+                    <div className="sn__searchrow">
+                        <input
+                            ref={searchRef}
+                            className="sn__search"
+                            placeholder="Поиск секции или элемента… (↑↓ + Enter)"
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            onKeyDown={onSearchKey}
+                        />
+                        <button
+                            type="button"
+                            className={cx('sn__hideempty', hideEmpty && 'sn__hideempty--on')}
+                            onClick={toggleHideEmpty}
+                            title={hideEmpty ? 'Показывать пустые секции' : 'Скрыть пустые секции'}
+                            aria-pressed={hideEmpty}
+                            aria-label="Скрыть пустые секции"
+                        >
+                            <span className="sn__hideempty-check">{hideEmpty ? '✓' : ''}</span>
+                            <span className="sn__hideempty-icon">⌀</span>
+                        </button>
+                    </div>
                     {changes.total > 0 && (
                         <button
                             type="button"

@@ -177,6 +177,9 @@ export interface GraphState {
   setSelectedEdgeId: (id: string | null) => void;
   focusNode: string | null;
   setFocusNode: (id: string | null) => void;
+  /** Узел для центрирования при монтировании графа (переход из списка). */
+  pendingCenterNodeId: string | null;
+  setPendingCenterNodeId: (id: string | null) => void;
   focusDepth: number;
   setFocusDepth: (n: number) => void;
   cycleHighlight: {
@@ -964,6 +967,8 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   setSelectedEdgeId: (id) => set({ selectedEdgeId: id }),
   focusNode: null,
   setFocusNode: (id) => set({ focusNode: id }),
+  pendingCenterNodeId: null,
+  setPendingCenterNodeId: (id) => set({ pendingCenterNodeId: id }),
   focusDepth: 2,
   setFocusDepth: (n) => set({ focusDepth: n }),
   cycleHighlight: null,
@@ -1498,6 +1503,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       hiddenNodeIds: new Set(),
       cycleHighlight: null,
       focusNode: null,
+      pendingCenterNodeId: null,
       pathMode: null,
       pathSel: [],
       pathResult: null,

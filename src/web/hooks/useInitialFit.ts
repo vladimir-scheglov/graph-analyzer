@@ -9,11 +9,19 @@ export function useInitialFit(visibleNodesCount: number): void {
   const rfInstance = useGraphStore((s) => s.rfInstance);
   const didInitialFit = useGraphStore((s) => s.didInitialFit);
   const setDidInitialFit = useGraphStore((s) => s.setDidInitialFit);
+  const pendingCenterNodeId = useGraphStore((s) => s.pendingCenterNodeId);
 
   useEffect(() => {
     if (didInitialFit) return;
     if (visibleNodesCount === 0) return;
     if (!rfInstance) return;
+
+    // Запрошено центрирование на узле («Показать на графе») — его выполнит
+    // GraphView; вписывание всего графа только перебило бы центрирование.
+    if (pendingCenterNodeId) {
+      setDidInitialFit(true);
+      return;
+    }
 
     const t = setTimeout(() => {
       if (!rfInstance) return;
@@ -23,5 +31,5 @@ export function useInitialFit(visibleNodesCount: number): void {
       } catch {}
     }, 250);
     return () => clearTimeout(t);
-  }, [visibleNodesCount, rfInstance, didInitialFit, setDidInitialFit]);
+  }, [visibleNodesCount, rfInstance, didInitialFit, setDidInitialFit, pendingCenterNodeId]);
 }

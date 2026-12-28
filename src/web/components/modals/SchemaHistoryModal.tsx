@@ -513,7 +513,8 @@ export function SchemaHistoryModal({
                                                 </div>
                                             ) : structuralDiff.addedEntities.length === 0 &&
                                                 structuralDiff.removedEntities.length === 0 &&
-                                                structuralDiff.changedEntities.length === 0 ? (
+                                                structuralDiff.changedEntities.length === 0 &&
+                                                structuralDiff.changedSections.length === 0 ? (
                                                 <div className="schema-history-empty">
                                                     <MIcon name="check_circle" size="xl" />
                                                     <div className="schema-history-empty__title">
@@ -604,6 +605,36 @@ export function SchemaHistoryModal({
                                                                             )}
                                                                         </div>
                                                                     ))}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+
+                                                    {structuralDiff.changedSections.length > 0 && (
+                                                        <div className="schema-history-group schema-history-group--changed">
+                                                            <div className="schema-history-group__title">
+                                                                🟡 Изменено в секциях (
+                                                                {structuralDiff.changedSections.length})
+                                                            </div>
+                                                            {structuralDiff.changedSections.map((s) => (
+                                                                <div key={s.section} className="schema-history-row schema-history-row--changed">
+                                                                    <div>
+                                                                        <code>{s.label}</code>
+                                                                        <span className="schema-history-section-counts">
+                                                                            {s.added.length > 0 && <span style={{ color: "var(--success)" }}>+{s.added.length}</span>}
+                                                                            {s.removed.length > 0 && <span style={{ color: "var(--danger)" }}>−{s.removed.length}</span>}
+                                                                            {s.changed.length > 0 && <span style={{ color: "var(--warning)" }}>~{s.changed.length}</span>}
+                                                                        </span>
+                                                                    </div>
+                                                                    {s.added.length > 0 && (
+                                                                        <div className="schema-history-attr"><span style={{ color: "var(--success)" }}>+ {s.added.join(", ")}</span></div>
+                                                                    )}
+                                                                    {s.removed.length > 0 && (
+                                                                        <div className="schema-history-attr"><span style={{ color: "var(--danger)" }}>− {s.removed.join(", ")}</span></div>
+                                                                    )}
+                                                                    {s.changed.length > 0 && (
+                                                                        <div className="schema-history-attr"><span style={{ color: "var(--warning)" }}>~ {s.changed.join(", ")}</span></div>
+                                                                    )}
                                                                 </div>
                                                             ))}
                                                         </div>

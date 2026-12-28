@@ -10,14 +10,15 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' 
 const low = (v: unknown): string => str(v).trim().toLowerCase();
 const numOr = (v: unknown): number | undefined => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : undefined; };
 
-interface Props { viewId: string; raw: any; modelIndex?: any; schemaOverride?: any }
+interface Props { viewId: string; raw: any; modelIndex?: any; schemaOverride?: any; mixinIds?: Set<string> }
 
 /** Живой предпросмотр списка «как в системе»: экшен-панель, фильтр-бар, таблица
  *  с демо-данными по dataType и шириной колонок, сортировка, выделение, paging.
  *  Клик по строке открывает справа карточку из экшенов таблицы. */
-export const ListPreview: FC<Props> = ({ viewId, raw, modelIndex, schemaOverride }) => {
+export const ListPreview: FC<Props> = ({ viewId, raw, modelIndex, schemaOverride, mixinIds }) => {
     const storeSchema = useEditorStore((s) => s.schema);
     const schema = schemaOverride ?? storeSchema;
+    const isMixinId = (ref: unknown) => !!mixinIds?.size && mixinIds.has(low(str(ref)));
     const revision = useEditorStore((s) => (s as any).revision ?? 0);
     const [seed] = useState(1);
     const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -137,7 +138,7 @@ export const ListPreview: FC<Props> = ({ viewId, raw, modelIndex, schemaOverride
                 )}
                 <div className="lp__frame">
                     <div className="lp__bar">
-                        {panelWidgets.length ? panelWidgets.map((w, i) => <span key={`${w}:${i}`} className="lp__btn">{actionName(w)}</span>) : <span className="lp__hint">Экшен-панель пуста</span>}
+                        {panelWidgets.length ? panelWidgets.map((w, i) => <span key={`${w}:${i}`} className={cx("lp__btn", isMixinId(w) && "fp-mixin")}>{actionName(w)}{isMixinId(w) && <span className="fp-mixin-badge">примесь</span>}</span>) : <span className="lp__hint">Экшен-панель пуста</span>}
                         {arr(rawEntity?.searching).length > 0 && <input className="ent-input lp__actionsearch" placeholder="⌕ Поиск…" readOnly tabIndex={-1} />}
                     </div>
                     <div className="lp__filterbar">
@@ -155,8 +156,9 @@ export const ListPreview: FC<Props> = ({ viewId, raw, modelIndex, schemaOverride
                                         const isSorted = activeSort?.col === str(c?.id);
                                         const w = colWidth(c);
                                         return (
-                                            <th key={str(c?.id)} className="lp__th--sortable" style={w ? { width: w, minWidth: w } : undefined} onClick={() => clickSort(str(c?.id))} title="Сортировка">
+                                            <th key={str(c?.id)} className={cx("lp__th--sortable", isMixinId(c?.id) && "fp-mixin")} style={w ? { width: w, minWidth: w } : undefined} onClick={() => clickSort(str(c?.id))} title={isMixinId(c?.id) ? "Колонка добавлена примесью" : "Сортировка"}>
                                                 {str(c?.label) || attrById.get(low(str(c?.attribute)))?.name || str(c?.attribute) || str(c?.id)}
+                                                {isMixinId(c?.id) && <span className="fp-mixin-badge">примесь</span>}
                                                 {badCols.has(str(c?.id)) && <span className="lp__warn" title="Атрибут не найден у сущности">⚠</span>}
                                                 {isSorted && <span className="lp__sort">{activeSort?.dir === 'desc' ? '↓' : '↑'}</span>}
                                             </th>
@@ -168,7 +170,7 @@ export const ListPreview: FC<Props> = ({ viewId, raw, modelIndex, schemaOverride
                                 {viewRows.map(({ r: row, i: r }) => (
                                     <tr key={r} className={cx(targets.length > 0 && 'lp__row--click', selected.has(r) && 'lp__row--sel')} onClick={openRow}>
                                         {selection && <td className="lp__sel" onClick={(e) => { e.stopPropagation(); toggleRow(r); }}><input type="checkbox" readOnly checked={selected.has(r)} /></td>}
-                                        {columns.map((c: any) => { const w = colWidth(c); return <td key={str(c?.id)} style={w ? { maxWidth: w } : undefined}>{row[str(c?.id)]}</td>; })}
+                                        {columns.map((c: any) => { const w = colWidth(c); return <td key={str(c?.id)} className={cx(isMixinId(c?.id) && "lp__cell--mixin")} style={w ? { maxWidth: w } : undefined}>{row[str(c?.id)]}</td>; })}
                                     </tr>
                                 ))}
                                 {!columns.length && <tr><td className="lp__hint" style={{ padding: 16 }}>Колонки не настроены</td></tr>}

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState, type FC } from 'react';
 import { useEditorStore } from '../../store/editor-store';
+import { useGraphStore } from '../../../../state/useGraphStore';
+import { YamlDocument } from '../../yaml/document';
+import { parseDomainSchema } from '../../yaml/parser';
 import { toast } from '../../ui/toast';
 import { YamlView } from '../../ui/YamlView';
 import { copyText, safeFileName } from '../../ui/text-io';
@@ -9,15 +12,19 @@ import { LinkageSelect } from '../../ui/LinkageSelect';
 import { cx, EmptyState, Field, FormSection, InlineText, IssueList, Kbd, Segmented, Switch } from '../entities/ui';
 import { useCollapsed, CollapseButton } from '../../ui/collapse';
 import { MixinViewEditor } from './MixinViewEditor';
+import { MixinPreview } from './MixinPreview';
+import { useMixinTargetSchema } from './useMixinTargetSchema';
 import {
     addMixinView, deleteMixin, duplicateMixin, exportMixinYaml, findMixinIndex,
     findMixinUsages, removeMixinName, renameMixin, setMixinType,
     updateMixinEntity, updateMixinField, validateMixinId,
 } from './mixins-handlers';
 import { validateMixin } from './mixin-validation';
-import { MIXIN_TYPE_META, MIXIN_VIEW_TYPES } from './mixin-model';
+import { MIXIN_TYPE_META, MIXIN_VIEW_TYPES, mixinTargetEntity } from './mixin-model';
+import type { MixinUsage } from './mixins-handlers';
+import { openFileInEditor } from '../../../../lib/open-file';
 
-type Tab = 'main' | 'views' | 'usages' | 'yaml';
+type Tab = 'main' | 'views' | 'preview' | 'usages' | 'yaml';
 
 export const MixinDetail: FC = () => {
     const schema = useEditorStore((s) => s.schema);
@@ -51,6 +58,34 @@ export const MixinDetail: FC = () => {
         () => (mixinId ? findMixinUsages(schema, mixinId) : []),
         [schema, mixinId],
     );
+
+    // Кросс-доменные использования: примесь объявлена здесь, а подключена в
+    // представлении домена целевой сущности — ищем подключения в том домене.
+    const currentDomain = schema.metadata.id.toLowerCase();
+    const targetEntity = mixin ? mixinTargetEntity(mixin) : '';
+    const targetDomain = targetEntity.includes('/') ? targetEntity.split('/')[0].toLowerCase() : currentDomain;
+    const isCrossDomain = !!targetDomain && targetDomain !== currentDomain;
+    const [crossUsages, setCrossUsages] = useState<Array<MixinUsage & { domainId: string }>>([]);
+    useEffect(() => {
+        if (!isCrossDomain || !mixinId) { setCrossUsages([]); return; }
+        const nodes = useGraphStore.getState().nodes as any[];
+        const node = nodes.find((n) => String(n?.data?.domainId ?? n?.id).toLowerCase() === targetDomain);
+        const filePath = node?.data?.filePath;
+        if (!filePath) { setCrossUsages([]); return; }
+        let cancelled = false;
+        fetch(`/file?path=${encodeURIComponent(filePath)}`)
+            .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+            .then((text) => {
+                if (cancelled) return;
+                const s = parseDomainSchema(new YamlDocument(text)).schema;
+                setCrossUsages(findMixinUsages(s, mixinId, currentDomain).map((u) => ({ ...u, domainId: targetDomain })));
+            })
+            .catch(() => { if (!cancelled) setCrossUsages([]); });
+        return () => { cancelled = true; };
+    }, [isCrossDomain, targetDomain, mixinId, currentDomain]);
+
+    const { targetSchema } = useMixinTargetSchema(mixin);
+
     const yaml = useMemo(
         () => (mixinId && tab === 'yaml' ? exportMixinYaml(doc, mixinId) : ''),
         [doc, mixinId, tab],
@@ -82,11 +117,16 @@ export const MixinDetail: FC = () => {
     const entity = mixin.entity as { from?: string; to?: string } | string | undefined;
     const mainIssues = issues.filter((i) => (i.tab ?? 'main') === 'main');
     const viewIssues = issues.filter((i) => i.tab === 'views');
+    const allUsages: Array<MixinUsage & { domainId: string }> = [
+        ...usages.map((u) => ({ ...u, domainId: currentDomain })),
+        ...crossUsages,
+    ];
 
     const tabs: Array<{ key: Tab; label: string; count: number | null; issues?: number }> = [
         { key: 'main', label: 'Основное', count: null, issues: mainIssues.length },
         { key: 'views', label: 'Представления', count: views.length, issues: viewIssues.length },
-        { key: 'usages', label: 'Использование', count: usages.length },
+        { key: 'preview', label: 'Предпросмотр', count: null },
+        { key: 'usages', label: 'Использование', count: allUsages.length },
         { key: 'yaml', label: 'YAML', count: null },
     ];
 
@@ -106,8 +146,8 @@ export const MixinDetail: FC = () => {
                             </span>
                             {mixin.weight !== undefined && <span className="ent-pill" title="Вес: меньше — выше приоритет">вес {mixin.weight}</span>}
                             {mixin.useForChild === false && <span className="ent-pill" title="Не наследуется дочерними доменами">без детей</span>}
-                            {usages.length > 0
-                                ? <span className="ent-pill ent-pill--kind" title="Подключена к представлениям">⚡ {usages.length}</span>
+                            {allUsages.length > 0
+                                ? <span className="ent-pill ent-pill--kind" title="Подключена к представлениям">⚡ {allUsages.length}</span>
                                 : <span className="ent-pill" title="Не подключена ни к одному представлению">не подключена</span>}
                             {indexed && (published
                                 ? <span className="ent-pill ent-pill--warn" title="Есть в опубликованной модели">🔒 опубликовано</span>
@@ -331,6 +371,7 @@ export const MixinDetail: FC = () => {
                                     mixin={mixin}
                                     viewIdx={i}
                                     view={v}
+                                    targetSchema={targetSchema}
                                     onRemove={() => commit((d) => {
                                         const idx = findMixinIndex(d, mixin.id);
                                         if (idx >= 0) d.doc.deleteIn(['mixins', idx, 'views', i]);
@@ -342,14 +383,28 @@ export const MixinDetail: FC = () => {
                 </div>
             )}
 
+            {tab === 'preview' && (
+                <div className="ent-main__scroll ent-scroll">
+                    <MixinPreview mixin={mixin} modelIndex={modelIndex} />
+                </div>
+            )}
+
             {tab === 'usages' && (
                 <div className="ent-main__scroll ent-scroll">
                     <div className="act-params">
-                        {usages.length === 0 ? (
+                        {isCrossDomain && (
+                            <div className="ent-banner ent-banner--info" style={{ marginBottom: 10 }}>
+                                Примесь нацелена на сущность <code>{targetEntity}</code> в домене <code>{targetDomain}</code>.
+                                Подключения ищутся в представлениях того домена.
+                            </div>
+                        )}
+                        {allUsages.length === 0 ? (
                             <EmptyState
                                 icon="⚡"
                                 title="Примесь не подключена"
-                                hint="Подключите примесь к представлению сущности или списка (поле mixins представления) — тогда она начнёт работать."
+                                hint={isCrossDomain
+                                    ? `Подключите примесь к представлению сущности в домене «${targetDomain}» (поле mixins представления) — тогда она начнёт работать.`
+                                    : 'Подключите примесь к представлению сущности или списка (поле mixins представления) — тогда она начнёт работать.'}
                                 action={
                                     <button className="ent-btn ent-btn--primary" onClick={() => setActiveTab('views')}>
                                         К представлениям →
@@ -358,21 +413,33 @@ export const MixinDetail: FC = () => {
                             />
                         ) : (
                             <div className="ent-constraints">
-                                {usages.map((u, i) => (
-                                    <div key={`${u.viewId}-${i}`} className="ent-constraint">
-                                        <div className="ent-constraint__head">
-                                            <span className="ent-constraint__kind">▤</span>
-                                            <b>{u.viewLabel || u.viewId}</b>
-                                            <span className="ent-pill">{u.viewType}</span>
-                                            {u.attachmentId && <code className="ent-inline ent-inline--mono ent-inline--static">{u.attachmentId}</code>}
-                                            <div className="ent-toolbar__spacer" />
-                                            <button
-                                                className="ent-btn ent-btn--sm"
-                                                onClick={() => { select(`view:${u.viewId}`); setActiveTab('views'); }}
-                                            >Открыть представление →</button>
+                                {allUsages.map((u, i) => {
+                                    const cross = u.domainId !== currentDomain;
+                                    return (
+                                        <div key={`${u.domainId}-${u.viewId}-${i}`} className="ent-constraint">
+                                            <div className="ent-constraint__head">
+                                                <span className="ent-constraint__kind">▤</span>
+                                                <b>{u.viewLabel || u.viewId}</b>
+                                                <span className="ent-pill">{u.viewType}</span>
+                                                {cross && <span className="ent-pill" title="Домен подключения">{u.domainId}</span>}
+                                                {u.attachmentId && <code className="ent-inline ent-inline--mono ent-inline--static">{u.attachmentId}</code>}
+                                                <div className="ent-toolbar__spacer" />
+                                                <button
+                                                    className="ent-btn ent-btn--sm"
+                                                    onClick={() => {
+                                                        if (cross) {
+                                                            const nodes = useGraphStore.getState().nodes as any[];
+                                                            const node = nodes.find((n) => String(n?.data?.domainId ?? n?.id).toLowerCase() === u.domainId);
+                                                            if (node?.data?.filePath) openFileInEditor(node.data.filePath, null, u.domainId);
+                                                        } else {
+                                                            select(`view:${u.viewId}`); setActiveTab('views');
+                                                        }
+                                                    }}
+                                                >{cross ? 'Открыть домен →' : 'Открыть представление →'}</button>
+                                            </div>
                                         </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
@@ -397,8 +464,8 @@ export const MixinDetail: FC = () => {
                 title={`Удалить примесь «${mixin.id}»?`}
                 description={
                     <div className="ent">
-                        {usages.length > 0 ? (
-                            <p>Примесь подключена к <b>{usages.length}</b> представлениям — подключения станут битыми.</p>
+                        {allUsages.length > 0 ? (
+                            <p>Примесь подключена к <b>{allUsages.length}</b> представлениям — подключения станут битыми.</p>
                         ) : (
                             <p>Все встраиваемые представления этой примеси будут удалены.</p>
                         )}

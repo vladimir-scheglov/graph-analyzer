@@ -63,8 +63,16 @@ entities:
   incrementTemplate: "0000"   # 1 → 0001
 \`\`\`
 
-## Когда НЕ использовать
+## Сочетание с template
 
-Если нужен префикс или дата в идентификаторе — не \`sequence\`, а \`template\` + \`prefixRules\` (см. секцию Сущности).
+\`sequence\` можно сочетать с \`template\`: \`{@inc}\` берёт значения из sequence, а префикс/дата добавляются шаблоном (\`AP-114\`). Взаимоисключающе только с \`segmentation\`.
+
+\`\`\`yaml
+- id: identifier
+  dataType: Identifier
+  sequence: <my.domain>/SequenceId
+  template: "{@prefix}-{@inc}"
+  defaultPrefix: AP
+\`\`\`
 `,
 };

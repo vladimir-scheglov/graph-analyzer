@@ -2,9 +2,8 @@ import { useMemo, type FC } from 'react';
 import { useEditorStore } from '../../store/editor-store';
 import { SchemaSelect, type SchemaSelectOption } from '../../ui/SchemaSelect';
 import { ViewSelect } from '../../ui/ViewSelect';
-import type { MixinSchema, MixinViewSchema } from '../../types';
+import type { DomainSchema, MixinSchema, MixinViewSchema } from '../../types';
 import { InlineText, Segmented } from '../entities/ui';
-import { InnerViewSelect } from '../uiRules/UiRuleMainTab';
 import {
     addChangeDeleteItem, addNestedAddItem, addReplaceItem, findMixinIndex,
     nestedAddKey, removeChangeDeleteItem, removeNestedAddItem, removeReplaceItem,
@@ -177,12 +176,15 @@ interface Props {
     viewIdx: number;
     view: MixinViewSchema;
     onRemove: () => void;
+    /** Схема домена целевой сущности (для кросс-доменных примесей). */
+    targetSchema?: DomainSchema;
 }
 
-export const MixinViewEditor: FC<Props> = ({ mixin, viewIdx, view, onRemove }) => {
+export const MixinViewEditor: FC<Props> = ({ mixin, viewIdx, view, onRemove, targetSchema }) => {
     const schema = useEditorStore((s) => s.schema);
     const commit = useEditorStore((s) => s.commit);
     const domain = schema.metadata.id.toLowerCase();
+    const targetDomainId = (targetSchema ?? schema).metadata.id.toLowerCase();
     const type = view.type;
     const isViewMixin = mixin.type === 'view';
     const mode: 'change' | 'replace' = view.replace !== undefined ? 'replace' : 'change';
@@ -190,7 +192,7 @@ export const MixinViewEditor: FC<Props> = ({ mixin, viewIdx, view, onRemove }) =
     const del = view.change?.delete ?? {};
     const replace = view.replace ?? {};
 
-    const ctx = useMemo(() => resolveMixinViewContext(schema, mixin, view), [schema, mixin, view]);
+    const ctx = useMemo(() => resolveMixinViewContext(schema, mixin, view, targetSchema), [schema, mixin, view, targetSchema]);
     const opts = (items: Array<{ id: string; type?: string; label?: string }>): Opt[] =>
         items.map((x) => ({ value: x.id, label: x.label && x.label !== x.id ? x.label : x.id, hint: x.type }));
 
@@ -272,21 +274,28 @@ export const MixinViewEditor: FC<Props> = ({ mixin, viewIdx, view, onRemove }) =
                 <div className="mx-field">
                     <span className="ent-label">Куда (to.{type})</span>
                     {type === 'panel' || type === 'page' ? (
-                        <InnerViewSelect
-                            value={view.to?.[type] || null}
+                        <SchemaSelect
+                            value={typeof view.to?.[type] === 'string' ? (view.to as any)[type] : null}
                             onChange={(v) => setPath(['to', type], v ?? undefined)}
-                            entityViewId={ctx.targetView?.id}
+                            options={ctx.innerCards.map((c) => ({ value: c.id, name: c.label && c.label !== c.id ? c.label : c.id, id: c.id, domain: targetDomainId, hint: c.type }))}
+                            currentDomainId={targetDomainId}
+                            placeholder="— карточка целевой сущности —"
+                            title="Целевая карточка"
+                            ariaLabel="Целевая карточка"
                         />
                     ) : type === 'list' ? (
-                        <ViewSelect
-                            value={view.to?.list || null}
+                        <SchemaSelect
+                            value={typeof view.to?.list === 'string' ? view.to.list : null}
                             onChange={(v) => setPath(['to', 'list'], v ?? undefined)}
-                            filterType={['list']}
-                            allowOtherDomains={false}
+                            options={ctx.lists.map((l) => ({ value: l.id, name: l.label && l.label !== l.id ? l.label : l.id, id: l.id, domain: targetDomainId, hint: 'list' }))}
+                            currentDomainId={targetDomainId}
+                            placeholder="— целевой список —"
+                            title="Целевой список"
+                            ariaLabel="Целевой список"
                         />
                     ) : (
                         <SchemaSelect
-                            value={view.to?.[type] || null}
+                            value={typeof view.to?.[type] === 'string' ? (view.to as any)[type] : null}
                             onChange={(v) => setPath(['to', type], v ?? undefined)}
                             options={toOptions((type === 'tab' ? ctx.targetGroups.filter((g) => g.type === 'tab') : ctx.targetGroups)
                                 .map((g) => ({ id: g.id, label: g.label, type: g.type })))}

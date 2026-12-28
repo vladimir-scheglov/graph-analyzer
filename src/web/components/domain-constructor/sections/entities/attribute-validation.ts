@@ -105,8 +105,9 @@ export function validateAttribute(
     const tpl = attr.template ?? "";
     if (!hasSeq && !tpl)
       err("Нужна последовательность или шаблон идентификатора", "type");
-    if (hasSeq && (attr.segment?.length || tpl)) {
-      err("Последовательность и шаблон/сегменты несовместимы", "type");
+    // sequence + template допустимы: {@inc} берёт значения из sequence (zod).
+    if (hasSeq && attr.segment?.length) {
+      err("Последовательность и сегменты несовместимы", "type");
     }
     if (tpl) {
       const literals = [...tpl.matchAll(IDENT_LITERAL)].map((m) => m[1]);

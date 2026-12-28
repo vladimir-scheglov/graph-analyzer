@@ -406,8 +406,10 @@ function parseAttribute(
     comments: bool(raw.comments),
     sequence: str(raw.sequence),
     template: str(raw.template),
-    segment: Array.isArray(raw.segment)
-      ? (raw.segment as unknown[]).map(String)
+    segment: Array.isArray(raw.segmentation ?? raw.segment)
+      ? ((raw.segmentation ?? raw.segment) as unknown[])
+          .map((s) => (s && typeof s === "object" ? (s as any).segment : s))
+          .filter((s): s is string => typeof s === "string" && !!s)
       : undefined,
     defaultPrefix: str(raw.defaultPrefix),
     prefixRules: Array.isArray(raw.prefixRules)

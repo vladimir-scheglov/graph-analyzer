@@ -352,19 +352,8 @@ function checkIdentifier(
         attributeId: a.id,
       });
     }
-    if (a.sequence) {
-      emit(ctx, {
-        ruleId: "identifier/template-and-sequence",
-        severity: "warning",
-        category: "semantic",
-        rule: "template несовместим с sequence",
-        message: `атрибут «${e.entityId}.${a.id}»: одновременно template и sequence`,
-        hint: "Несегментированный идентификатор (sequence) не требует template",
-        domainId: e.domainId,
-        entityFqid: e.fqid,
-        attributeId: a.id,
-      });
-    }
+    // template + sequence допустимы (zod): {@inc} берёт значения из sequence.
+    // Взаимоисключающие только sequence + segmentation — проверка ниже.
   }
 
   if (a.incrementTemplate && !/^0{2,10}$/.test(a.incrementTemplate)) {
@@ -4831,13 +4820,16 @@ function checkViewLinkageRefs(ctx: LintContext): void {
           propertyPath: `views[${w.parentViewId}].widgets[${w.id}].side`,
         });
       }
-      if (!isDirected && w.side !== undefined) {
+      // Для несимметричной ненаправленной связи side — отображаемая сторона
+      // (руководство: пример виджета undirected n_n с side: 1), не предупреждаем.
+      // Бессмысленен side только у симметричной ненаправленной (обе стороны — одна сущность).
+      if (!isDirected && isSymmetric && w.side !== undefined) {
         emit(ctx, {
           ruleId: "view/widget-linkage-side-on-undirected",
           severity: "info",
           category: "semantic",
-          rule: "side не задан для ненаправленной связи",
-          message: `Виджет «${w.id}»: linkage «${w.linkage}» ненаправленная — side игнорируется`,
+          rule: "side не нужен для симметричной ненаправленной связи",
+          message: `Виджет «${w.id}»: linkage «${w.linkage}» симметричная ненаправленная — side не нужен (обе стороны — одна сущность)`,
           domainId: w.domainId,
           propertyPath: `views[${w.parentViewId}].widgets[${w.id}].side`,
         });
@@ -7464,15 +7456,15 @@ function checkTransitiveLinkages(ctx: LintContext): void {
       else if (reachableBackward) childFqid = linkage.side1Fqid;
       else childFqid = linkage.side1Fqid; // ancestor-случай: child — любая сторона
 
-      // Проверка side на соответствие
-      if (j.side !== undefined && isSymmetric && isDirected) {
-        // side не имеет смысла для симметричной — предупредим
+      // Для симметричной направленной side обязателен (правило выше).
+      // Бессмысленен только для симметричной ненаправленной (self-link).
+      if (j.side !== undefined && isSymmetric && !isDirected) {
         emit(ctx, {
           ruleId: "transitiveLinkage/side-on-symmetric",
           severity: "info",
           category: "semantic",
-          rule: "side не нужен для симметричной связи",
-          message: `транзитивная связь «${tl.id}», ${path}: linkage "${j.linkage}" симметричная — side игнорируется`,
+          rule: "side не нужен для симметричной ненаправленной связи",
+          message: `транзитивная связь «${tl.id}», ${path}: linkage "${j.linkage}" симметричная ненаправленная — side не нужен`,
           domainId: tl.domainId,
           propertyPath: path + ".side",
         });

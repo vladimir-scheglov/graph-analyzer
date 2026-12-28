@@ -566,12 +566,14 @@ export function recheck(
   }
 
   // ============ view/widget-linkage-side-on-undirected ============
-  // `side` не должно быть у виджета, если linkage ненаправленная.
-  // Из propertyPath берём id виджета; если `side:` нет в блоке — resolved.
+  // Правило только для симметричной ненаправленной связи: side убрали —
+  // resolved; оставили — локально симметричность не проверить, unknown.
   if (ruleId === "view/widget-linkage-side-on-undirected") {
     const m = issue.propertyPath?.match(/widgets\[([^\]]+)\]/);
     if (!m) return "unknown";
-    return fieldExistsInItemBlock(model, m[1], "side") as RecheckState;
+    return fieldExistsInItemBlock(model, m[1], "side") === "still"
+      ? "unknown"
+      : "resolved";
   }
 
   // ============ identifier ============
@@ -589,10 +591,6 @@ export function recheck(
     const sequence = attr.fields["sequence"] || "";
     const defaultPrefix = attr.fields["defaultPrefix"] || "";
     const incrementTemplate = attr.fields["incrementTemplate"] || "";
-
-    if (ruleId === "identifier/template-and-sequence") {
-      return template && sequence ? "still" : "resolved";
-    }
 
     if (ruleId === "identifier/segment-and-sequence") {
       // segment — массив, парсер его не собирает. Если sequence убрали —

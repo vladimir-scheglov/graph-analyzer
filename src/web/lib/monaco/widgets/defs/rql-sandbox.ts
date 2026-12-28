@@ -53,14 +53,15 @@ function findOwnerField(model: any, line: number): { line: number; name: string;
     const t = model.getLineContent(i);
     if (!t.trim() || t.trim().startsWith("#")) continue;
     if (indentOf(t) >= curIndent) continue;
-    // Первая строка с меньшим отступом — родитель текущей строки.
     const m = t.match(/^(\s*)(?:-\s+)?([a-zA-Z_][\w]*)\s*:\s*(.*?)\s*$/);
-    if (m && RQL_FIELDS.has(m[2])) {
-      const afterTag = m[3].replace(/^!rql\s*/, "");
-      if (/^[|>][+\-]?\s*(#.*)?$/.test(afterTag) || afterTag === "") {
-        return { line: i, name: m[2], indent: m[1], value: m[3] };
-      }
+    // Content-строки RQL (SELECT/FROM/WHERE/AND…) не имеют синтаксиса поля —
+    // пропускаем их и идём выше к владельцу (в т.ч. при вложенных отступах).
+    if (!m) continue;
+    if (RQL_FIELDS.has(m[2])) {
+      // Владелец — RQL-поле (block или inline многострочный); kind определит extract.
+      return { line: i, name: m[2], indent: m[1], value: m[3] };
     }
+    // Первое поле с меньшим отступом — не RQL: граница блока, виджет не нужен.
     return null;
   }
   return null;

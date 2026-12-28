@@ -42,10 +42,38 @@ interface GraphViewInnerProps {
 const GraphViewInner = React.memo(function GraphViewInner(props: GraphViewInnerProps) {
     const rf = useReactFlow();
     const setRfInstance = useGraphStore((s) => s.setRfInstance);
+    const pendingCenterNodeId = useGraphStore((s) => s.pendingCenterNodeId);
 
     useEffect(() => {
         setRfInstance(rf);
     }, [rf, setRfInstance]);
+
+    // Центрирование по запросу из списка доменов («Показать на графе»).
+    // Пока запрос активен, первичный fitView отключён — иначе вписывание
+    // всего графа перебивает центрирование на выбранном домене.
+    useEffect(() => {
+        if (!pendingCenterNodeId) return;
+        const node = props.nodes.find((n: any) => n.id === pendingCenterNodeId);
+        if (!node) {
+            useGraphStore.getState().setPendingCenterNodeId(null);
+            try { rf.fitView({ padding: 0.2 }); } catch { /* ignore */ }
+            return;
+        }
+        // Даём ReactFlow измерить узлы и применить позиции.
+        const t = setTimeout(() => {
+            const st = useGraphStore.getState();
+            const w = st.compact ? 42 : 300;
+            const h = st.compact ? 42 : 88;
+            try {
+                rf.setCenter(node.position.x + w / 2, node.position.y + h / 2, {
+                    zoom: 1.2,
+                    duration: 500,
+                });
+            } catch { /* ignore */ }
+            st.setPendingCenterNodeId(null);
+        }, 300);
+        return () => clearTimeout(t);
+    }, [pendingCenterNodeId, props.nodes, rf]);
 
     // При zoom < 0.5 — скрывать подписи рёбер
     const zoomClass = useStore((s) => (s.transform[2] < 0.5 ? 'hide' : 'show'));
@@ -88,7 +116,7 @@ const GraphViewInner = React.memo(function GraphViewInner(props: GraphViewInnerP
             onEdgeMouseLeave={props.onEdgeMouseLeave}
             onPaneClick={props.onPaneClick}
             onPaneContextMenu={props.onPaneContextMenu}
-            fitView
+            fitView={!pendingCenterNodeId}
             fitViewOptions={{ padding: 0.2 }}
             minZoom={0.05}
             maxZoom={4}

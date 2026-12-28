@@ -1,6 +1,7 @@
 import { Document } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
 import type { DomainSchema, MixinViewType } from "../../types";
+import { addView, updateViewPath } from "../views/views-handlers";
 
 export function findMixinIndex(doc: YamlDocument, id: string): number {
   const arr = doc.get(["mixins"]);
@@ -471,9 +472,11 @@ export interface MixinUsage {
   attachmentId?: string;
 }
 
-export function findMixinUsages(schema: DomainSchema, id: string): MixinUsage[] {
+export function findMixinUsages(schema: DomainSchema, id: string, mixinDomainId?: string): MixinUsage[] {
   const out: MixinUsage[] = [];
-  const fqid = `${schema.metadata.id}/${id}`.toLowerCase();
+  // FQID примеси строится по домену её объявления (не по домену схемы поиска):
+  // кросс-доменная примесь подключается в представлении чужого домена по FQID.
+  const fqid = `${mixinDomainId ?? schema.metadata.id}/${id}`.toLowerCase();
   for (const v of schema.views ?? []) {
     for (const a of (v as any).mixins ?? []) {
       const ref = String(a?.mixinFqid ?? '');
@@ -501,4 +504,47 @@ export function exportMixinYaml(doc: YamlDocument, id: string): string {
       return "";
     }
   }
+}
+
+/**
+ * Генерирует исходное представление-заготовку (isMixin) для примеси: форма
+ * сущности с вкладкой и виджетами атрибутов (kind=entity) либо список с
+ * колонками (kind=list). Возвращает id созданного представления.
+ */
+export function generateSourceView(
+  doc: YamlDocument,
+  schema: DomainSchema,
+  sourceEntity: string,
+  kind: "entity" | "list",
+): string | null {
+  if (!sourceEntity) return null;
+  const local = sourceEntity.includes("/") ? sourceEntity.split("/").slice(1).join("/") : sourceEntity;
+  // Атрибуты сущности с учётом наследования.
+  const attrs: string[] = [];
+  const seen = new Set<string>();
+  let cur: string | undefined = local;
+  while (cur && !seen.has(cur.toLowerCase())) {
+    seen.add(cur.toLowerCase());
+    const e = schema.entities.find((x) => x.id.toLowerCase() === cur!.toLowerCase());
+    if (!e) break;
+    for (const a of (e as any).attributes ?? []) if (a?.id && !attrs.includes(a.id)) attrs.push(a.id);
+    const inh = (e as any).inherits ? String((e as any).inherits) : undefined;
+    cur = inh ? (inh.includes("/") ? inh.split("/").slice(1).join("/") : inh) : undefined;
+  }
+  const usedViews = new Set((schema.views ?? []).map((v) => v.id));
+  const uid = (base: string) => { let id = base; let n = 2; while (usedViews.has(id)) id = `${base}${n++}`; usedViews.add(id); return id; };
+  const slug = local.replace(/[^A-Za-z0-9_]/g, "") || "source";
+
+  if (kind === "list") {
+    const id = uid(`lists_source_${slug}`);
+    addView(doc, { id, type: "list", entity: local, label: `Источник: ${local}`, extra: { isMixin: true } });
+    updateViewPath(doc, id, ["table", "columns"], attrs.slice(0, 8).map((a) => ({ id: a, attribute: a })));
+    return id;
+  }
+  const id = uid(`source_${slug}`);
+  addView(doc, { id, type: "entity", entity: local, label: `Источник: ${local}`, extra: { isMixin: true } });
+  const widgets = attrs.slice(0, 12).map((a) => ({ id: `editors_${a}`, type: "attribute", attribute: a }));
+  updateViewPath(doc, id, ["widgets"], widgets);
+  updateViewPath(doc, id, ["groups"], [{ id: `tabs_${slug}`, type: "tab", label: "Источник", components: widgets.map((w) => ({ widget: w.id })) }]);
+  return id;
 }

@@ -6,6 +6,7 @@ import { Highlight, matchesQuery, parseSearchQuery } from '../../ui/search';
 import { readDensity, writeDensity, DensityToggle, type Density } from '../../ui/density';
 import { cx, IssueBadge, Kbd, SearchField, Segmented } from '../entities/ui';
 import { AddMixinModal } from './AddMixinModal';
+import { MixinWizardModal } from './MixinWizardModal';
 import { MixinDetail } from './MixinDetail';
 import { deleteMixin, findMixinUsages } from './mixins-handlers';
 import { validateMixin } from './mixin-validation';
@@ -23,6 +24,7 @@ export const MixinsSection: FC = () => {
     const commit = useEditorStore((s) => s.commit);
 
     const [addOpen, setAddOpen] = useState(false);
+    const [wizardOpen, setWizardOpen] = useState(false);
     const [pendingDelete, setPendingDelete] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
@@ -126,6 +128,12 @@ export const MixinsSection: FC = () => {
                                         aria-label="Новая примесь"
                                         onClick={() => setAddOpen(true)}
                                     >+</button>
+                                    <button
+                                        className="ent-btn ent-btn--square"
+                                        title="Мастер примесей (пошагово: тип, цель, состав, предпросмотр)"
+                                        aria-label="Мастер примесей"
+                                        onClick={() => setWizardOpen(true)}
+                                    >✦</button>
                                 </div>
 
                                 <div className="ent-list__viewbar">
@@ -256,6 +264,7 @@ export const MixinsSection: FC = () => {
             </div>
 
             <AddMixinModal open={addOpen} onClose={() => setAddOpen(false)} />
+            <MixinWizardModal open={wizardOpen} onClose={() => setWizardOpen(false)} />
 
             <ConfirmDialog
                 open={!!pendingDelete}

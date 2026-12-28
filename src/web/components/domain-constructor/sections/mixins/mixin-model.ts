@@ -56,14 +56,18 @@ export interface MixinViewContext {
     lists: Array<{ id: string; label?: string }>;
 }
 
-export function resolveMixinViewContext(schema: DomainSchema, mixin: MixinSchema, view?: MixinViewSchema): MixinViewContext {
-    const targetView = entityViewOf(schema, mixinTargetEntity(mixin));
+export function resolveMixinViewContext(schema: DomainSchema, mixin: MixinSchema, view?: MixinViewSchema, targetSchema?: DomainSchema): MixinViewContext {
+    // Цель может быть в другом домене: целевые карточки/группы/списки берём из
+    // схемы домена цели (targetSchema), источник и действия — из текущей схемы.
+    const tgt = targetSchema ?? schema;
+    const targetView = entityViewOf(tgt, mixinTargetEntity(mixin));
     let sourceView: ViewSchema | undefined;
     if (mixin.type === 'linkage') {
         sourceView = entityViewOf(schema, mixinSourceEntity(mixin));
     } else if (view?.fromView) {
         const id = localId(view.fromView);
-        sourceView = schema.views.find((v) => v.id === id && v.type === 'entity');
+        sourceView = schema.views.find((v) => v.id === id && v.type === 'entity')
+            ?? tgt.views.find((v) => v.id === id && v.type === 'entity');
     }
     const groups = (v?: ViewSchema) => arr(v?.groups).filter((g) => g?.id)
         .map((g) => ({ id: g.id, type: String(g.type ?? ''), label: g.label }));
@@ -79,7 +83,7 @@ export function resolveMixinViewContext(schema: DomainSchema, mixin: MixinSchema
         sourceGroups: groups(sourceView),
         sourceWidgets: widgets(sourceView),
         actions: schema.actions.map((a) => ({ id: a.id, name: a.name })),
-        lists: schema.views.filter((v) => v.type === 'list').map((v) => ({ id: v.id, label: v.label })),
+        lists: tgt.views.filter((v) => v.type === 'list').map((v) => ({ id: v.id, label: v.label })),
     };
 }
 

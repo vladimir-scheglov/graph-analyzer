@@ -4,10 +4,11 @@ import { YamlDocument } from "../../yaml/document";
 import { parseDomainSchema } from "../../yaml/parser";
 import {
   addMixin, addMixinView, addNestedAddItem, addReplaceItem, duplicateMixin,
-  findMixinUsages, removeNestedAddItem, renameMixin, setMixinType,
+  findMixinUsages, generateSourceView, removeNestedAddItem, renameMixin, setMixinType,
   setMixinViewMode, setNestedAddPosition, validateMixinId,
 } from "./mixins-handlers";
 import { validateMixin } from "./mixin-validation";
+import { resolveMixinViewContext } from "./mixin-model";
 
 const YAML = `id: test.example.com
 type: domain
@@ -135,4 +136,119 @@ test("валидация: сторона 1 для 1_n, change XOR replace, to и
 
   assert.equal(validateMixinId("commentsMixin"), null);
   assert.ok(validateMixinId("a".repeat(31)));
+});
+
+test("findMixinUsages: кросс-доменное подключение по FQID домена объявления", () => {
+  // Домен B подключает примесь, объявленную в домене A (test.example.com).
+  const docB = new YamlDocument(`id: domainb.example.com
+type: domain
+version: 1.0.0
+name: B
+entities:
+  - id: Target
+    attributes: []
+views:
+  - id: targetCard
+    type: entity
+    entity: Target
+    mixins:
+      - id: attach1
+        mixinFqid: test.example.com/commentsMixin
+`);
+  const schemaB = parseDomainSchema(docB).schema;
+  // с доменом объявления примеси — подключение найдено
+  const cross = findMixinUsages(schemaB, "commentsMixin", "test.example.com");
+  assert.equal(cross.length, 1);
+  assert.equal(cross[0].viewId, "targetCard");
+  // без домена объявления (домен B) — не найдено (FQID строится по B)
+  assert.equal(findMixinUsages(schemaB, "commentsMixin").length, 0);
+});
+
+test("generateSourceView: форма-источник isMixin с виджетами и вкладкой", () => {
+  const doc = new YamlDocument(`id: test.example.com
+type: domain
+version: 1.0.0
+name: Test
+entities:
+  - id: Comment
+    attributes:
+      - id: text
+        dataType: Text
+      - id: author
+        dataType: String
+views: []
+`);
+  const schema = parseDomainSchema(doc).schema;
+  const id = generateSourceView(doc, schema, "Comment", "entity");
+  assert.ok(id);
+  const v = (doc.get(["views"]) as any[]).find((x) => x.id === id);
+  assert.equal(v.type, "entity");
+  assert.equal(v.isMixin, true);
+  assert.equal(v.entity, "Comment");
+  assert.ok(v.widgets.some((w: any) => w.attribute === "text"));
+  assert.ok(v.groups.some((g: any) => g.type === "tab" && g.components.length === 2));
+});
+
+test("generateSourceView: список-источник isMixin с колонками", () => {
+  const doc = new YamlDocument(`id: test.example.com
+type: domain
+version: 1.0.0
+name: Test
+entities:
+  - id: Comment
+    attributes:
+      - id: text
+        dataType: Text
+views: []
+`);
+  const schema = parseDomainSchema(doc).schema;
+  const id = generateSourceView(doc, schema, "Comment", "list");
+  assert.ok(id);
+  const v = (doc.get(["views"]) as any[]).find((x) => x.id === id);
+  assert.equal(v.type, "list");
+  assert.equal(v.isMixin, true);
+  assert.ok(v.table.columns.some((c: any) => c.attribute === "text"));
+});
+
+test("resolveMixinViewContext: кросс-доменные карточки/списки из схемы цели", () => {
+  const cur = new YamlDocument(`id: domaina.example.com
+type: domain
+version: 1.0.0
+name: A
+entities: []
+views: []
+`);
+  const tgt = new YamlDocument(`id: domainb.example.com
+type: domain
+version: 1.0.0
+name: B
+entities:
+  - id: Target
+    attributes: []
+views:
+  - id: TargetForm
+    type: entity
+    entity: Target
+    views:
+      - id: panels_target
+        type: panel
+    groups:
+      - id: tabs_main
+        type: tab
+  - id: lists_target
+    type: list
+    source:
+      type: operational
+      entity: Target
+`);
+  const schemaA = parseDomainSchema(cur).schema;
+  const schemaB = parseDomainSchema(tgt).schema;
+  const mixin = { id: "m", type: "view", entity: "domainb.example.com/Target", views: [] } as any;
+  // без схемы цели — целевых карточек нет
+  assert.equal(resolveMixinViewContext(schemaA, mixin).innerCards.length, 0);
+  // со схемой цели — карточки и списки домена B
+  const ctx = resolveMixinViewContext(schemaA, mixin, undefined, schemaB);
+  assert.ok(ctx.innerCards.some((c) => c.id === "panels_target"));
+  assert.ok(ctx.lists.some((l) => l.id === "lists_target"));
+  assert.ok(ctx.targetGroups.some((g) => g.id === "tabs_main"));
 });

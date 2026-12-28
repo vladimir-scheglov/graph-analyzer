@@ -390,15 +390,16 @@ const WidgetInspector: FC<{
                     <div className="vw-inspsec">
                         <Row label="Режим">
                             <Segmented
-                                active={arr(widget.actions).length ? 'many' : 'one'}
+                                active={Array.isArray(widget.actions) ? 'many' : 'one'}
                                 onChange={(k) => {
                                     if (k === 'one') { set(['actions'], undefined); set(['action'], ''); }
-                                    else { set(['action'], undefined); set(['actions'], []); }
+                                    // Пустой массив setOrDelete удаляет — начинаем с одного пустого элемента.
+                                    else { set(['action'], undefined); set(['actions'], [{ action: '' }]); }
                                 }}
                                 tabs={[{ key: 'one', label: 'Одно' }, { key: 'many', label: 'Группа', count: arr(widget.actions).length || null }]}
                             />
                         </Row>
-                        {arr(widget.actions).length === 0 ? (
+                        {!Array.isArray(widget.actions) ? (
                             <Row label="Действие">
                                 <RefPicker value={str(widget.action)} options={actionOptions} glyph="▶" placeholder="Действие"
                                     onChange={(v) => set(['action'], v)} />

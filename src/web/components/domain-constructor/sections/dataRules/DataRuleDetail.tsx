@@ -229,6 +229,31 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
     const keyField = activeBucket === "linkages" ? "linkage" : activeBucket === "nestedItem" ? "item" : "attribute";
     const isLinkBucket = activeBucket === "linkages";
 
+    // Состояние шагов «Условие → Эффект → Цели» на вкладке эффекта.
+    const condOk = condMode === "always" || (condMode === "rql" && !!rule.condition);
+    const condState = condMode === "always" ? "Всегда — без проверки"
+        : condMode === "never" ? "Никогда — правило отключено"
+            : rule.condition ? `RQL: ${preview(rule.condition, 36)}` : "RQL-условие не задано";
+    const needsNested = rule.target === "entityAttribute" && !rule.nested;
+    const targetsWord = isLinkBucket ? "связей" : activeBucket === "nestedItem" ? "элементов" : activeBucket === "nestedAttr" ? "колонок" : "атрибутов";
+    const targetsState = activeList.length ? `${activeList.length} ${targetsWord}` : "Не выбраны";
+    const addLabel = isLinkBucket ? "Связь" : activeBucket === "nestedItem" ? "Элемент" : activeBucket === "nestedAttr" ? "Колонка" : "Атрибут";
+    const canBulk = isLinkBucket ? entityLinkages.length > 0
+        : activeBucket === "attributes" ? compatibleAttrs.length > 0
+            : activeBucket === "nestedAttr" ? cols.length > 0 : false;
+    const emptyHint = needsNested
+        ? "Вложенное правило действует на колонки таблицы или элементы массива. Создайте блок nested и добавьте цели."
+        : isLinkBucket
+            ? `Эффект «${em.label}» будет применён к выбранным связям. Добавьте связь и укажите её сторону.`
+            : activeBucket === "nestedItem"
+                ? "Добавьте индексы элементов массива: 0, 1, … или * для всех."
+                : `Эффект «${em.label}» будет применён к выбранным ${activeBucket === "nestedAttr" ? "колонкам" : "атрибутам"}. Добавьте их по одному или все совместимые сразу.`;
+    const payNote = payloadKind === "value"
+        ? "Для каждой цели задайте значение: статическое или RQL-выражение (выражение перекрывает статическое). Для Reference поддерживается только выражение."
+        : payloadKind === "filter"
+            ? "Для каждой цели достаточно одного: условие допустимости (constraint) или выражение набора допустимых значений (expression). Для связей вместо них можно задать лимиты количества."
+            : null;
+
     /** Замечания другой корзины не показываются — они относятся к другому режиму. */
     const scopedEffectIssues = validation.byTab.effect.filter((i) => {
         const b = i.scope ? SCOPE_BUCKET[i.scope] : null;
@@ -593,8 +618,39 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
                 </div>
             ) : tab === "effect" ? (
                 <div className="ent-main__fill dr-effect">
+                    <div className="dr-steps">
+                        <div className={cx("dr-step", condOk ? "dr-step--ok" : "dr-step--warn")}>
+                            <span className="dr-step__num">{condOk ? "✓" : "1"}</span>
+                            <div className="dr-step__body">
+                                <span className="dr-step__title">Условие</span>
+                                <span className="dr-step__state" title={condState}>{condState}</span>
+                            </div>
+                            <button type="button" className="dr-step__action" onClick={() => setTab("condition")}>Изменить</button>
+                        </div>
+                        <span className="dr-steps__arrow">→</span>
+                        <div className="dr-step dr-step--ok dr-step--effect">
+                            <span className="dr-step__num">2</span>
+                            <div className="dr-step__body">
+                                <span className="dr-step__title">Эффект</span>
+                                <TypePicker value={rule.effect} types={EFFECTS as never} title="Эффект правила"
+                                    onChange={(v) => commit((d) => { setRuleEffect(d, ruleId, v as DataRuleEffect); })} />
+                            </div>
+                        </div>
+                        <span className="dr-steps__arrow">→</span>
+                        <div className={cx("dr-step", activeList.length && !needsNested ? "dr-step--ok" : "dr-step--warn")}>
+                            <span className="dr-step__num">{activeList.length && !needsNested ? "✓" : "3"}</span>
+                            <div className="dr-step__body">
+                                <span className="dr-step__title">Цели · {tm.label}</span>
+                                <span className="dr-step__state">{needsNested ? "nested не создан" : targetsState}</span>
+                            </div>
+                            {!needsNested && (
+                                <button type="button" className="dr-step__action" onClick={addOne}>＋ Добавить</button>
+                            )}
+                        </div>
+                    </div>
+                    <p className="dr-effect__intro">{em.hint}</p>
+
                     <div className="dr-effect__head">
-                        <span className="dr-effect__badge" style={{ ["--k" as never]: `var(${em.hue})` }}>{em.glyph} {em.label}</span>
                         {rule.target === "entity" && (
                             <Segmented active={scope} onChange={(k) => { setScope(k as Scope); setIssuesOpen(false); }}
                                 tabs={[
@@ -607,29 +663,41 @@ const Body: FC<{ ruleId: string }> = ({ ruleId }) => {
                                 onChange={(k) => commit((d) => { setNestedType(d, ruleId, k as "table" | "array"); })}
                                 tabs={[{ key: "table", label: "▦ Колонки" }, { key: "array", label: "≣ Элементы" }]} />
                         )}
-                        <span className="dr-effect__hint">{em.hint}</span>
                         <div className="dr-effect__spacer" />
-                        {rule.target === "entityAttribute" && !rule.nested && (
+                        {needsNested && (
                             <button className="dr-btn dr-btn--primary" onClick={() => commit((d) => { ensureNested(d, ruleId, "table"); })}>＋ Создать nested</button>
                         )}
-                        {(rule.target !== "entityAttribute" || rule.nested) && (
+                        {!needsNested && (
                             <>
                                 <button className="dr-btn dr-btn--preset" onClick={() => setPresetOpen(true)}>✦ Пресеты</button>
-                                <button className="dr-btn" onClick={addBulk}>⚡ Все совместимые</button>
-                                <button className="dr-btn dr-btn--primary" onClick={addOne}>＋ {isLinkBucket ? "Связь" : activeBucket === "nestedItem" ? "Элемент" : "Атрибут"}</button>
+                                {canBulk && <button className="dr-btn" onClick={addBulk}>⚡ Все совместимые</button>}
+                                <button className="dr-btn dr-btn--primary" onClick={addOne}>＋ {addLabel}</button>
                             </>
                         )}
                     </div>
 
                     <div className="dr-effect__body rs-scroll" ref={listRef}>
+                        {payNote && activeList.length > 0 && <p className="dr-paynote">{payNote}</p>}
                         {activeList.length === 0 ? (
                             <EmptyState icon={isLinkBucket ? "⇄" : "▦"}
-                                title={isLinkBucket ? "Связи не выбраны" : activeBucket === "nestedItem" ? "Элементы не выбраны" : "Атрибуты не выбраны"}
-                                hint={isLinkBucket
-                                    ? "Правило может действовать только на связи — добавьте связь и укажите сторону. Атрибуты при этом не обязательны."
-                                    : activeBucket === "nestedItem"
-                                        ? "Добавьте индекс элемента массива: 0, 1, … или * для всех."
-                                        : "Добавьте атрибуты вручную или нажмите «Все совместимые»."} />
+                                title={needsNested ? "Создайте вложенный блок" : "Добавьте цели правила"}
+                                hint={emptyHint}
+                                action={
+                                    <div className="dr-empty__actions">
+                                        {needsNested ? (
+                                            <>
+                                                <button className="dr-btn dr-btn--primary" onClick={() => commit((d) => { ensureNested(d, ruleId, "table"); })}>▦ Колонки таблицы</button>
+                                                <button className="dr-btn" onClick={() => commit((d) => { ensureNested(d, ruleId, "array"); })}>≣ Элементы массива</button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <button className="dr-btn dr-btn--primary" onClick={addOne}>＋ {addLabel}</button>
+                                                {canBulk && <button className="dr-btn" onClick={addBulk}>⚡ Все совместимые</button>}
+                                                <button className="dr-btn dr-btn--preset" onClick={() => setPresetOpen(true)}>✦ Пресеты</button>
+                                            </>
+                                        )}
+                                    </div>
+                                } />
                         ) : activeList.map((a: any) => (
                             <div key={`${activeBucket}:${a.index}`} data-idx={a.index}>{renderRow(a)}</div>
                         ))}

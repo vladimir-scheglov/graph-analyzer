@@ -60,9 +60,15 @@ export function buildIdentifierHover(model: any, line: number): string | null {
 
   const seqLine = blockLines.find((l) => /^\s*sequence\s*:/.test(l));
   const tmplLine = blockLines.find((l) => /^\s*template\s*:/.test(l));
+  const segLine = blockLines.find((l) =>
+    /^\s*(?:segmentation|segment)\s*:/.test(l),
+  );
 
+  if (seqLine && segLine) {
+    return "⚠ **Конфликт**: для `Identifier` заданы и `sequence`, и `segmentation`. Они взаимоисключающие — оставьте только одно.";
+  }
   if (seqLine && tmplLine) {
-    return "⚠ **Конфликт**: для `Identifier` заданы и `sequence`, и `template`. Они взаимоисключающие — оставьте только одно.";
+    return "**sequence + template** — допустимая комбинация: `{@inc}` в шаблоне берёт значения из sequence.";
   }
   return null;
 }

@@ -11,7 +11,7 @@ import { fixMissingAttribute } from "./structure-handlers";
 import { checkForms, type CardReport } from "./form-completeness";
 import { fqidOf } from "../../actions/action-model";
 
-interface Props { viewId: string; onSelect?: (key: string) => void; modelIndex?: any; tick?: number; initialCardId?: string; embedded?: boolean; docOverride?: any; schemaOverride?: any }
+interface Props { viewId: string; onSelect?: (key: string) => void; modelIndex?: any; tick?: number; initialCardId?: string; embedded?: boolean; docOverride?: any; schemaOverride?: any; mixinIds?: Set<string> }
 
 const CHART_HUES = ["#6366f1", "#06b6d4", "#10b981", "#f59e0b", "#ec4899", "#f43f5e"];
 const NAMES = ["Иванов И.И.", "Петрова А.С.", "Сидоров К.М.", "Волкова Е.Д."];
@@ -70,8 +70,9 @@ function sampleValue(attr: AttrInfo | undefined, schema: any, key: string, seed:
 /** Вкладки с переполнением: не помещающиеся уходят в таб «Другое» (меню). */
 const OverflowTabs: FC<{
     groups: any[]; activeIdx: number; onSelect: (i: number) => void;
-    emptyOf: (g: any) => boolean; highlight: boolean;
-}> = ({ groups, activeIdx, onSelect, emptyOf, highlight }) => {
+    emptyOf: (g: any) => boolean; highlight: boolean; mixinIds?: Set<string>;
+}> = ({ groups, activeIdx, onSelect, emptyOf, highlight, mixinIds }) => {
+    const isMixin = (g: any) => !!mixinIds?.has(low(str(g?.id)));
     const rowRef = useRef<HTMLDivElement>(null);
     const mirrorRef = useRef<HTMLDivElement>(null);
     const [visible, setVisible] = useState(groups.length);
@@ -108,18 +109,20 @@ const OverflowTabs: FC<{
                 return (
                     <button
                         key={str(g.id)}
-                        className={cx("fp-tab", i === activeIdx && "fp-tab--on", empty && highlight && "fp-tab--warn")}
-                        onClick={() => onSelect(i)} title={empty ? "Пустая вкладка" : str(g.id)}
+                        className={cx("fp-tab", i === activeIdx && "fp-tab--on", empty && highlight && "fp-tab--warn", isMixin(g) && "fp-tab--mixin")}
+                        onClick={() => onSelect(i)} title={isMixin(g) ? "Добавлено примесью" : empty ? "Пустая вкладка" : str(g.id)}
                     >
                         {str(g.label) || str(g.id)}
+                        {isMixin(g) && <span className="fp-mixin-badge">примесь</span>}
                         {empty && highlight && <span className="fp-tab__dot" />}
                     </button>
                 );
             })}
             {overflow > 0 && (
                 <div className="fp-tabs__more">
-                    <button className={cx("fp-tab", "fp-tab--more", activeInOverflow && "fp-tab--on")} onClick={() => setMenuOpen((o) => !o)} title="Ещё вкладки">
+                    <button className={cx("fp-tab", "fp-tab--more", activeInOverflow && "fp-tab--on", activeInOverflow && isMixin(groups[activeIdx]) && "fp-tab--mixin")} onClick={() => setMenuOpen((o) => !o)} title="Ещё вкладки">
                         <span className="fp-tab__morelabel">{moreLabel}</span>
+                        {activeInOverflow && isMixin(groups[activeIdx]) && <span className="fp-mixin-badge">примесь</span>}
                         <span className="fp-tab__caret">{menuOpen ? "▴" : "▾"}</span>
                     </button>
                     {menuOpen && (
@@ -127,8 +130,9 @@ const OverflowTabs: FC<{
                             {groups.slice(visible).map((g, k) => {
                                 const i = visible + k;
                                 return (
-                                    <button key={str(g.id)} className={cx("fp-tabs__menuitem", i === activeIdx && "on")} onClick={() => { onSelect(i); setMenuOpen(false); }}>
+                                    <button key={str(g.id)} className={cx("fp-tabs__menuitem", i === activeIdx && "on", isMixin(g) && "fp-mixin")} onClick={() => { onSelect(i); setMenuOpen(false); }}>
                                         {str(g.label) || str(g.id)}
+                                        {isMixin(g) && <span className="fp-mixin-badge">примесь</span>}
                                     </button>
                                 );
                             })}
@@ -144,7 +148,12 @@ const OverflowTabs: FC<{
     );
 };
 
-export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex, initialCardId, embedded, docOverride, schemaOverride }) => {
+export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex, initialCardId, embedded, docOverride, schemaOverride, mixinIds }) => {
+    const isMixinId = (ref: unknown) => {
+        if (!mixinIds || !mixinIds.size) return false;
+        const s = low(str(ref));
+        return mixinIds.has(s) || mixinIds.has(low(localId(s, domain)));
+    };
     const storeDoc = useEditorStore((s) => s.doc);
     const storeSchema = useEditorStore((s) => s.schema);
     const storeCommit = useEditorStore((s) => s.commit);
@@ -247,11 +256,17 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex, initialCa
 
     const handleAction = useCallback((id: string) => say(`Предпросмотр: вызвано действие «${id}» (без выполнения)`), []);
 
-    const renderWidget = (w: any, key: string) => (
-        <WidgetMock key={key} w={w} dataTypes={dataTypes} attrById={attrById} actions={actions} linkages={linkages}
-            schema={schema} doc={doc} modelIndex={modelIndex} entityRef={str(rv.view?.entity)}
-            seed={seed} fill={fillSamples} showLabels={showLabels} density={density} onAction={handleAction} />
-    );
+    const renderWidget = (w: any, key: string) => {
+        const node = (
+            <WidgetMock key={key} w={w} dataTypes={dataTypes} attrById={attrById} actions={actions} linkages={linkages}
+                schema={schema} doc={doc} modelIndex={modelIndex} entityRef={str(rv.view?.entity)}
+                seed={seed} fill={fillSamples} showLabels={showLabels} density={density} onAction={handleAction} />
+        );
+        if (isMixinId(w?.id)) {
+            return <div key={key} className="fp-mixin">{node}<span className="fp-mixin-badge fp-mixin-badge--corner">примесь</span></div>;
+        }
+        return node;
+    };
 
     const renderGroup = (g: any, key: string, depth: number): JSX.Element => {
         if (depth > 12) return <div key={key} className="fp-issue">Слишком глубокая вложенность</div>;
@@ -278,8 +293,8 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex, initialCa
         }
         const row = str((g as any).layout?.direction) === "row";
         return (
-            <div key={key} className={cx("fp-block", row && "fp-block--row", gtype === "form" && "fp-block--form")}>
-                {g.label && showLabels && <div className="fp-block__label">{str(g.label)}</div>}
+            <div key={key} className={cx("fp-block", row && "fp-block--row", gtype === "form" && "fp-block--form", isMixinId(g.id) && "fp-mixin")}>
+                {g.label && showLabels && <div className="fp-block__label">{str(g.label)}{isMixinId(g.id) && <span className="fp-mixin-badge">примесь</span>}</div>}
                 {comps.map((c, i) => {
                     if (c.kind === "external") return <div key={i} className="fp-external">⧉ external: {c.ref.slice(9)}</div>;
                     if (c.missing) return <div key={i} className={cx("fp-issue", !highlight && "fp-issue--dim")}>Компонент «{c.ref}» не найден</div>;
@@ -360,8 +375,9 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex, initialCa
                                         {arr(card.menu).map((m: any, i: number) => {
                                             const a = actions.get(localId(str(m?.action), domain));
                                             return (
-                                                <button key={i} className="fp-cardmenu__item" onClick={() => { setCardMenuOpen(false); say(`Предпросмотр: вызвано действие «${str(m?.action)}»`); }}>
+                                                <button key={i} className={cx("fp-cardmenu__item", isMixinId(m?.action) && "fp-mixin")} onClick={() => { setCardMenuOpen(false); say(`Предпросмотр: вызвано действие «${str(m?.action)}»`); }}>
                                                     {str(a?.name) || str(m?.action)}
+                                                    {isMixinId(m?.action) && <span className="fp-mixin-badge">примесь</span>}
                                                 </button>
                                             );
                                         })}
@@ -393,9 +409,12 @@ export const FormPreview: FC<Props> = ({ viewId, onSelect, modelIndex, initialCa
                                 onSelect={(i) => setActiveTab((m) => ({ ...m, [cid]: i }))}
                                 emptyOf={(g) => !expandComponents(g, rv, domain).length}
                                 highlight={highlight}
+                                mixinIds={mixinIds}
                             />
                             <div className="fp-device__body">
-                                {activeGroup && renderGroup(activeGroup, `tab:${tabIdx}`, 0)}
+                                {activeGroup && (isMixinId(activeGroup.id)
+                                    ? <div className="fp-mixin">{renderGroup(activeGroup, `tab:${tabIdx}`, 0)}<span className="fp-mixin-badge fp-mixin-badge--corner">примесь</span></div>
+                                    : renderGroup(activeGroup, `tab:${tabIdx}`, 0))}
                             </div>
                         </>
                     )}

@@ -416,13 +416,17 @@ const TreeHopPicker: FC<{
             <button
                 ref={anchorRef}
                 type="button"
-                className={cx('dtp__trigger', open && 'dtp__trigger--open', unknown && 'dtp__trigger--invalid')}
+                className={cx('dtp__trigger', 'dtp__trigger--stack', open && 'dtp__trigger--open', unknown && 'dtp__trigger--invalid')}
                 onClick={() => setOpen((v) => !v)}
                 title={current ? `${current.linkage.fqid}\nСторона узла: ${current.childSide}` : undefined}
             >
                 <span className="dtp__glyph">{current ? current.linkage.type.replace('_', '–') : '⚠'}</span>
-                <span className="dtp__value">{current ? current.linkage.name : (value || '— выберите связь —')}</span>
-                {current && <span className="dtp__kind">↳ {current.targetName}</span>}
+                <span className="dtp__stack">
+                    <span className="dtp__value">{current ? (current.linkage.name || current.linkage.id) : (value || '— выберите связь —')}</span>
+                    <span className="dtp__sub">
+                        {current ? `${current.linkage.fqid} · → ${current.targetName}` : 'направленная связь от родительской сущности'}
+                    </span>
+                </span>
                 <span className="dtp__arrow">{open ? '▴' : '▾'}</span>
             </button>
 
@@ -481,13 +485,17 @@ const TreeHopPicker: FC<{
                             >
                                 <span className="dcs-opt__check">{selected ? '✓' : ''}</span>
                                 <span className="dtp__optglyph">{h.linkage.type.replace('_', '–')}</span>
-                                <span className="dcs-opt__body">
-                                    <span className="dcs-opt__name"><Highlight text={h.linkage.name} query={sq.text} /></span>
-                                    <span className="dcs-opt__id">
-                                        {h.linkage.external ? `${h.linkage.domainId}/` : ''}
-                                        <Highlight text={h.linkage.id} query={sq.text} />
-                                        {' ↳ '}<Highlight text={h.targetName} query={sq.text} />
+                                <span className="dcs-opt__body dcs-opt__body--stack">
+                                    <span className="dcs-opt__name">
+                                        <Highlight text={h.linkage.name || h.linkage.id} query={sq.text} />
+                                        <span className="dtp__opttarget">→ <Highlight text={h.targetName} query={sq.text} /></span>
                                     </span>
+                                    {h.linkage.name && (
+                                        <span className="dcs-opt__id dcs-opt__id--block">
+                                            {h.linkage.external ? `${h.linkage.domainId}/` : ''}
+                                            <Highlight text={h.linkage.id} query={sq.text} />
+                                        </span>
+                                    )}
                                 </span>
                                 <span className="dcs-opt__flag">сторона {h.childSide}</span>
                                 {h.inherited && <span className="dcs-opt__flag dcs-opt__flag--warn">⚠</span>}

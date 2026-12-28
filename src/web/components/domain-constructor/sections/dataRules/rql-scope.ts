@@ -108,6 +108,15 @@ const SYS_LINKAGE: CatalogAttr[] = [
   { id: "organizationId", dataType: "Uuid" },
 ];
 
+export const SYS_ENTITY_IDS = new Set(SYS_ENTITY.map((a) => low(a.id)));
+export const SYS_LINKAGE_IDS = new Set(SYS_LINKAGE.map((a) => low(a.id)));
+
+/** Число объявленных (не системных) атрибутов bindings — для счётчика в ховере. */
+export function declaredAttrCount(attrs: CatalogAttr[], kind: RqlBinding["kind"]): number {
+  const sys = kind === "linkage" ? SYS_LINKAGE_IDS : SYS_ENTITY_IDS;
+  return attrs.filter((a) => !sys.has(low(a.id))).length;
+}
+
 const CALL_RE =
   /^(from|join|innerjoin|leftjoin|rightjoin|fulljoin|from_ext|join_ext|with)$/i;
 
@@ -215,21 +224,8 @@ export function buildDomainCatalog(
     known.add(low(current));
   }
 
-  const sbd = (modelIndex?.schemasByDomain ?? {}) as Record<string, any>;
-  for (const [domainId, snap] of Object.entries(sbd)) {
-    const key = low(domainId);
-    known.add(key);
-    if (key === low(current)) continue;
-    const dom = makeDomain(domainId, true);
-    fillDomain(
-      dom,
-      arr(snap?.sections?.entities?.items),
-      arr(snap?.sections?.linkages?.items),
-    );
-    domains.set(key, dom);
-  }
-
-  // плоские индексы — домен может отсутствовать в schemasByDomain
+  // Плоские индексы несут ПОЛНЫЕ атрибуты сущностей/связей; schemasByDomain —
+  // лишь саммари (без атрибутов). Строим карту полных данных по доменам.
   const flatEntities = arr(modelIndex?.entities);
   const flatLinkages = arr(modelIndex?.entityLinkages);
   const byDomainEntities = new Map<string, any[]>();
@@ -246,17 +242,31 @@ export function buildDomainCatalog(
     known.add(d);
     byDomainLinkages.set(d, [...(byDomainLinkages.get(d) ?? []), l]);
   }
+  const fullEntities = (d: string) => (byDomainEntities.get(d) ?? []).map((e) => ({ ...e, id: e?.entityId ?? e?.id }));
+
+  const sbd = (modelIndex?.schemasByDomain ?? {}) as Record<string, any>;
+  for (const [domainId, snap] of Object.entries(sbd)) {
+    const key = low(domainId);
+    known.add(key);
+    if (key === low(current)) continue;
+    const dom = makeDomain(domainId, true);
+    const ents = fullEntities(key);
+    fillDomain(
+      dom,
+      ents.length ? ents : arr(snap?.sections?.entities?.items),
+      byDomainLinkages.get(key) ?? arr(snap?.sections?.linkages?.items),
+    );
+    domains.set(key, dom);
+  }
+
+  // Домены, отсутствующие в schemasByDomain, — из плоских индексов.
   for (const d of known) {
     if (domains.has(d)) continue;
     const ents = byDomainEntities.get(d) ?? [];
     const links = byDomainLinkages.get(d) ?? [];
     if (!ents.length && !links.length) continue;
     const dom = makeDomain(d, true);
-    fillDomain(
-      dom,
-      ents.map((e) => ({ ...e, id: e?.entityId ?? e?.id })),
-      links,
-    );
+    fillDomain(dom, fullEntities(d), links);
     domains.set(d, dom);
   }
 

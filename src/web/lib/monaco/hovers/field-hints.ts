@@ -46,12 +46,12 @@ export const FIELD_HINTS: Record<string, Record<string, string>> = {
   },
   sequence: {
     attributes:
-      "**sequence** — несегментированный Identifier (счётчик из `sequences[]`). **Взаимоисключающе с `template`** — если указан `template`, `sequence` использовать нельзя.",
+      "**sequence** — счётчик из `sequences[]` для Identifier. Можно сочетать с `template` — `{@inc}` берёт значения из sequence. **Взаимоисключающе с `segmentation`**.",
     "*": "**sequence** — ссылка на `sequences[].id`.",
   },
   template: {
     attributes:
-      "**template** — сегментированный Identifier. Плейсхолдеры: `{@inc}` (обязателен), `{@prefix}`, `{@YYYY}`, `{@YY}`, `{@MM}`, `{@DD}`. **Взаимоисключающе с `sequence`**.",
+      "**template** — шаблон Identifier. Плейсхолдеры: `{@inc}` (обязателен), `{@prefix}`, `{@YYYY}`, `{@YY}`, `{@MM}`, `{@DD}`. Можно сочетать с `sequence` — `{@inc}` берёт значения из sequence.",
     "*": "**template** — шаблон сборки Identifier.",
   },
   defaultPrefix: {

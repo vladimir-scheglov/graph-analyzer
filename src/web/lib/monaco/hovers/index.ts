@@ -270,7 +270,7 @@ function tryIdentifierConflict(
 ): { range: any; contents: any[] } | null {
   const line = pos.lineNumber;
   const text = model.getLineContent(line);
-  if (!/^\s*(?:-\s+)?(?:sequence|template)\s*:/.test(text)) return null;
+  if (!/^\s*(?:-\s+)?(?:sequence|template|segmentation|segment)\s*:/.test(text)) return null;
 
   const hint = buildIdentifierHover(model, line);
   if (!hint) return null;

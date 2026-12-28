@@ -115,6 +115,16 @@
   background: var(--bg-750);
   border-radius: 8px;
 }
+.menu__kbd {
+  font-size: 10px;
+  font-family: ui-monospace, Menlo, monospace;
+  color: var(--text-500);
+  padding: 1px 5px;
+  background: var(--bg-750);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  white-space: nowrap;
+}
 .menu__input {
   width: calc(100% - 20px);
   margin: 4px 10px;

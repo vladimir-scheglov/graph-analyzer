@@ -201,9 +201,13 @@ export const SchemaSelect: FC<Props> = ({
                 onPointerDown={(e) => { e.preventDefault(); pick(o); }}
             >
                 <span className="dcs-opt__check" aria-hidden="true">{isSelected ? '✓' : ''}</span>
-                <span className="dcs-opt__body">
+                <span className="dcs-opt__body dcs-opt__body--stack">
                     <span className="dcs-opt__name">{o.name || o.id}</span>
-                    {o.name && o.name !== o.id && <span className="dcs-opt__id">{o.id}</span>}
+                    {((o.name && o.name !== o.id) || o.domain !== current) && (
+                        <span className="dcs-opt__id dcs-opt__id--block">
+                            {o.domain !== current ? `${o.domain}/` : ''}{o.id}
+                        </span>
+                    )}
                 </span>
                 {o.hint && <span className="dcs-opt__hint">{o.hint}</span>}
                 {o.missing && (
@@ -216,7 +220,9 @@ export const SchemaSelect: FC<Props> = ({
         );
     };
 
-    const display = selected ? label(selected) : value || placeholder;
+    // value может прийти объектом (битая ссылка) — рендерим только строку,
+    // иначе React error #31 (object as child).
+    const display = selected ? label(selected) : (typeof value === 'string' && value ? value : placeholder);
     const external = !!selected && selected.domain !== current;
 
     return (

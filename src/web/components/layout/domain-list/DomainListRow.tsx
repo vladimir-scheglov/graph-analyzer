@@ -72,23 +72,13 @@ export const DomainListRow = React.memo(function DomainListRow({
         e.stopPropagation();
         if (isProblematic) return;
         const st = useGraphStore.getState();
+        st.pushNav(d.domainId);
+        st.setSelectedNodeId(d.node.id);
+        st.setFocusNode(d.node.id);
+        // Центрирует GraphView после монтирования: первичный fitView
+        // (prop ReactFlow + useInitialFit) иначе перебивает setCenter.
+        st.setPendingCenterNodeId(d.node.id);
         st.setViewMode("graph");
-        setTimeout(() => {
-            const nav = useGraphStore.getState();
-            if (!nav.rfInstance) return;
-            const target = nav.nodes.find((n: any) => n.id === d.node.id);
-            if (!target) return;
-            nav.pushNav(d.domainId);
-            nav.setSelectedNodeId(d.node.id);
-            nav.setFocusNode(d.node.id);
-            try {
-                nav.rfInstance.setCenter(
-                    target.position.x + 150,
-                    target.position.y + 44,
-                    { zoom: 1.2, duration: 500 },
-                );
-            } catch { /* ignore */ }
-        }, 350);
     };
     const toggleFav = (e: React.MouseEvent) => {
         e.stopPropagation();

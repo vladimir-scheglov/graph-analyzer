@@ -824,16 +824,17 @@ export function YamlViewerModal() {
         return () => window.removeEventListener("constructor:show-sections", h);
     }, []);
 
-    // CodeLens «В конструктор»: переключить режим и выбрать сущность
+    // CodeLens «В конструктор»: переключить режим, таб и выбрать элемент секции
     useEffect(() => {
         const h = (e: Event) => {
-            const id = (e as CustomEvent).detail?.id;
-            if (!id) return;
+            const detail = (e as CustomEvent).detail ?? {};
+            const tab = detail.tab || "entities";
+            const key = detail.key ?? (detail.id ? `entity:${detail.id}` : null);
             setEditorMode("constructor");
             setTimeout(() => {
                 try {
-                    useEditorStore.getState().setActiveTab("entities");
-                    useEditorStore.getState().select(`entity:${id}` as any);
+                    useEditorStore.getState().setActiveTab(tab);
+                    if (key) useEditorStore.getState().select(key as any);
                 } catch { /* ignore */ }
             }, 60);
         };
@@ -1404,6 +1405,7 @@ export function YamlViewerModal() {
 
     const [leftCollapsed, setLeftCollapsed] = useState(false);
     const [rightCollapsed, setRightCollapsed] = useState(false);
+    const [topBarCollapsed, setTopBarCollapsed] = useState(false);
     const [severityFilter, setSeverityFilter] = useState<Set<"error" | "warning" | "info">>(
         new Set(["error", "warning", "info"]),
     );
@@ -3233,7 +3235,7 @@ export function YamlViewerModal() {
             try { editorRef.current?.layout(); } catch { }
         }, 250); // 250мс — совпадает с длительностью CSS-анимации
         return () => clearTimeout(t);
-    }, [leftCollapsed, rightCollapsed]);
+    }, [leftCollapsed, rightCollapsed, topBarCollapsed]);
 
     useEffect(() => {
         if (!open || !effectiveDomainId) {
@@ -3290,6 +3292,32 @@ export function YamlViewerModal() {
             } else {
                 setQuickJumpInitialQuery(null);
                 setQuickJumpOpen(true);
+            }
+        };
+
+        window.addEventListener("keydown", handler, true);
+        return () => window.removeEventListener("keydown", handler, true);
+    }, [open]);
+
+    // Ctrl+←/→ — боковые панели, Ctrl+↑ — табы и статистика.
+    // Capture: true — иначе Monaco перехватывает стрелки (навигация по словам).
+    useEffect(() => {
+        if (!open) return;
+
+        const handler = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+            if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                e.stopPropagation();
+                setLeftCollapsed((v) => !v);
+            } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                e.stopPropagation();
+                setRightCollapsed((v) => !v);
+            } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                e.stopPropagation();
+                setTopBarCollapsed((v) => !v);
             }
         };
 
@@ -7510,6 +7538,7 @@ export function YamlViewerModal() {
                                                 <span className="menu__text">
                                                     {leftCollapsed ? "Показать" : "Скрыть"} навигацию
                                                 </span>
+                                                <span className="menu__kbd">Ctrl+←</span>
                                             </button>
 
                                             <button
@@ -7530,6 +7559,28 @@ export function YamlViewerModal() {
                                                 <span className="menu__text">
                                                     {rightCollapsed ? "Показать" : "Скрыть"} панель проблем
                                                 </span>
+                                                <span className="menu__kbd">Ctrl+→</span>
+                                            </button>
+
+                                            <button
+                                                className="menu__item"
+                                                onClick={() => {
+                                                    setTopBarCollapsed(!topBarCollapsed);
+                                                    close();
+                                                }}
+                                            >
+                                                <span className="menu__icon">
+                                                    <MIcon
+                                                        name={
+                                                            topBarCollapsed ? "expand_more" : "expand_less"
+                                                        }
+                                                        size="sm"
+                                                    />
+                                                </span>
+                                                <span className="menu__text">
+                                                    {topBarCollapsed ? "Показать" : "Скрыть"} табы и статистику
+                                                </span>
+                                                <span className="menu__kbd">Ctrl+↑</span>
                                             </button>
 
                                             <button
@@ -7727,7 +7778,7 @@ export function YamlViewerModal() {
                             overflow: "hidden",
                         }}
                     >
-                        {open && (
+                        {open && !topBarCollapsed && (
                             <div className="yaml-viewer-tabs-bar">
                                 {tabs.map((tab) => (
                                     <div
@@ -7759,7 +7810,7 @@ export function YamlViewerModal() {
                         )}
 
                         {/* Счётчики домена */}
-                        {counters && (
+                        {counters && !topBarCollapsed && (
                             <div className="yaml-viewer-info">
                                 <span className="yaml-viewer-info__item">
                                     <strong>{counters.entities}</strong> сущностей

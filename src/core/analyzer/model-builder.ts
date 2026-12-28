@@ -424,7 +424,14 @@ function parseAttribute(
   // Identifier
   if (dataType === "Identifier") {
     if (typeof raw.template === "string") record.template = raw.template;
-    if (Array.isArray(raw.segment)) record.segment = raw.segment.map(String);
+    // Платформенное поле — segmentation: [{segment: YY|MM|DD|…}] (zod).
+    const segRaw = Array.isArray(raw.segmentation) ? raw.segmentation : raw.segment;
+    if (Array.isArray(segRaw)) {
+      record.segment = segRaw
+        .map((s: any) => (s && typeof s === "object" ? s.segment : s))
+        .filter((s: any) => typeof s === "string" && s)
+        .map(String);
+    }
     if (typeof raw.defaultPrefix === "string")
       record.defaultPrefix = raw.defaultPrefix;
     if (typeof raw.incrementTemplate === "string")
