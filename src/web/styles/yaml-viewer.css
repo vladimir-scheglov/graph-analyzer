@@ -598,7 +598,7 @@
 
 .yaml-viewer-statusbar__item--clickable {
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.07s;
 }
 
 .yaml-viewer-statusbar__item--clickable:hover {
@@ -618,7 +618,7 @@
   font-family: inherit;
   font-size: 11px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 
 .yaml-viewer-statusbar__hint:hover {

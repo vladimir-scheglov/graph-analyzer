@@ -229,7 +229,7 @@ export const WidgetDetail: FC = () => {
                         ) : (
                             <div className="ent-constraints">
                                 {usages.map((u, i) => (
-                                    <div key={`${u.viewId}-${i}`} className="ent-constraint">
+                                    <div key={`${u.section ?? 'views'}-${u.viewId}-${i}`} className="ent-constraint">
                                         <div className="ent-constraint__head">
                                             <span className="ent-constraint__kind">▦</span>
                                             <b>{u.viewName || u.viewId}</b>
@@ -237,8 +237,16 @@ export const WidgetDetail: FC = () => {
                                             <div className="ent-toolbar__spacer" />
                                             <button
                                                 className="ent-btn ent-btn--sm"
-                                                onClick={() => { select(`view:${u.viewId}`); setActiveTab('views'); }}
-                                            >Открыть представление →</button>
+                                                onClick={() => {
+                                                    if (u.section === 'uiRules') { select(`uiRule:${u.viewId}`); setActiveTab('uiRules'); }
+                                                    else if (u.section === 'mixins') { select(`mixin:${u.viewId}`); setActiveTab('mixins'); }
+                                                    else if (u.section === 'actions') { select(`action:${u.viewId}`); setActiveTab('actions'); }
+                                                    else { select(`view:${u.viewId}`); setActiveTab('views'); }
+                                                }}
+                                            >{u.section === 'uiRules' ? 'Открыть правило →'
+                                                : u.section === 'mixins' ? 'Открыть примесь →'
+                                                : u.section === 'actions' ? 'Открыть действие →'
+                                                : 'Открыть представление →'}</button>
                                         </div>
                                     </div>
                                 ))}

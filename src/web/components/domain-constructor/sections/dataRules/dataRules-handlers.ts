@@ -1,4 +1,6 @@
-import type { YamlDocument } from "../../yaml/document";
+import { isSeq } from "yaml";
+import { deleteSeqItem, type YamlDocument } from "../../yaml/document";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import {
   arr,
   str,
@@ -8,20 +10,58 @@ import {
   cleanRql,
 } from "./dataRules-model";
 
+/**
+ * Перестановка узлов seq без потери комментариев. Конвенция drag как в
+ * прежней plain-версии: to — индекс вставки в исходном списке (to>from → to−1).
+ */
+function moveNode(
+  doc: YamlDocument,
+  path: (string | number)[],
+  from: number,
+  to: number,
+): void {
+  const node = doc.getNode(path);
+  if (!isSeq(node)) return;
+  const len = node.items.length;
+  if (from < 0 || from >= len) return;
+  const [item] = node.items.splice(from, 1);
+  node.items.splice(
+    Math.max(0, Math.min(to > from ? to - 1 : to, node.items.length)),
+    0,
+    item,
+  );
+  noteStructuralMutation(doc, path);
+}
+
+/** Удаление элементов seq по индексам (по убыванию) с сохранением комментариев остальных. */
+function removeItems(
+  doc: YamlDocument,
+  path: (string | number)[],
+  indexes: number[],
+): void {
+  for (const i of [...indexes].sort((a, b) => b - a)) {
+    deleteSeqItem(doc, path, i);
+  }
+}
+
 const idxOf = (doc: YamlDocument, id: string) =>
   arr(doc.get(["dataRules"])).findIndex((r: any) => str(r?.id) === id);
 
 const scalar = (v: string) => v;
 
 export function uniqueRuleId(seed: string, used: Set<string>): string {
+  // DataDefinitionId: max 30 символов (zod) — обрезаем вместе с суффиксом.
   const base =
     str(seed)
       .replace(/[^A-Za-z0-9_]/g, "_")
       .replace(/^\d+/, "")
-      .slice(0, 58) || "rule";
+      .slice(0, 30) || "rule";
   let id = base;
   let n = 2;
-  while (used.has(id)) id = `${base}_${n++}`;
+  while (used.has(id)) {
+    const suffix = `_${n++}`;
+    id = base.slice(0, 30 - suffix.length) + suffix;
+  }
   used.add(id);
   return id;
 }
@@ -65,26 +105,29 @@ export function addRule(doc: YamlDocument, data: NewRuleData = {}): string {
       (node.rule as any).attributes = [];
     }
   }
-  doc.set(["dataRules"], [...list, node]);
+  doc.appendToArray(["dataRules"], node);
   return id;
 }
 
 export function removeRule(doc: YamlDocument, id: string): void {
-  const list = arr(doc.get(["dataRules"]));
-  const next = list.filter((r: any) => str(r?.id) !== id);
-  if (next.length === list.length) return;
-  if (next.length) doc.set(["dataRules"], next);
-  else (doc.doc as any).deleteIn(["dataRules"] as any);
+  const i = idxOf(doc, id);
+  if (i < 0) return;
+  const len = arr(doc.get(["dataRules"])).length;
+  if (len <= 1) (doc.doc as any).deleteIn(["dataRules"] as any);
+  else deleteSeqItem(doc, ["dataRules"], i);
 }
 
 export function removeRules(doc: YamlDocument, ids: string[]): number {
   const kill = new Set(ids.map(low));
   const list = arr(doc.get(["dataRules"]));
-  const next = list.filter((r: any) => !kill.has(low(r?.id)));
-  if (next.length === list.length) return 0;
-  if (next.length) doc.set(["dataRules"], next);
-  else (doc.doc as any).deleteIn(["dataRules"] as any);
-  return list.length - next.length;
+  const indexes = list
+    .map((r: any, i: number) => (kill.has(low(r?.id)) ? i : -1))
+    .filter((i: number) => i >= 0);
+  if (!indexes.length) return 0;
+  if (indexes.length === list.length)
+    (doc.doc as any).deleteIn(["dataRules"] as any);
+  else removeItems(doc, ["dataRules"], indexes);
+  return indexes.length;
 }
 
 export function setRuleField(
@@ -134,32 +177,31 @@ export function setRuleTarget(
 ): void {
   const i = idxOf(doc, id);
   if (i < 0) return;
-  const node = { ...(arr(doc.get(["dataRules"]))[i] ?? {}) };
-  const rule = { ...(node.rule ?? {}) };
-  node.target = target;
+  const node = arr(doc.get(["dataRules"]))[i] ?? {};
+  const rule = node.rule ?? {};
+  const b = ["dataRules", i];
+  const del = (p: (string | number)[]) => (doc.doc as any).deleteIn(p as any);
+  // Точечные правки полей — комментарий самого правила и соседей целы.
+  doc.set([...b, "target"], target);
   if (target === "linkage") {
-    delete node.entity;
-    delete node.attribute;
-    delete rule.attributes;
-    delete rule.nested;
+    del([...b, "entity"]);
+    del([...b, "attribute"]);
+    del([...b, "rule", "attributes"]);
+    del([...b, "rule", "nested"]);
     if (!Array.isArray(rule.linkages))
-      rule.linkages = node.linkage ? [{ linkage: node.linkage }] : [];
+      doc.set([...b, "rule", "linkages"], node.linkage ? [{ linkage: node.linkage }] : []);
   } else if (target === "entityAttribute") {
-    delete node.linkage;
-    delete rule.linkages;
-    delete rule.attributes;
-    if (!rule.nested) rule.nested = { type: "table", attributes: [] };
+    del([...b, "linkage"]);
+    del([...b, "rule", "linkages"]);
+    del([...b, "rule", "attributes"]);
+    if (!rule.nested) doc.set([...b, "rule", "nested"], { type: "table", attributes: [] });
   } else {
-    delete node.attribute;
-    delete node.linkage;
-    delete rule.linkages;
-    delete rule.nested;
-    if (!Array.isArray(rule.attributes)) rule.attributes = [];
+    del([...b, "attribute"]);
+    del([...b, "linkage"]);
+    del([...b, "rule", "linkages"]);
+    del([...b, "rule", "nested"]);
+    if (!Array.isArray(rule.attributes)) doc.set([...b, "rule", "attributes"], []);
   }
-  node.rule = rule;
-  const list = arr(doc.get(["dataRules"])).slice();
-  list[i] = node;
-  doc.set(["dataRules"], list);
 }
 
 export function renameRule(
@@ -197,10 +239,11 @@ export function duplicateRule(doc: YamlDocument, id: string): string | null {
   if (!src) return null;
   const used = new Set(list.map((r: any) => str(r?.id)).filter(Boolean));
   const newId = uniqueRuleId(`${id}_copy`, used);
-  doc.set(
-    ["dataRules"],
-    [...list, { ...src, id: newId, name: `${str(src.name) || id} (копия)` }],
-  );
+  doc.appendToArray(["dataRules"], {
+    ...src,
+    id: newId,
+    name: `${str(src.name) || id} (копия)`,
+  });
   return newId;
 }
 
@@ -235,8 +278,7 @@ export function addBucketItem(
         : "attribute";
   const node: Record<string, unknown> = { [field]: value };
   if (key && key !== field) node[key] = key;
-  doc.set(p, [...list, node]);
-  return list.length;
+  return doc.appendToArray(p, node);
 }
 
 export function setBucketField(
@@ -274,12 +316,9 @@ export function setBucketField(
     next = s === "" || !Number.isFinite(n) ? undefined : n;
   }
 
-  const node = { ...list[index] };
-  if (next === undefined || next === "" || next === null) delete node[field];
-  else node[field] = next;
-  const out = list.slice();
-  out[index] = node;
-  doc.set(p, out);
+  if (next === undefined || next === "" || next === null)
+    (doc.doc as any).deleteIn([...p, index, field] as any);
+  else doc.set([...p, index, field], next);
 }
 
 export function removeBucketItem(
@@ -292,9 +331,9 @@ export function removeBucketItem(
   if (i < 0) return;
   const p = bucketPath(i, bucket);
   const list = arr(doc.get(p));
-  const next = list.filter((_, k) => k !== index);
-  if (next.length) doc.set(p, next);
-  else (doc.doc as any).deleteIn(p as any);
+  if (index < 0 || index >= list.length) return;
+  if (list.length <= 1) (doc.doc as any).deleteIn(p as any);
+  else deleteSeqItem(doc, p, index);
 }
 
 export function moveBucketItem(
@@ -307,15 +346,7 @@ export function moveBucketItem(
   const i = idxOf(doc, id);
   if (i < 0) return;
   const p = bucketPath(i, bucket);
-  const list = arr(doc.get(p)).slice();
-  if (from < 0 || from >= list.length) return;
-  const [n] = list.splice(from, 1);
-  list.splice(
-    Math.max(0, Math.min(to > from ? to - 1 : to, list.length)),
-    0,
-    n,
-  );
-  doc.set(p, list);
+  moveNode(doc, p, from, to);
 }
 
 export function ensureNested(
@@ -369,7 +400,7 @@ export function addAllAttributes(
     have.add(key);
     added.push({ attribute: a });
   }
-  if (added.length) doc.set(p, [...list, ...added]);
+  for (const item of added) doc.appendToArray(p, item);
   return added.length;
 }
 
@@ -397,7 +428,7 @@ export function addAllLinkages(
         : { linkage: l.id, side: l.side },
     );
   }
-  if (added.length) doc.set(p, [...list, ...added]);
+  for (const item of added) doc.appendToArray(p, item);
   return added.length;
 }
 
@@ -509,14 +540,8 @@ export function applyTemplate(
     addAllAttributes(doc, ruleId, attrIds);
   if (tpl.effect === "default") {
     const p = ["dataRules", i, "rule", "attributes"];
-    const list = arr(doc.get(p));
-    if (list.length)
-      doc.set(
-        p,
-        list.map((a: any, k: number) =>
-          k === 0 ? { ...a, expression: "NOW()" } : a,
-        ),
-      );
+    if (arr(doc.get(p)).length)
+      doc.set([...p, 0, "expression"], "NOW()");
   }
   if (tpl.effect === "allowed") {
     const p = [
@@ -525,18 +550,10 @@ export function applyTemplate(
       "rule",
       tpl.target === "linkage" ? "linkages" : "attributes",
     ];
-    const list = arr(doc.get(p));
-    if (list.length)
+    if (arr(doc.get(p)).length)
       doc.set(
-        p,
-        list.map((a: any, k: number) =>
-          k === 0
-            ? {
-                ...a,
-                constraint: "@doc.organizationId = @CurrentUser.organizationId",
-              }
-            : a,
-        ),
+        [...p, 0, "constraint"],
+        "@doc.organizationId = @CurrentUser.organizationId",
       );
   }
 }
@@ -546,15 +563,7 @@ export function reorderRules(
   from: number,
   to: number,
 ): void {
-  const list = arr(doc.get(["dataRules"])).slice();
-  if (from < 0 || from >= list.length) return;
-  const [n] = list.splice(from, 1);
-  list.splice(
-    Math.max(0, Math.min(to > from ? to - 1 : to, list.length)),
-    0,
-    n,
-  );
-  doc.set(["dataRules"], list);
+  moveNode(doc, ["dataRules"], from, to);
 }
 
 /* ═══════════ библиотека пресетов эффекта ═══════════ */
@@ -798,14 +807,16 @@ export function applyEffectPreset(doc: YamlDocument, ruleId: string, preset: Eff
     for (const bucket of ["attributes", "linkages"] as const) {
         const p = ["dataRules", i, "rule", bucket];
         const list = arr(doc.get(p));
-        if (!list.length) continue;
-        doc.set(p, list.map((row: any) => {
-            const next = { ...row };
-            if (plan.payloadField && plan.payloadText) next[plan.payloadField] = plan.payloadField === "value" ? plan.payloadText : cleanRql(plan.payloadText);
-            if (plan.minCount !== undefined) next.min_count = plan.minCount;
-            if (plan.maxCount !== undefined) next.max_count = plan.maxCount;
-            return next;
-        }));
+        // Точечная запись полей в каждую строку — комментарии строк целы.
+        for (let k = 0; k < list.length; k++) {
+            if (plan.payloadField && plan.payloadText)
+                doc.set(
+                    [...p, k, plan.payloadField],
+                    plan.payloadField === "value" ? plan.payloadText : cleanRql(plan.payloadText),
+                );
+            if (plan.minCount !== undefined) doc.set([...p, k, "min_count"], plan.minCount);
+            if (plan.maxCount !== undefined) doc.set([...p, k, "max_count"], plan.maxCount);
+        }
     }
     return n;
 }

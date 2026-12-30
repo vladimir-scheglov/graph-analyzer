@@ -84,3 +84,69 @@ test("live: загруженный внешний домен не помечае
     assert.ok(index.entitiesByFqid[`${FOREIGN}/document`], "сущность внешнего домена в индексе");
     assert.equal(side2NotLoadedIssues(index).length, 0, "ложное «домен не загружен» для загруженного домена");
 });
+
+/** Эмитит data-чанки как Buffer (включая разрыв посреди многобайтового символа). */
+function callLiveChunks(chunks: Buffer[]): Promise<any> {
+    return new Promise((resolve, reject) => {
+        const req = new EventEmitter() as any;
+        req.destroy = () => {};
+        const res = {
+            writeHead() {},
+            end(payload: string) {
+                try { resolve(JSON.parse(payload)); } catch (e) { reject(e); }
+            },
+        } as any;
+        handleModelLive(req, res);
+        for (const c of chunks) req.emit("data", c);
+        req.emit("end");
+    });
+}
+
+/** Вызов с фиксацией HTTP-статуса. */
+function callLiveStatus(domainId: string, yaml: string): Promise<{ status: number; body: any }> {
+    return new Promise((resolve, reject) => {
+        const req = new EventEmitter() as any;
+        req.destroy = () => {};
+        let status = 200;
+        const res = {
+            writeHead(code: number) { status = code; },
+            end(payload: string) {
+                try { resolve({ status, body: JSON.parse(payload) }); } catch (e) { reject(e); }
+            },
+        } as any;
+        handleModelLive(req, res);
+        req.emit("data", JSON.stringify({ domainId, yaml }));
+        req.emit("end");
+    });
+}
+
+test("live: битый YAML → 422, домен не подменяется пустым (issues не исчезают)", async () => {
+    const domains = rawDomains();
+    setModelIndex(buildModelIndex(domains), domains);
+    // duplicated mapping key — синтаксическая ошибка YAML
+    const broken = `id: ${OPEN}\ntype: domain\nentities:\n  - id: A\n    id: B\n`;
+    const { status, body } = await callLiveStatus(OPEN, broken);
+    assert.equal(status, 422);
+    assert.ok(body.error, "ответ содержит error, а не индекс");
+    assert.equal(body.entitiesByFqid, undefined, "индекс не пересобран из пустого домена");
+});
+
+test("live: кириллица не рвётся на границе чанков (Buffer.concat вместо +=)", async () => {
+    const domains = rawDomains();
+    setModelIndex(buildModelIndex(domains), domains);
+    const rawData = {
+        id: OPEN,
+        type: "domain",
+        entities: [{ id: "doc", name: "Документ", attributes: [] }],
+    };
+    const payload = Buffer.from(JSON.stringify({ domainId: OPEN, yaml: stringify(rawData) }), "utf8");
+    // Разрыв посреди первого многобайтового символа «Документ».
+    const pos = payload.indexOf(Buffer.from("Документ", "utf8"));
+    assert.ok(pos > 0, "маркер найден в payload");
+    const index = await callLiveChunks([payload.subarray(0, pos + 1), payload.subarray(pos + 1)]);
+    assert.equal(
+        index.entitiesByFqid[`${OPEN}/doc`]?.name,
+        "Документ",
+        "имя сущности не искажено разрывом чанка",
+    );
+});

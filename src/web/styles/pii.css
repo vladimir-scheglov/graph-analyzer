@@ -516,6 +516,12 @@
     opacity: 0.55;
 }
 
+/* M19: активный хит клавиатурной навигации */
+.pii-hit--active {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
 .pii-hit__head {
     display: flex;
     align-items: center;

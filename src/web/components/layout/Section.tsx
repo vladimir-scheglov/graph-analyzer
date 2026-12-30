@@ -26,7 +26,10 @@ export function Section({
     const toggle = useGraphStore((s) => s.toggleCollapsedSection);
 
     return (
-        <div className={'section' + (collapsed ? ' section--collapsed' : '')}>
+        <div
+            className={'section' + (collapsed ? ' section--collapsed' : '')}
+            data-section={id}
+        >
             <div className="section__header-row">
                 <button
                     className="section__header"

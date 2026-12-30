@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useIdleMemo } from '../../perf/use-idle-memo';
 import { useEditorStore } from '../../store/editor-store';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/toast';
@@ -14,6 +15,10 @@ import { useCollapsed } from '../../ui/collapse';
 type UsageFilter = 'all' | 'used' | 'unused';
 
 const DENSITY_KEY = 'dc.ccp.density';
+const EMPTY_PATTERN_INFO = new Map<string, {
+    issues: ReturnType<typeof validatePattern>;
+    usages: ReturnType<typeof findPatternUsages>;
+}>();
 
 export const CounterColorPatternsSection: FC = () => {
     const schema = useEditorStore((s) => s.schema);
@@ -36,7 +41,8 @@ export const CounterColorPatternsSection: FC = () => {
         : null;
 
     const allIds = useMemo(() => schema.counterColorPatterns.map((p) => p.id), [schema.counterColorPatterns]);
-    const info = useMemo(() => {
+    // P21: валидация + usage всех схем — в idle, не блокирует коммит/ввод.
+    const infoState = useIdleMemo(() => {
         const map = new Map<string, {
             issues: ReturnType<typeof validatePattern>;
             usages: ReturnType<typeof findPatternUsages>;
@@ -46,6 +52,7 @@ export const CounterColorPatternsSection: FC = () => {
         }
         return map;
     }, [schema, allIds]);
+    const info = infoState.value ?? EMPTY_PATTERN_INFO;
 
     const errorTotal = useMemo(
         () => [...info.values()].reduce((n, v) => n + v.issues.filter((i) => i.severity === 'error').length, 0),

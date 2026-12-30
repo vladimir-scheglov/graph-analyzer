@@ -627,6 +627,10 @@ function parseAction(
         : undefined,
     values,
     defaultViewMode: raw.defaultViewMode as ActionSchema["defaultViewMode"],
+    params:
+      raw.params && typeof raw.params === "object"
+        ? (raw.params as Record<string, unknown>)
+        : undefined,
   };
 }
 

@@ -62,7 +62,7 @@
   padding: 8px 10px;
   border-radius: 6px;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.07s;
 }
 .entity-search-item:hover { background: var(--bg-700); }
 .entity-search-item--active {
@@ -161,7 +161,7 @@
   cursor: pointer;
   font-size: 16px;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: all 0.07s;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -190,7 +190,7 @@
   cursor: pointer;
   font-family: inherit;
   font-weight: 500;
-  transition: all 0.15s;
+  transition: all 0.07s;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 .entity-graph-back:hover {
@@ -221,7 +221,7 @@
   fill: var(--bg-800);
   stroke: var(--border-hover);
   stroke-width: 1.5;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .entity-node-rect--root {
   fill: var(--accent-soft);
@@ -255,7 +255,7 @@
   fill: var(--text-500);
   font-family: 'JetBrains Mono', monospace;
   cursor: pointer;
-  transition: fill 0.15s;
+  transition: fill 0.07s;
   overflow: hidden;
 }
 .entity-node-domain:hover { fill: var(--accent-hover); text-decoration: underline; }
@@ -307,7 +307,7 @@
   font-size: 11px;
   font-family: 'JetBrains Mono', monospace;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .entity-catalog-chip:hover {
   background: var(--bg-700);
@@ -565,7 +565,7 @@
   font-family: 'JetBrains Mono', monospace;
   font-size: 11.5px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .impact-link:hover {
   background: var(--accent-soft);
@@ -756,7 +756,7 @@
   font-family: inherit;
   cursor: pointer;
   font-weight: 500;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .attribute-tab:hover {
   background: var(--bg-700);
@@ -886,7 +886,7 @@
   cursor: pointer;
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .attribute-hit__entity:hover {
   background: var(--accent-soft);
@@ -924,7 +924,7 @@
 .attribute-hit {
   padding: 10px 12px;
   border-radius: 6px;
-  transition: background 0.15s;
+  transition: background 0.07s;
   border-bottom: 1px solid var(--border);
 }
 .attribute-hit:hover {
@@ -998,7 +998,7 @@
   cursor: pointer;
   user-select: none;
   flex-wrap: wrap;
-  transition: background 0.15s;
+  transition: background 0.07s;
 }
 .attribute-hit__head:hover {
   background: rgba(99, 102, 241, 0.10);
@@ -1022,7 +1022,7 @@
   letter-spacing: 0.4px;
   color: var(--text-500);
   background: var(--bg-700);
-  transition: all 0.15s;
+  transition: all 0.07s;
   white-space: nowrap;
 }
 /* ============ Матрица связей ============ */
@@ -1330,17 +1330,32 @@ tr.highlighted .entity-matrix-row-head {
   font-size: 20px;
 }
 
+.model-diff-toolbar {
+  margin-bottom: 12px;
+}
+.model-diff-toolbar .model-diff-view-mode {
+  margin-bottom: 0;
+}
 .model-diff-filter {
-  margin-bottom: 16px;
+  display: flex;
 }
 .model-diff-filter label {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   font-size: 12px;
   color: var(--text-400);
 }
+.model-diff-filter label > span {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-500);
+}
 .model-diff-filter select {
+  flex: 1;
   padding: 6px 10px;
   background: var(--bg-750);
   border: 1px solid var(--border);
@@ -1397,7 +1412,7 @@ tr.highlighted .entity-matrix-row-head {
   font-weight: 600;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.15s;
+  transition: background-color 0.07s;
 }
 .model-diff-section__header:hover {
   background: var(--bg-750);
@@ -1638,7 +1653,7 @@ tr.highlighted .entity-matrix-row-head {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .model-diff-view-btn:hover {
   background: var(--bg-750);
@@ -1673,7 +1688,7 @@ tr.highlighted .entity-matrix-row-head {
   cursor: pointer;
   font-family: inherit;
   text-align: left;
-  transition: background-color 0.15s;
+  transition: background-color 0.07s;
 }
 .model-diff-domain__head:hover {
   background: var(--bg-700);
@@ -1939,7 +1954,7 @@ tr.highlighted .entity-matrix-row-head {
   font-weight: 500;
   cursor: pointer;
   text-align: left;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .glossary-tab:hover {
   background: var(--bg-800);
@@ -2189,7 +2204,7 @@ tr.highlighted .entity-matrix-row-head {
   width: 12px;
   height: 12px;
   border-radius: 3px;
-  transition: opacity 0.15s;
+  transition: opacity 0.07s;
 }
 .entity-graph-hint {
   font-size: 11px;
@@ -2221,7 +2236,7 @@ tr.highlighted .entity-matrix-row-head {
   justify-content: center;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   cursor: pointer;
-  transition: box-shadow 0.15s;
+  transition: box-shadow 0.07s;
   overflow: hidden;
 }
 [data-theme="dark"] .entity-graph-node-card {
@@ -2274,7 +2289,7 @@ tr.highlighted .entity-matrix-row-head {
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition: border-color 0.07s;
 }
 .domain-combobox__trigger:hover {
   border-color: var(--border-hover);
@@ -2504,7 +2519,7 @@ tr.highlighted .entity-matrix-row-head {
   font-weight: 600;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.15s;
+  transition: background-color 0.07s;
 }
 .lint-rule__head:hover { background: var(--bg-700); }
 .lint-rule__title { flex: 1; }
@@ -2874,7 +2889,7 @@ tr.highlighted .entity-matrix-row-head {
   border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
   font-family: inherit;
   text-align: left;
 }
@@ -2940,7 +2955,7 @@ tr.highlighted .entity-matrix-row-head {
   font-family: inherit;
   font-size: 11px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .martin-sort-btn:hover {
   background: var(--bg-750);
@@ -3054,6 +3069,19 @@ tr.highlighted .entity-matrix-row-head {
   display: flex;
   align-items: center;
   padding-top: 18px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: transform 0.07s, color 0.07s;
+}
+.compare-selector__swap:hover:not(:disabled) {
+  color: var(--accent);
+  transform: scale(1.15);
+}
+.compare-selector__swap:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .compare-empty {
   padding: 60px 20px;
@@ -3243,7 +3271,7 @@ tr.highlighted .entity-matrix-row-head {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .help-modal__help-btn:hover {
   background: var(--bg-700);
@@ -3448,7 +3476,7 @@ tr.highlighted .entity-matrix-row-head {
     font-family: inherit;
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .entity-hierarchy-back:hover {
     background: var(--bg-700);
@@ -3473,7 +3501,7 @@ tr.highlighted .entity-matrix-row-head {
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .entity-hierarchy-mode:hover {
     background: var(--bg-750);
@@ -3508,7 +3536,7 @@ tr.highlighted .entity-matrix-row-head {
     color: var(--text-400);
     cursor: pointer;
     user-select: none;
-    transition: color 0.15s;
+    transition: color 0.07s;
 }
 .entity-hierarchy-filter:hover {
     color: var(--text-200);
@@ -3520,7 +3548,7 @@ tr.highlighted .entity-matrix-row-head {
     width: 10px;
     height: 10px;
     border-radius: 3px;
-    transition: opacity 0.15s, transform 0.15s;
+    transition: opacity 0.07s, transform 0.07s;
 }
 .entity-hierarchy-filter input:not(:checked) ~ .entity-hierarchy-filter__dot {
     opacity: 0.25;
@@ -3560,7 +3588,7 @@ tr.highlighted .entity-matrix-row-head {
     justify-content: center;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     overflow: hidden;
 }
 .entity-flow-node:hover {
@@ -3635,7 +3663,7 @@ tr.highlighted .entity-matrix-row-head {
   border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
   text-align: center;
   font-family: inherit;
 }
@@ -3749,7 +3777,7 @@ tr.highlighted .entity-matrix-row-head {
   color: var(--text-500);
   padding: 3px 8px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .pii-item__ignore:hover {
   background: var(--success);
@@ -3910,6 +3938,48 @@ tr.highlighted .entity-matrix-row-head {
   flex-direction: column;
 }
 
+/* Разворот панели редактора (yaml-viewer-editor) на весь экран — кнопка рядом
+   с быстрым переходом. Разворачивается ТОЛЬКО панель редактора (тулбар + Monaco),
+   без табов файлов, навигации и панели проблем.
+   Transform .help-modal (entrance-анимация, fill both) иначе стал бы containing
+   block для fixed-панели — снимаем его классом на body (см. YamlViewerModal).
+   Двойной класс — чтобы перебить position:relative базового правила ниже. */
+body.yaml-viewer-fullscreen .help-modal {
+  animation: none;
+  transform: none;
+}
+.yaml-viewer-editor.yaml-viewer-editor--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 450;
+  background: var(--editor-bg, var(--bg-850));
+}
+
+/* M4: чип возврата к модалке анализа */
+.yaml-viewer-return-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: 220px;
+  padding: 2px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-hover);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.yaml-viewer-return-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yaml-viewer-return-chip:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .yaml-viewer-body {
    display: flex;
   align-items: stretch;
@@ -3932,7 +4002,7 @@ tr.highlighted .entity-matrix-row-head {
     cursor: col-resize;
     background: var(--border);
     flex-shrink: 0;
-    transition: background 0.15s;
+    transition: background 0.07s;
 }
 .yaml-viewer-resizer:hover,
 .yaml-viewer-resizer:active {
@@ -4013,7 +4083,7 @@ tr.highlighted .entity-matrix-row-head {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-200);
-  transition: color 0.15s;
+  transition: color 0.07s;
 }
 
 .yaml-nav-section--collapsed .yaml-nav-section__head {
@@ -4089,7 +4159,7 @@ tr.highlighted .entity-matrix-row-head {
   cursor: pointer;
   flex-shrink: 0;
   color: var(--text-500);
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color 0.07s, color 0.07s;
 }
 .yaml-nav-item__chevron-btn::before {
   content: '';
@@ -4099,7 +4169,7 @@ tr.highlighted .entity-matrix-row-head {
   border-style: solid;
   border-width: 5px 0 5px 7px;
   border-color: transparent transparent transparent currentColor;
-  transition: transform 0.2s;
+  transition: transform 0.1s;
 }
 .yaml-nav-item__chevron-btn--expanded::before {
   transform: rotate(90deg);
@@ -4157,7 +4227,7 @@ tr.highlighted .entity-matrix-row-head {
   border-style: solid;
   border-width: 3px 0 3px 5px;   /* крупный треугольник ▸ */
   border-color: transparent transparent transparent currentColor;
-  transition: transform 0.2s;
+  transition: transform 0.1s;
 }
 .yaml-nav-item__chevron--expanded::before {
   transform: rotate(90deg);       /* ▸ → ▾ */
@@ -4246,7 +4316,7 @@ tr.highlighted .entity-matrix-row-head {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s;
+  transition: background-color 0.07s;
   user-select: none;
 }
 .yaml-nav-section__head:hover {
@@ -4268,7 +4338,7 @@ tr.highlighted .entity-matrix-row-head {
   flex-shrink: 0;
   color: var(--text-400);
   font-size: 11px;              /* размер самой треугольной глифы */
-  transition: background-color 0.15s, color 0.15s, transform 0.15s;
+  transition: background-color 0.07s, color 0.07s, transform 0.07s;
   user-select: none;
 }
 .yaml-nav-section__chevron::before {
@@ -4279,7 +4349,7 @@ tr.highlighted .entity-matrix-row-head {
   border-style: solid;
   border-width: 4px 0 4px 6px;   /* большой треугольник ▸ */
   border-color: transparent transparent transparent currentColor;
-  transition: transform 0.2s;
+  transition: transform 0.1s;
 }
 .yaml-nav-section[open] > summary .yaml-nav-section__chevron::before {
   transform: rotate(90deg);      /* ▸ → ▾ */
@@ -4330,7 +4400,7 @@ tr.highlighted .entity-matrix-row-head {
   font-size: 12px;
   cursor: pointer;
   flex-shrink: 0;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .yaml-nav-section__jump:hover {
   background: var(--accent-soft);
@@ -4370,7 +4440,7 @@ tr.highlighted .entity-matrix-row-head {
   color: var(--text-300);
   padding: 6px 8px;
   border-radius: 5px;
-  transition: background-color 0.15s;
+  transition: background-color 0.07s;
 }
 .yaml-issues__group-title:hover {
   background: var(--bg-800);
@@ -4386,7 +4456,7 @@ tr.highlighted .entity-matrix-row-head {
   border-radius: 4px;
   flex-shrink: 0;
   color: var(--text-500);
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color 0.07s, color 0.07s;
 }
 .yaml-issues__group-chevron::before {
   content: '';
@@ -4396,7 +4466,7 @@ tr.highlighted .entity-matrix-row-head {
   border-style: solid;
   border-width: 4px 0 4px 6px;
   border-color: transparent transparent transparent currentColor;
-  transition: transform 0.2s;
+  transition: transform 0.1s;
 }
 .yaml-issues__group.open .yaml-issues__group-chevron::before {
   transform: rotate(90deg);
@@ -4627,7 +4697,7 @@ tr.highlighted .entity-matrix-row-head {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .yaml-viewer-nav__action:hover {
   background: var(--bg-700);
@@ -4736,7 +4806,7 @@ tr.highlighted .entity-matrix-row-head {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .help-modal__icon-btn:hover:not(:disabled) {
   background: var(--bg-700);
@@ -4884,7 +4954,7 @@ tr.highlighted .entity-matrix-row-head {
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     min-width: 0;
 }
 .yaml-viewer-tab:hover {
@@ -4946,6 +5016,473 @@ tr.highlighted .entity-matrix-row-head {
   color: var(--accent-hover);
 }
 
+/* ── Панель «Сниппеты» ── */
+.yaml-snips-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.yaml-snips-wrap--hidden {
+    display: none;
+}
+.yaml-snips__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.yaml-snips__ctx {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--accent-hover);
+    background: var(--accent-soft);
+    border-radius: 8px;
+    padding: 1px 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 60%;
+}
+.yaml-snips__controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+}
+.yaml-snips__mode {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    flex: none;
+}
+.yaml-snips__mode button {
+    border: none;
+    background: transparent;
+    color: var(--text-400);
+    font-size: 11px;
+    padding: 4px 9px;
+    cursor: pointer;
+    transition: background 0.07s, color 0.07s;
+}
+.yaml-snips__mode button.active {
+    background: var(--accent);
+    color: #fff;
+}
+.yaml-snips__mode button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.yaml-snips__search {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg-800);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-100);
+    font-size: 11.5px;
+    padding: 4px 8px;
+    outline: none;
+}
+.yaml-snips__search:focus {
+    border-color: var(--accent);
+}
+.yaml-snips__list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px;
+    outline: none;
+}
+.yaml-snips__group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-500);
+    padding: 8px 6px 3px;
+}
+.yaml-snips__group span {
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 600;
+}
+.yaml-snips__row {
+    border-radius: 6px;
+    transition: background 0.07s;
+}
+.yaml-snips__row.active {
+    background: var(--bg-700, rgba(127, 127, 127, 0.12));
+}
+.yaml-snips__row-head {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+.yaml-snips__insert {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    padding: 5px 6px;
+    border-radius: 6px;
+    color: var(--text-100);
+}
+.yaml-snips__prefix {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent-hover);
+    white-space: nowrap;
+    flex: none;
+}
+.yaml-snips__desc {
+    font-size: 11px;
+    color: var(--text-400);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.yaml-snips__preview-btn {
+    flex: none;
+    border: none;
+    background: transparent;
+    color: var(--text-500);
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+}
+.yaml-snips__preview-btn:hover {
+    color: var(--text-100);
+}
+.yaml-snips__body {
+    margin: 0 6px 6px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: var(--bg-900, #0d1117);
+    color: var(--text-200, #c9d1d9);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: auto;
+}
+.yaml-snips__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 24px 16px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-400);
+}
+.yaml-snips__empty .material-symbols-outlined {
+    color: var(--text-500);
+}
+.yaml-snips__empty-hint {
+    font-size: 11px;
+    color: var(--text-500);
+}
+.yaml-snips__footer {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--border);
+}
+.yaml-snips__hint {
+    font-size: 10px;
+    color: var(--text-500);
+}
+.yaml-snips__reset {
+    border: none;
+    background: transparent;
+    color: var(--danger);
+    font-size: 10.5px;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+    transition: background 0.07s;
+}
+.yaml-snips__reset:hover {
+    background: rgba(239, 68, 68, 0.12);
+}
+.yaml-snips__add {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--bg-750);
+    color: var(--accent-hover);
+    cursor: pointer;
+    transition: border-color 0.07s, color 0.07s;
+}
+.yaml-snips__add:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.yaml-snips__tag {
+    flex: none;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--accent-hover);
+    background: var(--accent-soft);
+    border-radius: 7px;
+    padding: 1px 6px;
+}
+.yaml-snips__tag--mod {
+    color: var(--warning);
+    background: rgba(245, 158, 11, 0.14);
+}
+.yaml-snips__icon-btn {
+    flex: none;
+    border: none;
+    background: transparent;
+    color: var(--text-500);
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    transition: color 0.07s;
+}
+.yaml-snips__icon-btn:hover {
+    color: var(--text-100);
+}
+.yaml-snips__icon-btn--danger:hover {
+    color: var(--danger);
+}
+.yaml-snips__form {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.yaml-snips__form-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-100);
+}
+.yaml-snips__form-note {
+    font-size: 10.5px;
+    color: var(--text-500);
+}
+.yaml-snips__field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.yaml-snips__field > span {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-500);
+}
+.yaml-snips__field input {
+    background: var(--bg-800);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-100);
+    font-size: 12px;
+    padding: 5px 8px;
+    outline: none;
+}
+.yaml-snips__field input:focus {
+    border-color: var(--accent);
+}
+.yaml-snips__textarea {
+    background: var(--bg-900, #0d1117);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-200, #c9d1d9);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    padding: 7px 9px;
+    outline: none;
+    resize: vertical;
+    min-height: 120px;
+}
+.yaml-snips__textarea:focus {
+    border-color: var(--accent);
+}
+.yaml-snips__form-error {
+    font-size: 11px;
+    color: var(--danger);
+}
+.yaml-snips__form-actions {
+    display: flex;
+    gap: 8px;
+}
+.yaml-snips__field-hint {
+    font-size: 10px;
+    color: var(--text-500);
+    line-height: 1.4;
+}
+.yaml-snips__bodyhint {
+    display: inline-flex;
+    vertical-align: middle;
+    color: var(--text-500);
+    cursor: help;
+}
+.yaml-snips__bodyhint:hover {
+    color: var(--accent-hover);
+}
+.yaml-snips__bodyhint .material-symbols-outlined {
+    font-size: 14px;
+}
+
+/* Пикер контекстов: чипы + поиск + раскрывающийся список */
+.yaml-snips__ctxpicker {
+    position: relative;
+}
+.yaml-snips__ctxbox {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: var(--bg-800);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 6px;
+    cursor: text;
+    transition: border-color 0.07s;
+}
+.yaml-snips__ctxbox.open,
+.yaml-snips__ctxbox:focus-within {
+    border-color: var(--accent);
+}
+.yaml-snips__ctxbox input {
+    flex: 1;
+    min-width: 70px;
+    border: none;
+    background: transparent;
+    color: var(--text-100);
+    font-size: 11.5px;
+    padding: 2px;
+    outline: none;
+}
+.yaml-snips__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    border-radius: 8px;
+    padding: 1px 4px 1px 8px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10.5px;
+    max-width: 100%;
+}
+.yaml-snips__chip button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-size: 12px;
+    line-height: 1;
+    padding: 0 2px;
+    opacity: 0.7;
+}
+.yaml-snips__chip button:hover {
+    opacity: 1;
+}
+.yaml-snips__ctxchevron {
+    flex: none;
+    border: none;
+    background: transparent;
+    color: var(--text-500);
+    cursor: pointer;
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 4px;
+}
+.yaml-snips__ctxchevron:hover {
+    color: var(--text-100);
+}
+.yaml-snips__ctxlist {
+    margin-top: 4px;
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-850);
+    padding: 3px;
+}
+.yaml-snips__ctxopt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    border: none;
+    background: transparent;
+    border-radius: 5px;
+    padding: 4px 7px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--text-200);
+    font-size: 11.5px;
+    transition: background 0.07s;
+}
+.yaml-snips__ctxopt:hover {
+    background: var(--bg-700, rgba(127, 127, 127, 0.12));
+}
+.yaml-snips__ctxopt.selected {
+    color: var(--accent-hover);
+}
+.yaml-snips__ctxopt-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.yaml-snips__ctxopt code {
+    flex: none;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    color: var(--text-500);
+}
+.yaml-snips__ctxopt .material-symbols-outlined {
+    flex: none;
+    font-size: 14px;
+}
+.yaml-snips__ctxempty {
+    padding: 8px;
+    font-size: 11px;
+    color: var(--text-500);
+    text-align: center;
+}
+
 /* Панель вкладок */
 .yaml-viewer-tabs-bar {
     display: flex;
@@ -4999,7 +5536,7 @@ tr.highlighted .entity-matrix-row-head {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-300);
-  transition: background-color 0.15s;
+  transition: background-color 0.07s;
 }
 .yaml-ext-refs-group__summary:hover {
   background: var(--bg-800);
@@ -5111,7 +5648,7 @@ tr.highlighted .entity-matrix-row-head {
     border-radius: 4px;
     cursor: pointer;
     text-align: left;
-    transition: background 0.15s;
+    transition: background 0.07s;
     font-family: inherit;
 }
 .yaml-viewer-bookmark:hover {
@@ -5202,7 +5739,7 @@ tr.highlighted .entity-matrix-row-head {
     color: var(--text-500);
     cursor: pointer;
     opacity: 0;
-    transition: opacity 0.15s, background-color 0.15s;
+    transition: opacity 0.07s, background-color 0.07s;
     flex-shrink: 0;
 }
 .yaml-viewer-bookmark:hover .yaml-viewer-bookmark__delete {
@@ -5265,7 +5802,7 @@ tr.highlighted .entity-matrix-row-head {
   background: var(--bg-800);
   border: 1px solid var(--border);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .lint-baseline-toggle:hover:not(:has(input:disabled)) {
   background: var(--bg-750);
@@ -5393,7 +5930,7 @@ tr.highlighted .entity-matrix-row-head {
   font-family: inherit;
   font-size: 11px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -5438,7 +5975,7 @@ tr.highlighted .entity-matrix-row-head {
   flex: 1;
   min-width: 280px;
   max-width: 460px;
-  transition: border-color 0.15s;
+  transition: border-color 0.07s;
 }
 .health-toolbar__search:focus-within {
   border-color: var(--accent);
@@ -5478,7 +6015,7 @@ tr.highlighted .entity-matrix-row-head {
   cursor: pointer;
   font-size: 12px;
   color: var(--text-400);
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .health-toolbar__toggle:hover {
   background: var(--bg-750);
@@ -5562,7 +6099,7 @@ tr.highlighted .entity-matrix-row-head {
   user-select: none;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.15s;
+  transition: color 0.07s;
 }
 .health-table thead th:hover {
   color: var(--text-200);
@@ -5716,7 +6253,7 @@ tr.highlighted .entity-matrix-row-head {
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
   cursor: pointer;
-  transition: background-color 0.15s;
+  transition: background-color 0.07s;
 }
 .health-lint-link:hover {
   background: var(--bg-700);
@@ -5780,7 +6317,7 @@ tr.highlighted .entity-matrix-row-head {
   color: var(--text-500);
   cursor: pointer;
   opacity: 0;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .health-table tbody tr:hover .health-row__schema-btn {
   opacity: 1;
@@ -5802,7 +6339,7 @@ tr.highlighted .entity-matrix-row-head {
   cursor: pointer;
   border: 1px solid transparent;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .health-toolbar__stat--clickable:hover {
   background: rgba(239, 68, 68, 0.18);
@@ -5811,7 +6348,7 @@ tr.highlighted .entity-matrix-row-head {
 .health-toolbar__stat-arrow {
   opacity: 0.5;
   margin-left: 2px;
-  transition: opacity 0.15s, transform 0.15s;
+  transition: opacity 0.07s, transform 0.07s;
 }
 .health-toolbar__stat--clickable:hover .health-toolbar__stat-arrow {
   opacity: 1;
@@ -5829,7 +6366,7 @@ tr.highlighted .entity-matrix-row-head {
   font-size: 10.5px;
   font-family: "JetBrains Mono", monospace;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .health-pii--clickable:hover {
   background: var(--bg-700);
@@ -6064,7 +6601,7 @@ tr.highlighted .entity-matrix-row-head {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .deletion-sim-item__link:hover {
   background: var(--accent-soft);
@@ -6115,7 +6652,7 @@ tr.highlighted .entity-matrix-row-head {
   color: var(--text-500);
   cursor: pointer;
   opacity: 0;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .deletion-sim-item:hover .deletion-sim-item__action {
   opacity: 1;

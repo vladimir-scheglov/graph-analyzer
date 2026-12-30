@@ -2,6 +2,70 @@
 
 .analysis-modal .help-modal__title { flex: 1; min-width: 0; }
 
+/* Строка инструментов над списком (единый экспорт M3) */
+.analysis-toolbar-row {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px 0;
+}
+
+/* Мини-статистика в сайдбаре фильтров (каталог сценариев, security-audit) */
+.analysis-stats-mini {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 10px;
+    font-size: 11px;
+    color: var(--text-500);
+}
+
+/* M25: находки security-audit */
+.security-finder--error {
+    border-left: 3px solid var(--danger);
+}
+.security-finder--warning {
+    border-left: 3px solid var(--warning);
+}
+.security-finder--info {
+    border-left: 3px solid var(--border);
+}
+.security-finder__sev--error {
+    color: var(--danger);
+}
+.security-finder__sev--warning {
+    color: var(--warning);
+}
+.security-finder__sev--info {
+    color: var(--text-500);
+}
+
+/* M6: значения Enum / статусы Workflow с цветами платформы */
+.dtc-members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.dtc-member {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--text-200);
+    background: var(--bg-750);
+}
+.dtc-member__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+}
+
 /* ============ Standalone RQL-песочница ============ */
 
 .rqlsb-modal {
@@ -15,6 +79,9 @@
     overflow: hidden;
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
 }
+.rqlsb-modal {
+    position: relative;
+}
 .rqlsb-modal--fullscreen {
     width: 100vw;
     height: 100vh;
@@ -22,6 +89,48 @@
     max-height: none;
     border-radius: 0;
     border: none;
+}
+
+/* Закрытие — сверху справа, вне потока шапки (не переносится на 2-ю строку) */
+.rqlsb-close {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    z-index: 5;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-750);
+    color: var(--text-400);
+    font-size: 13px;
+    cursor: pointer;
+}
+.rqlsb-close:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+.rqlsb-modal .rqlsb-ctx {
+    padding-right: 46px;
+}
+
+/* Фильтр доменов в пикере связи — одна строка над списком */
+.rqlsb-picker__filter {
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--border);
+}
+.rqlsb-picker__filter select {
+    width: 100%;
+    background: var(--bg-850, var(--bg-800));
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text-200);
+    font-size: 11px;
+    padding: 3px 6px;
+    outline: none;
 }
 
 .rqlsb-ctx {
@@ -452,6 +561,23 @@
     gap: 6px;
     font-size: 11px;
     color: var(--text-500);
+}
+
+/* M10: поиск/сортировка/лимит матрицы доменов */
+.domain-matrix-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 6px 0;
+}
+.domain-matrix-controls .entity-search-input-wrap {
+    flex: 0 1 240px;
+    margin: 0;
+}
+.domain-matrix-cap-note {
+    font-size: 10.5px;
+    color: var(--warning);
 }
 
 .domain-matrix-kind {

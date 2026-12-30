@@ -1,4 +1,6 @@
 import React from 'react';
+import { SNIPPETS } from '../../../lib/monaco/snippets-defs';
+import { contextLabel } from '../../../lib/monaco/snippets-completion';
 
 export interface YamlViewerHelpProps {
     onClose: () => void;
@@ -433,6 +435,8 @@ export function YamlViewerHelp({ onClose }: YamlViewerHelpProps) {
                             <P>
                                 Наберите префикс в нужном месте (под секцией или внутри неё) и выберите
                                 подсказку с иконкой <code>✨</code>. Сниппет вставит готовый блок с корректными отступами.
+                                Таб <code>Сниппеты</code> в правой панели показывает шаблоны для текущей строки
+                                (или весь каталог) и вставляет их по клику.
                             </P>
                             <div className="snippets-table">
                                 <div className="snippets-table__head">
@@ -440,158 +444,13 @@ export function YamlViewerHelp({ onClose }: YamlViewerHelpProps) {
                                     <span>Что вставляет</span>
                                     <span>Где</span>
                                 </div>
-                                {[
-                                    ['newentity', 'Новая сущность с примером атрибута', 'entities'],
-                                    ['newattr', 'Новый атрибут', 'entities[].attributes'],
-                                    ['newref', 'Атрибут-Reference', 'entities[].attributes'],
-                                    ['newarr', 'Атрибут-Array', 'entities[].attributes'],
-                                    ['newidentifier', 'Атрибут-Identifier (шаблон + префикс)', 'entities[].attributes'],
-                                    ['newlinkage', 'Новая связь 1_n с nameFrom', 'linkages'],
-                                    ['newaction', 'Действие open_modal', 'actions'],
-                                    ['newrule', 'Правило данных с RQL-условием', 'dataRules'],
-                                    ['newview', 'Entity-view с виджетами и блоком', 'views'],
-                                    ['newlist', 'List-view (список объектов)', 'views'],
-                                    ['newwidget', 'Виджет атрибута', 'views[].widgets'],
-                                    ['newgroup', 'Группа типа block', 'views[].groups'],
-                                    ['newmixin', 'Миксин на панель', 'mixins'],
-                                    ['newmenu', 'Пункт меню с подпунктом', 'menus'],
-                                    ['newmedia', 'Иконка', 'medias'],
-                                    ['newsequence', 'Последовательность идентификатора', 'sequences'],
-                                    ['newenum', 'Enum-тип данных с примерами значений', 'dataTypes'],
-                                    ['newworkflow', 'Workflow-тип с начальным статусом и переходами', 'dataTypes'],
-                                    ['newtable', 'Table-тип с колонкой', 'dataTypes'],
-                                    ['newenumvalue', 'Значение Enum', 'dataTypes[].values'],
-                                    ['newworkflowstatus', 'Статус Workflow', 'dataTypes[].statuses'],
-                                    ['newtransition', 'Переход Workflow', 'dataTypes[].transitions'],
-                                    ['newconstraint', 'Constraint (required / range / regexp...)', 'entities[].attributes[].constraints'],
-                                    ['newconstraintlen', 'Constraint: length с min/max', 'entities[].attributes[].constraints'],
-                                    ['newprefixrule', 'Правило подстановки префикса', 'entities[].attributes[].prefixRules'],
-                                    ['newprojection', 'Проекция сущности', 'entities (root)'],
-                                    ['newsearching', 'Правила поиска сущности', 'entities (root)'],
-                                    ['newcountercolor', 'Цветовая схема счётчика', 'counterColorPattern'],
-                                    ['newtree', 'Дерево связей с 1 уровнем вложенности', 'trees'],
-                                    ['newtransitive', 'Транзитивная связь (1 хоп)', 'transitiveLinkages'],
-                                    ['newjoins', 'Следующий хоп цепочки', 'transitiveLinkages[].joins'],
-                                    ['newuirule', 'UI Rule: скрыть виджет', 'uiRules'],
-                                    ['newuirulevariant', 'UI Rule: вариант с пресетом', 'uiRules'],
-                                    ['newuirulenested', 'UI Rule: скрыть колонку таблицы', 'uiRules'],
-                                    ['newuipreset', 'UI Preset (стили)', 'uiPresets'],
-                                    ['newpresetref', 'Ссылка на пресет в widgets/groups/columns', 'uiRules[].rule.*'],
-                                    ['newbulkdelete', 'Массовое удаление объектов', 'actions'],
-                                    ['newbulkedit', 'Массовое редактирование атрибутов', 'actions'],
-                                    ['newbulkattr', 'Изменить bool-атрибут у выбранных', 'actions'],
-                                    ['newautomationaction', 'Запуск автоматизации (UUID)', 'actions'],
-                                    ['newscenarioaction', 'Запуск сценария/скрипта', 'actions'],
-                                    ['newlisttable', 'Таблица с 3 колонками', 'views[].table'],
-                                    ['newtablecolumn', 'Колонка таблицы', 'views[].table.columns'],
-                                    ['newtablefilter', 'Фильтр по атрибутам и связям', 'views[].table'],
-                                    ['newtablesorting', 'Сортировка по колонке', 'views[].table'],
-                                    ['newtablepaging', 'Пагинация таблицы', 'views[].table'],
-                                    ['newtablerefresh', 'Автообновление таблицы', 'views[].table'],
-                                    ['newtablerowclick', 'Действие при клике на строку', 'views[].table'],
-                                    ['newtablecontextmenu', 'Контекстное меню строки', 'views[].table'],
-                                    ['newtableaggregate', 'Колонка с агрегацией count', 'views[].table'],
-                                    ['newlistfull', 'Полный list-view с таблицей', 'views'],
-                                    ['newentityview', 'Полный entity-view (panel + modal)', 'views'],
-                                    ['newwidgetattr', 'Виджет атрибута с control', 'views[].widgets'],
-                                    ['newwidgetlinkage', 'Виджет связи (table)', 'views[].widgets'],
-                                    ['newwidgetjoin', 'Виджет транзитивной связи', 'views[].widgets'],
-                                    ['newblock', 'Группа block', 'views[].groups'],
-                                    ['newtab', 'Вкладка', 'views[].groups'],
-                                    ['newform', 'Группа form', 'views[].groups'],
-                                    ['newpanel', 'Панель (компактное)', 'views[].views'],
-                                    ['newmodal', 'Модальное окно', 'views[].views'],
-                                    ['newpage', 'Полноэкранная карточка', 'views[].views'],
-                                    ['newinherit', 'Наследование группы/меню', 'views[].groups[].components'],
-                                    ['newmenuroot', 'Корневая группа меню с подпунктом', 'menus'],
-                                    ['newmenuitem', 'Пункт меню', 'menus[].items'],
-                                    ['newmedia', 'Иконка', 'medias'],
-                                    ['newmixinview', 'Миксин вкладки (type: view)', 'mixins'],
-                                    ['newmixinlinkage', 'Миксин на связи (type: linkage)', 'mixins'],
-                                    ['newexchange', 'Настройки обмена данными', 'exchangeSettings'],
-                                    ['newexchangeentity', 'Обмен для одной сущности', 'exchangeSettings.entities'],
-                                    // ENTITIES
-                                    ['newentitymin', 'Минимальная сущность (только id)', 'entities'],
-                                    // ATTRIBUTES
-                                    ['newattrtext', 'Text + comments', 'entities[].attributes'],
-                                    ['newattrcounter', 'Counter + counterColorPattern', 'entities[].attributes'],
-                                    ['newattrcase', 'Attachment с mime_types и size', 'entities[].attributes'],
-                                    ['newattrcaseopt', 'Attachment без ограничений', 'entities[].attributes'],
-                                    ['newattrcalc', 'Calculation { schemaId, id }', 'entities[].attributes'],
-                                    ['newattrworkflow', 'Workflow user-defined', 'entities[].attributes'],
-                                    ['newattrtable', 'Table user-defined', 'entities[].attributes'],
-                                    ['newattrarrayref', 'Array<Reference>', 'entities[].attributes'],
-                                    ['newattrreadonly', 'String readonly', 'entities[].attributes'],
-                                    ['newattrunique', 'String unique', 'entities[].attributes'],
-                                    // IDENTIFIER
-                                    ['newidseq', 'Identifier через sequence', 'entities[].attributes'],
-                                    ['newiddate', 'Identifier с шаблоном даты', 'entities[].attributes'],
-                                    ['newidprefix', 'Identifier + prefixRules', 'entities[].attributes'],
-                                    // CONSTRAINTS
-                                    ['newreq', 'Constraint: required', 'constraints'],
-                                    ['newrange', 'Constraint: range', 'constraints'],
-                                    ['newregexp', 'Constraint: regexp', 'constraints'],
-                                    ['newlength', 'Constraint: length', 'constraints'],
-                                    ['newmime', 'Constraint: mime_types', 'constraints'],
-                                    ['newsize', 'Constraint: size', 'constraints'],
-                                    ['newunique', 'Constraint: unique', 'constraints'],
-                                    // LINKAGES
-                                    ['newlinkage11', 'Связь 1_1', 'linkages'],
-                                    ['newlinkage1n', 'Связь 1_n', 'linkages'],
-                                    ['newlinkagenn', 'Связь n_n (undirected)', 'linkages'],
-                                    ['newlinkageattr', 'Связь с атрибутом', 'linkages'],
-                                    ['newlinkagesearch', 'Связь с useForSearch', 'linkages'],
-                                    // ACTIONS
-                                    ['newactopenpanel', 'open_panel', 'actions'],
-                                    ['newactopenpage', 'open_page (operation: view)', 'actions'],
-                                    ['newactopenlist', 'open_list', 'actions'],
-                                    ['newactopenlistref', 'open_list по Reference', 'actions'],
-                                    ['newactremovesingle', 'remove', 'actions'],
-                                    ['newactqr', 'generate_qr_code', 'actions'],
-                                    ['newactcopylink', 'copy_entity_link', 'actions'],
-                                    ['newactgraph', 'open_graph_view', 'actions'],
-                                    // DATA TYPES
-                                    ['newenumstd', 'Enum CRITICAL/HIGH/MEDIUM/LOW', 'dataTypes'],
-                                    // VIEWS
-                                    ['newlistbasic', 'list-view только source', 'views'],
-                                    ['newlistfilter', 'filter блок', 'views'],
-                                    ['newpanelinfo', 'Панель с tabs', 'views[].views'],
-                                    ['newmodaledit', 'Модалка редактирования', 'views[].views'],
-                                    ['newmodal', 'Модалка без buttons', 'views[].views'],
-                                    ['newmodalbtn', 'Модалка с кастомными buttons', 'views[].views'],
-                                    ['newpage', 'Полноэкранная карточка', 'views[].views'],
-                                    ['newtabslist', 'tabs_list', 'views'],
-                                    ['newtreeview', 'tree-view splitted', 'views'],
-                                    ['newtreemerged', 'tree-view merged', 'views'],
-                                    ['newdash', 'dashboard + card', 'views'],
-                                    ['newdashnav', 'dashboard_tree', 'views'],
-                                    // WIDGETS / GROUPS
-                                    ['newwidgetmin', 'Минимальный виджет (id/type/attribute)', 'views[].widgets'],
-                                    ['newwidgetbulk', 'Виджет bulk действия', 'views[].widgets'],
-                                    ['newwidgetconv', 'Виджет conversation', 'views[].widgets'],
-                                    ['newgroupform', 'Форма (alias newform)', 'views[].groups'],
-                                    ['newgroupres', 'resizable_block_pair', 'views[].groups'],
-                                    ['newgrouptabs', 'Панель вкладок', 'views[].groups'],
-                                    ['newpinned', 'pinnedView (page)', 'views[].views'],
-                                    ['newfooter', 'footer (modal)', 'views[].views'],
-                                    // INHERIT
-                                    ['newinhappend', 'inherit: append', 'views/groups/menu'],
-                                    ['newinhexcept', 'inherit: except', 'views/groups/menu'],
-                                    ['newinhoverride', 'inherit: override', 'views/groups/menu'],
-                                    // DATA RULES
-                                    ['newrulerequired', 'required (condition: true)', 'dataRules'],
-                                    ['newrulehidden', 'hidden (condition: true)', 'dataRules'],
-                                    ['newruleallowedref', 'allowed для Reference', 'dataRules'],
-                                    ['newrulenested', 'nested table/array', 'dataRules'],
-                                    ['newrulelinkage', 'target: linkage', 'dataRules'],
-                                    // MISC
-                                    ['newmediatime', 'Иконка (icon_name)', 'medias'],
-                                    ['newlabeltemplate', 'label: "{attr1}: {attr2}"', 'entities'],
-                                ].map(([prefix, desc, ctx]) => (
-                                    <div key={prefix} className="snippets-table__row">
-                                        <code>✨ {prefix}</code>
-                                        <span>{desc}</span>
-                                        <code className="snippets-table__ctx">{ctx}</code>
+                                {SNIPPETS.map((s) => (
+                                    <div key={s.prefix} className="snippets-table__row">
+                                        <code>✨ {s.prefix}</code>
+                                        <span>{s.description}</span>
+                                        <code className="snippets-table__ctx">
+                                            {s.contexts.map(contextLabel).join(', ')}
+                                        </code>
                                     </div>
                                 ))}
                             </div>

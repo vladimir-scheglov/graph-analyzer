@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useIdleMemo } from '../../perf/use-idle-memo';
 import { useEditorStore } from '../../store/editor-store';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/toast';
@@ -19,6 +20,10 @@ export const TREE_DELETE_EVENT = 'tree:request-delete';
 type TypeFilter = 'all' | TreeType;
 
 const DENSITY_KEY = 'dc.trees.listDensity';
+const EMPTY_TREE_INFO = new Map<string, {
+    root: string; rootName: string; nodes: number; depth: number; leaves: number;
+    validation: ReturnType<typeof validateTree>;
+}>();
 
 const SHORT_TYPE: Record<TreeType, string> = {
     ordinary: 'Обычное',
@@ -51,7 +56,8 @@ export const TreesSection: FC = () => {
         ? selectionKey.slice('tree:'.length).split('/')[0]
         : null;
 
-    const info = useMemo(() => {
+    // P21: структура + валидация деревьев — в idle, не блокирует коммит/ввод.
+    const infoState = useIdleMemo(() => {
         const map = new Map<string, {
             root: string; rootName: string; nodes: number; depth: number; leaves: number;
             validation: ReturnType<typeof validateTree>;
@@ -69,6 +75,7 @@ export const TreesSection: FC = () => {
         }
         return map;
     }, [schema, modelIndex]);
+    const info = infoState.value ?? EMPTY_TREE_INFO;
 
     const draftIds = useMemo(() => {
         const set = new Set<string>();

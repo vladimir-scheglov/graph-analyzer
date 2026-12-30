@@ -589,7 +589,11 @@ export function DomainSchemaModal() {
                                     {SECTION_ORDER.map((key) => {
                                         const section = schema.sections[key];
                                         const meta = SECTION_LABELS[key];
-                                        if (!section || section.count === 0) return null;
+                                        if (!section) return null;
+                                        // Все поддерживаемые секции видны всегда;
+                                        // пустые прячем только при активном фильтре.
+                                        const isEmpty = section.count === 0;
+                                        if (isEmpty && hasFilter) return null;
                                         const issueCount =
                                             issuesBySection.get(key)?.length || 0;
                                         const isActive = sectionFilter.has(key);
@@ -598,7 +602,8 @@ export function DomainSchemaModal() {
                                                 key={key}
                                                 className={
                                                     "domain-schema-toc__item" +
-                                                    (isActive ? " domain-schema-toc__item--active" : "")
+                                                    (isActive ? " domain-schema-toc__item--active" : "") +
+                                                    (isEmpty ? " domain-schema-toc__item--empty" : "")
                                                 }
                                                 onClick={() => {
                                                     toggleSectionFilter(key);
@@ -766,11 +771,9 @@ export function DomainSchemaModal() {
                                         ? filteredItems.length
                                         : section.count;
 
-                                    // при активном фильтре скрываем пустые секции
+                                    // при активном фильтре скрываем пустые секции;
+                                    // без фильтра показываем все поддерживаемые секции
                                     if (hasFilter && displayCount === 0) return null;
-
-                                    // при отсутствии фильтра — не рендерим пустые, но их видно в TOC
-                                    if (!hasFilter && section.count === 0) return null;
 
                                     const isOpen = hasFilter
                                         ? displayCount > 0
@@ -789,7 +792,11 @@ export function DomainSchemaModal() {
                                             key={key}
                                             id={`ds-section-${key}`}
                                             className={
-                                                "domain-schema-section" + (isOpen ? " open" : "")
+                                                "domain-schema-section" +
+                                                (isOpen ? " open" : "") +
+                                                (!hasFilter && section.count === 0
+                                                    ? " domain-schema-section--empty"
+                                                    : "")
                                             }
                                         >
                                             <button
@@ -871,7 +878,7 @@ export function DomainSchemaModal() {
                                                 <div className="domain-schema-section__body domain-schema-section__body--empty">
                                                     {hasFilter
                                                         ? "Ничего не найдено по фильтру"
-                                                        : "Пусто"}
+                                                        : "Секция пуста в этом домене"}
                                                 </div>
                                             )}
                                         </div>

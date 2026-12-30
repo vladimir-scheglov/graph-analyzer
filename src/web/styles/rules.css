@@ -142,7 +142,7 @@
   align-items: center;
   justify-content: center;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .rules-item__action--warn { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
 .rules-item__action--forbid { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
@@ -205,7 +205,7 @@
   background: var(--bg-750);
   position: relative;
   flex-shrink: 0;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .rules-toggle input:checked + .rules-toggle__check {
   background: var(--accent);

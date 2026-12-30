@@ -50,16 +50,23 @@ export function duplicateSequence(doc: YamlDocument, id: string): string | null 
   if (!raw) return null;
   const arr = doc.get(["sequences"]) as any[];
   const ids = new Set(arr.map((s) => s?.id).filter(Boolean));
-  let nid = `${id}Copy`;
+  // DataDefinitionId: max 30 символов (zod) — обрезаем вместе с суффиксом.
+  let nid = `${id}Copy`.slice(0, 30);
   let n = 2;
-  while (ids.has(nid)) nid = `${id}Copy${n++}`;
+  while (ids.has(nid)) {
+    const suffix = `Copy${n++}`;
+    nid = id.slice(0, 30 - suffix.length) + suffix;
+  }
   const copy = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
   copy.id = nid;
   doc.set(["sequences", arr.length], copy);
   return nid;
 }
 
-/** Переименование с обновлением ссылок в Identifier-атрибутах (локальных и FQID). */
+/**
+ * Переименование с обновлением ссылок в Identifier-атрибутах сущностей,
+ * связей и пользовательских типов (локальных и FQID), включая item массивов.
+ */
 export function renameSequence(doc: YamlDocument, id: string, newId: string): number {
   const idx = findSequenceIndex(doc, id);
   if (idx < 0 || id === newId) return 0;
@@ -67,24 +74,33 @@ export function renameSequence(doc: YamlDocument, id: string, newId: string): nu
   const domainId = String(doc.get(["id"]) ?? "");
   const oldFqid = `${domainId}/${id}`.toLowerCase();
   const newFqid = `${domainId}/${newId}`;
+  const fixRef = (ref: unknown): string | null => {
+    if (typeof ref !== "string") return null;
+    if (ref === id) return newId;
+    if (ref.toLowerCase() === oldFqid) return newFqid;
+    return null;
+  };
   let updated = 0;
-  const entities = doc.get(["entities"]);
-  if (!Array.isArray(entities)) return updated;
-  entities.forEach((e: any, ei: number) => {
-    const attrs = e?.attributes;
-    if (!Array.isArray(attrs)) return;
-    attrs.forEach((a: any, ai: number) => {
-      const ref = a?.sequence;
-      if (typeof ref !== "string") return;
-      if (ref === id) {
-        doc.set(["entities", ei, "attributes", ai, "sequence"], newId);
-        updated++;
-      } else if (ref.toLowerCase() === oldFqid) {
-        doc.set(["entities", ei, "attributes", ai, "sequence"], newFqid);
-        updated++;
-      }
+  for (const sec of ["entities", "linkages", "dataTypes"] as const) {
+    const list = doc.get([sec]);
+    if (!Array.isArray(list)) continue;
+    list.forEach((o: any, oi: number) => {
+      const attrs = o?.attributes;
+      if (!Array.isArray(attrs)) return;
+      attrs.forEach((_: any, ai: number) => {
+        for (const p of [
+          [sec, oi, "attributes", ai, "sequence"],
+          [sec, oi, "attributes", ai, "item", "sequence"],
+        ] as YamlPath[]) {
+          const next = fixRef(doc.get(p));
+          if (next !== null) {
+            doc.set(p, next);
+            updated++;
+          }
+        }
+      });
     });
-  });
+  }
   return updated;
 }
 
@@ -94,21 +110,36 @@ export interface SequenceUsage {
   entityId: string;
   entityName?: string;
   attributeId: string;
+  /** Владелец атрибута: сущность (по умолчанию), связь или тип данных. */
+  ownerKind?: "entity" | "linkage" | "dataType";
 }
 
 export function findSequenceUsages(schema: DomainSchema, id: string): SequenceUsage[] {
   const out: SequenceUsage[] = [];
   // Ссылка может быть локальным ID или полным FQID своего домена.
   const fqid = `${schema.metadata.id}/${id}`.toLowerCase();
-  for (const e of schema.entities ?? []) {
-    for (const a of e.attributes ?? []) {
-      const ref = (a as any).sequence;
-      if (typeof ref !== "string") continue;
-      if (ref === id || ref.toLowerCase() === fqid) {
-        out.push({ entityId: e.id, entityName: e.name, attributeId: a.id });
+  const match = (ref: unknown): boolean =>
+    typeof ref === "string" && (ref === id || ref.toLowerCase() === fqid);
+  const scan = (
+    owners: Array<{ id: string; name?: string; attributes?: any[] }>,
+    ownerKind: SequenceUsage["ownerKind"],
+  ): void => {
+    for (const o of owners ?? []) {
+      for (const a of o.attributes ?? []) {
+        if (match((a as any).sequence) || match((a as any).item?.sequence)) {
+          out.push({
+            entityId: o.id,
+            entityName: o.name,
+            attributeId: a.id,
+            ownerKind,
+          });
+        }
       }
     }
-  }
+  };
+  scan(schema.entities ?? [], "entity");
+  scan((schema as any).linkages ?? [], "linkage");
+  scan((schema as any).dataTypes ?? [], "dataType");
   return out;
 }
 

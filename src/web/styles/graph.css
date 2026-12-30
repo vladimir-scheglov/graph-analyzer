@@ -362,7 +362,7 @@
     font-size: 11px;
     cursor: pointer;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-    transition: color 0.15s, border-color 0.15s;
+    transition: color 0.07s, border-color 0.07s;
 }
 .graph-legend-toggle:hover {
     color: var(--text-200);

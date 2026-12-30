@@ -9,7 +9,7 @@ interface Line { n: number; indent: number; toks: Tok[]; foldEnd: number | null;
 const cx = (...p: Array<string | false | null | undefined>) => p.filter(Boolean).join(' ');
 
 /** Построчная токенизация YAML: ключи, строки, числа, булевы, теги, якоря, комментарии. */
-function tokenize(code: string): Line[] {
+export function tokenize(code: string): Line[] {
     const raws = code.replace(/\t/g, '  ').split('\n');
     const lines: Line[] = [];
     let blockIndent = -1;
@@ -91,20 +91,34 @@ function tokenize(code: string): Line[] {
         lines.push({ n: i + 1, indent, toks, foldEnd: null, raw });
     });
 
+    // P22: foldEnd за O(n) стеком вместо O(n²) скана вперёд для каждой строки.
+    // Семантика прежняя: блок = последующие строки с большим отступом (пустые
+    // не прерывают), хвостовые пустые обрезаются; комментарии не сворачиваются.
+    const stack: number[] = [];
+    let lastNonBlank = -1;
     for (let i = 0; i < lines.length; i++) {
         const L = lines[i];
-        if (L.raw.trim() === '' || L.raw.trim().startsWith('#')) continue;
-        let end = i;
-        for (let j = i + 1; j < lines.length; j++) {
-            const M = lines[j];
-            if (M.raw.trim() === '') { end = j; continue; }
-            if (M.indent > L.indent) end = j; else break;
+        const trimmed = L.raw.trim();
+        if (trimmed === '') continue;
+        while (stack.length && lines[stack[stack.length - 1]].indent >= L.indent) {
+            const t = stack.pop()!;
+            if (lastNonBlank > t) lines[t].foldEnd = lastNonBlank;
         }
-        while (end > i && lines[end].raw.trim() === '') end--;
-        if (end > i) L.foldEnd = end;
+        if (!trimmed.startsWith('#')) stack.push(i);
+        lastNonBlank = i;
+    }
+    while (stack.length) {
+        const t = stack.pop()!;
+        if (lastNonBlank > t) lines[t].foldEnd = lastNonBlank;
     }
     return lines;
 }
+
+// ============ P22: виртуализация ============
+// Высота строки без переноса: fold-кнопка 20px (текст 12px × 1.65 = 19.8px).
+const ROW_H = 20;
+const OVERSCAN = 12;
+const VIRTUAL_THRESHOLD = 200;
 
 interface Props {
     code: string;
@@ -126,6 +140,9 @@ export const YamlView: FC<Props> = ({
     const [copied, setCopied] = useState(false);
     const timer = useRef<number | undefined>(undefined);
     const codeRef = useRef<HTMLDivElement | null>(null);
+    const [scrollTop, setScrollTop] = useState(0);
+    const [viewH, setViewH] = useState(460);
+    const rafRef = useRef(0);
 
     const lines = useMemo(() => tokenize(code), [code]);
     const baseIndent = useMemo(
@@ -134,7 +151,8 @@ export const YamlView: FC<Props> = ({
     );
 
     useEffect(() => () => window.clearTimeout(timer.current), []);
-    useEffect(() => { setFolded(new Set()); codeRef.current?.scrollTo({ top: 0 }); }, [code]);
+    useEffect(() => { setFolded(new Set()); setScrollTop(0); codeRef.current?.scrollTo({ top: 0 }); }, [code]);
+    useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
     const hidden = useMemo(() => {
         const set = new Set<number>();
@@ -155,6 +173,40 @@ export const YamlView: FC<Props> = ({
         [lines, baseIndent],
     );
     const allFolded = foldableTop.length > 0 && foldableTop.every(({ i }) => folded.has(i));
+
+    // P22: рендерим только видимое окно строк (без переноса — фикс. высота).
+    // С переносом высота строк переменная — рендерим всё (осознанный режим).
+    const virtual = !wrap && visible.length > VIRTUAL_THRESHOLD;
+    const maxLen = useMemo(
+        () => (virtual ? visible.reduce((m, { L }) => Math.max(m, L.raw.length), 0) : 0),
+        [visible, virtual],
+    );
+    const start = virtual ? Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN) : 0;
+    const end = virtual
+        ? Math.min(visible.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN)
+        : visible.length;
+    const slice = virtual ? visible.slice(start, end) : visible;
+
+    const onScroll = () => {
+        if (!virtual || rafRef.current) return;
+        rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = 0;
+            setScrollTop(codeRef.current?.scrollTop ?? 0);
+        });
+    };
+
+    useEffect(() => {
+        const el = codeRef.current;
+        if (!el) return;
+        setViewH(el.clientHeight);
+        const ro = new ResizeObserver(() => setViewH(el.clientHeight));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [code, virtual]);
+
+    useEffect(() => {
+        if (virtual) setScrollTop(codeRef.current?.scrollTop ?? 0);
+    }, [virtual]);
 
     const toggle = (i: number) => setFolded((prev) => {
         const n = new Set(prev);
@@ -218,14 +270,23 @@ export const YamlView: FC<Props> = ({
                 tabIndex={0}
                 role="region"
                 aria-label="YAML-фрагмент"
+                onScroll={onScroll}
                 style={fill ? undefined : { maxHeight: maxHeight ?? 460 }}
             >
-                <div className={cx('yv__inner', wrap && 'yv__inner--wrap')}>
-                    {visible.map(({ L, i }) => {
+                <div
+                    className={cx('yv__inner', wrap && 'yv__inner--wrap')}
+                    style={virtual ? {
+                        height: visible.length * ROW_H,
+                        position: 'relative',
+                        minWidth: `calc(${maxLen}ch + 80px)`,
+                    } : undefined}
+                >
+                    <div style={virtual ? { position: 'absolute', top: start * ROW_H, left: 0 } : undefined}>
+                    {slice.map(({ L, i }) => {
                         const isFolded = folded.has(i);
                         const canFold = L.foldEnd != null;
                         return (
-                            <div key={L.n} className={cx('yv__line', isFolded && 'yv__line--folded')}>
+                            <div key={L.n} className={cx('yv__line', virtual && 'yv__line--v', isFolded && 'yv__line--folded')}>
                                 <span className="yv__num">{L.n}</span>
                                 <button
                                     type="button"
@@ -246,6 +307,7 @@ export const YamlView: FC<Props> = ({
                         );
                     })}
                     <div className="yv__tail" aria-hidden="true" />
+                    </div>
                 </div>
             </div>
         </div>

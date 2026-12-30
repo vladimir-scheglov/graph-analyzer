@@ -41,11 +41,6 @@ export function ProjectHealthSection() {
         () => () => useGraphStore.getState().setPiiOpen(true),
         []
     );
-    const openValidation = useMemo(
-        () => () => useGraphStore.getState().setModelValidationOpen(true),
-        []
-    );
-
     const data = useMemo(() => {
         if (!index) return null;
 
@@ -134,24 +129,6 @@ export function ProjectHealthSection() {
             severity: data.piiSeverity,
             onClick: openPii,
             title: 'Атрибуты со спецкатегориями PII (GDPR Art. 9 / 152-ФЗ)',
-        },
-        {
-            id: 'cycles',
-            icon: 'cycle',
-            label: 'Циклы',
-            value: data.cyclesCount === 0 ? '—' : String(data.cyclesCount),
-            severity: data.cyclesSeverity,
-            onClick: openValidation,
-            title: 'Циклы в наследовании сущностей',
-        },
-        {
-            id: 'broken-refs',
-            icon: 'link_off',
-            label: 'Битые ссылки',
-            value: data.brokenRefs === 0 ? '—' : String(data.brokenRefs),
-            severity: data.refsSeverity,
-            onClick: openValidation,
-            title: 'Ссылки на несуществующие сущности',
         },
     ];
 

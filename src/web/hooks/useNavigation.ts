@@ -63,6 +63,7 @@ export function useNavigation() {
 
       pushNav(domainId);
       setSelectedNodeId(nodeId);
+      useGraphStore.getState().pushRecentDomain(domainId);
 
       // focusNode — граф-специфичное состояние. В list-режиме
       // его выставлять не нужно, иначе при переключении в граф

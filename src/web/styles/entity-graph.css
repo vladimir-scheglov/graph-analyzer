@@ -166,7 +166,7 @@
     border: 1px solid var(--border);
     border-radius: 6px;
     min-width: 220px;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .entity-graph-search:focus-within {
     border-color: var(--accent);
@@ -398,7 +398,7 @@
     justify-content: center;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
     cursor: pointer;
-    transition: box-shadow 0.15s, opacity 0.2s, transform 0.1s;
+    transition: box-shadow 0.07s, opacity 0.1s, transform 0.1s;
     overflow: hidden;
 }
 [data-theme="dark"] .entity-graph-node-card {

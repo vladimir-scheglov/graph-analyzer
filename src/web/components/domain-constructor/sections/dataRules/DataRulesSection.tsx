@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useIdleMemo } from "../../perf/use-idle-memo";
 import { useEditorStore } from "../../store/editor-store";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { toast } from "../../ui/toast";
@@ -17,6 +18,7 @@ import { addRule, removeRules, snapshotSection, restoreSection, RULE_TEMPLATES, 
 
 export const RULE_DELETE_EVENT = "dataRule:request-delete";
 const DENSITY_KEY = "dc.dataRules.density";
+const EMPTY_RULE_INFO = new Map<string, { errors: number; warnings: number }>();
 type Filter = "all" | DataRuleEffect | "issues";
 
 export const DataRulesSection: FC = () => {
@@ -51,7 +53,8 @@ export const DataRulesSection: FC = () => {
         return k.startsWith("dataRule:") ? k.slice(9).split("/")[0] || null : null;
     }, [selectionKey]);
 
-    const info = useMemo(() => {
+    // P21: валидация всех правил — в idle, не блокирует коммит/ввод.
+    const infoState = useIdleMemo(() => {
         const map = new Map<string, { errors: number; warnings: number }>();
         for (const r of rules) {
             const v = validateRule(schema, r);
@@ -59,6 +62,7 @@ export const DataRulesSection: FC = () => {
         }
         return map;
     }, [rules, schema]);
+    const info = infoState.value ?? EMPTY_RULE_INFO;
 
     const totals = useMemo(() => {
         let errors = 0, warnings = 0;

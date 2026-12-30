@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { MIcon } from "../common/MIcon";
@@ -15,6 +15,9 @@ import {
 } from "../common/ModalHelp";
 import { useHelpEscape } from "../../hooks/useHelpEscape";
 import { alertDialog } from "../../lib/dialogs";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
+
+const MARTIN_PREFS_KEY = "dg-martin-prefs";
 
 // ============ Константы ============
 
@@ -561,12 +564,25 @@ export function MartinMetricsModal() {
     const [showHelp, setShowHelp] = useState(false);
     useHelpEscape(open, showHelp, setShowHelp);
 
-    const [sortBy, setSortBy] = useState<SortBy>("distance");
-    const [filterZone, setFilterZone] = useState<ZoneKey | "">("");
+    const prefs = useMemo(
+        () => loadModalPrefs(MARTIN_PREFS_KEY, {
+            sortBy: "distance" as SortBy,
+            filterZone: "" as ZoneKey | "",
+            tab: "table" as ViewTab,
+            groupMode: "flat" as GroupMode,
+        }),
+        [],
+    );
+    const [sortBy, setSortBy] = useState<SortBy>(prefs.sortBy);
+    const [filterZone, setFilterZone] = useState<ZoneKey | "">(prefs.filterZone);
     const [query, setQuery] = useState("");
-    const [tab, setTab] = useState<ViewTab>("table");
-    const [groupMode, setGroupMode] = useState<GroupMode>("flat");
+    const [tab, setTab] = useState<ViewTab>(prefs.tab);
+    const [groupMode, setGroupMode] = useState<GroupMode>(prefs.groupMode);
     const [selectedId, setSelectedId] = useState<string | null>(null);
+
+    useEffect(() => {
+        saveModalPrefs(MARTIN_PREFS_KEY, { sortBy, filterZone, tab, groupMode });
+    }, [sortBy, filterZone, tab, groupMode]);
 
     const report = index?.martin ?? null;
 

@@ -2,6 +2,47 @@ import { useGraphStore } from "../state/useGraphStore";
 import { confirmDialog } from "./dialogs";
 
 /**
+ * M4: модалки анализа, из которых возможен прыжок в YAML.
+ * Первая открытая становится источником возврата (чип «Назад к …»).
+ */
+const RETURN_SOURCES: Array<{ flag: string; label: string; open: string }> = [
+    { flag: "entityCatalogOpen", label: "Каталогу сущностей", open: "setEntityCatalogOpen" },
+    { flag: "attributeFinderOpen", label: "Поиску атрибутов", open: "setAttributeFinderOpen" },
+    { flag: "linkageFinderOpen", label: "Поиску связей", open: "setLinkageFinderOpen" },
+    { flag: "dataTypeCatalogOpen", label: "Каталогу типов данных", open: "setDataTypeCatalogOpen" },
+    { flag: "actionCatalogOpen", label: "Каталогу действий", open: "setActionCatalogOpen" },
+    { flag: "domainSchemaOpen", label: "Схеме домена", open: "setDomainSchemaOpen" },
+    { flag: "lintOpen", label: "Линтеру схем", open: "setLintOpen" },
+    { flag: "modelValidationOpen", label: "Валидации модели", open: "setModelValidationOpen" },
+    { flag: "piiOpen", label: "PII-атрибутам", open: "setPiiOpen" },
+    { flag: "healthDashboardOpen", label: "Health Dashboard", open: "setHealthDashboardOpen" },
+    { flag: "martinOpen", label: "Архитектурным метрикам", open: "setMartinOpen" },
+    { flag: "glossaryOpen", label: "Глоссарию", open: "setGlossaryOpen" },
+    { flag: "modelCleanupOpen", label: "Чистке модели", open: "setModelCleanupOpen" },
+    { flag: "dataRulesMapOpen", label: "Карте правил данных", open: "setDataRulesMapOpen" },
+    { flag: "uiRulesAnalyzerOpen", label: "Анализатору UI-правил", open: "setUiRulesAnalyzerOpen" },
+    { flag: "rqlMapOpen", label: "Карте RQL", open: "setRqlMapOpen" },
+    { flag: "mixinMapOpen", label: "Карте примесей", open: "setMixinMapOpen" },
+    { flag: "hierarchyAnalyzerOpen", label: "Анализатору иерархий", open: "setHierarchyAnalyzerOpen" },
+    { flag: "entityMatrixOpen", label: "Матрице связей", open: "setEntityMatrixOpen" },
+    { flag: "attributeMatrixOpen", label: "Матрице атрибутов", open: "setAttributeMatrixOpen" },
+    { flag: "domainMatrixOpen", label: "Матрице доменов", open: "setDomainMatrixOpen" },
+    { flag: "entityGraphOpen", label: "Графу сущностей", open: "setEntityGraphOpen" },
+    { flag: "viewGraphOpen", label: "Графу views", open: "setViewGraphOpen" },
+    { flag: "entityHierarchyOpen", label: "Иерархии сущностей", open: "setEntityHierarchyOpen" },
+    { flag: "topoOpen", label: "Порядку установки", open: "setTopoOpen" },
+    { flag: "yamlFulltextSearchOpen", label: "Полнотекстовому поиску", open: "setYamlFulltextSearchOpen" },
+    { flag: "domainCompareOpen", label: "Сравнению доменов", open: "setDomainCompareOpen" },
+];
+
+/** Запомнить открытую модалку анализа как источник возврата (вызывать ДО её закрытия). */
+export function captureModalReturn(): void {
+    const st = useGraphStore.getState() as any;
+    const src = RETURN_SOURCES.find((s) => st[s.flag]);
+    st.setYamlViewerReturnTo(src ? { label: src.label, open: src.open } : null);
+}
+
+/**
  * Открывает файл в редакторе схем. Возвращает `true`, если файл открыт,
  * `false` — если пользователь отменил переключение (например, из-за
  * несохранённых изменений в текущем файле).
@@ -97,6 +138,7 @@ export async function openFileAndCloseModal(
       case "yamlViewer": st.setYamlViewerOpen(true); break;
     }
   };
+  captureModalReturn();
   close();
   const ok = await openFileInEditor(filePath, fqid, domainId);
   if (!ok) reopen();

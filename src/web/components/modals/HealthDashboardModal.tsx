@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { useOutdatedDomains } from "../../hooks/useOutdatedDomains";
@@ -6,6 +6,9 @@ import { MIcon } from "../common/MIcon";
 import { readRemoteInfo } from "../../state/initial";
 import { relativeTimeShort } from "../../lib/format";
 import { openFileInEditor } from "../../lib/open-file";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
+
+const HEALTH_PREFS_KEY = "dg-health-dashboard-prefs";
 import type { ModelIndex } from "../../../shared/model-types";
 import type { RFNode } from "../../lib/types";
 import type { OutdatedDomain } from "../../../core/remote/outdated-check";
@@ -681,14 +684,30 @@ export function HealthDashboardModal() {
         check,
     } = useOutdatedDomains(remoteInfo);
 
-    const [sortBy, setSortBy] = useState<SortKey>("health");
-    const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-    const [onlyOutdated, setOnlyOutdated] = useState(false);
+    const prefs = useMemo(
+        () => loadModalPrefs(HEALTH_PREFS_KEY, {
+            sortBy: "health" as SortKey,
+            sortDir: "asc" as "asc" | "desc",
+            onlyOutdated: false,
+            quickFilters: [] as QuickFilter[],
+        }),
+        [],
+    );
+    const [sortBy, setSortBy] = useState<SortKey>(prefs.sortBy);
+    const [sortDir, setSortDir] = useState<"asc" | "desc">(prefs.sortDir);
+    const [onlyOutdated, setOnlyOutdated] = useState(prefs.onlyOutdated);
     const [query, setQuery] = useState("");
     const [quickFilters, setQuickFilters] = useState<Set<QuickFilter>>(
-        new Set(),
+        new Set(prefs.quickFilters),
     );
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+    useEffect(() => {
+        saveModalPrefs(HEALTH_PREFS_KEY, {
+            sortBy, sortDir, onlyOutdated,
+            quickFilters: Array.from(quickFilters),
+        });
+    }, [sortBy, sortDir, onlyOutdated, quickFilters]);
 
     const handleSort = (key: SortKey) => {
         if (sortBy === key) {
@@ -799,8 +818,10 @@ export function HealthDashboardModal() {
         st.setDomainSchemaOpen(true);
     };
 
-    const openLint = () => {
-        useGraphStore.getState().setLintOpen(true);
+    const openLint = (domainId?: string) => {
+        const st = useGraphStore.getState();
+        if (domainId) st.setLintInitialDomain(domainId);
+        st.setLintOpen(true);
     };
 
     if (!open) return null;
@@ -1736,7 +1757,7 @@ const HealthRow = React.memo(function HealthRow({
     isExpanded: boolean;
     onToggle: (id: string) => void;
     onOpenSchema: (id: string) => void;
-    onOpenLint: () => void;
+    onOpenLint: (domainId?: string) => void;
 }) {
     const gradeClass = row.lintGrade
         ? "sonar-grade--" + row.lintGrade.toLowerCase()
@@ -1860,10 +1881,10 @@ const HealthRow = React.memo(function HealthRow({
                     {row.lintIssueCount > 0 ? (
                         <button
                             className="health-lint-link"
-                            onClick={() => onOpenLint()}
+                            onClick={() => onOpenLint(row.domainId)}
                             title={
                                 `${row.lintErrorCount} errors / ${row.lintWarningCount} warnings\n` +
-                                "Открыть линтер схем"
+                                "Открыть линтер по этому домену"
                             }
                         >
                             {row.lintIssueCount}
@@ -1989,7 +2010,7 @@ function HealthRowDetails({
 }: {
     row: DomainHealthRow;
     onOpenSchema: (id: string) => void;
-    onOpenLint: () => void;
+    onOpenLint: (domainId?: string) => void;
 }) {
     const hasStructuralIssues =
         row.cyclesCount > 0 ||
@@ -2032,9 +2053,9 @@ function HealthRowDetails({
                         onClick={() => {
                             const st = useGraphStore.getState();
                             st.setHealthDashboardOpen(false);
-                            onOpenLint();
+                            onOpenLint(row.domainId);
                         }}
-                        title="Открыть общий линтер схем"
+                        title="Открыть линтер по этому домену"
                     >
                         <MIcon name="rule" size="sm" />
                         Линтер

@@ -32,7 +32,7 @@ import {
 
 import { semanticDiffTotal, semanticDiffFingerprint } from './components/modals/WhatsNewModal';
 import { findCycles } from './lib/algorithms/cycles';
-import { computeHealth } from './lib/health';
+import { computeHealthMap } from './lib/health';
 import { evaluateRules } from './lib/rules';
 import { buildEntityIndex } from './lib/entities';
 import { EVT_FIND_CYCLES } from './lib/events';
@@ -141,14 +141,10 @@ export default function App() {
     );
 
     // ============ Health ============
-    const healthMap = useMemo(() => {
-        const map = new Map<string, any>();
-        displayNodes.forEach((n) => {
-            const h = computeHealth(n, displayEdges, displayNodes, cyclesInfo.cycleNodes, null);
-            map.set(n.id, h);
-        });
-        return map;
-    }, [displayNodes, displayEdges, cyclesInfo]);
+    const healthMap = useMemo(
+        () => computeHealthMap(displayNodes, displayEdges, cyclesInfo.cycleNodes),
+        [displayNodes, displayEdges, cyclesInfo]
+    );
 
     // ============ Rule violations ============
     const ruleViolations = useMemo(
@@ -192,9 +188,19 @@ export default function App() {
     const showEdgeLabels = useGraphStore((s) => s.showEdgeLabels);
 
     const displayEdgesForRender = useMemo(() => {
-        const hideLabels = perfMode && !showEdgeLabels;
-        if (!hideLabels) return visibleEdges;
-        return visibleEdges.map((e) => (e.label ? { ...e } : e));
+        if (!perfMode) return visibleEdges;
+        // Perf-режим: рёбра без маркеров и с тонким interaction-путём —
+        // ~3× меньше SVG-элементов на 1000+ рёбер, зум/пан без лагов.
+        // Тип линии — из настройки «Вид → Линии связей» (defaultEdgeOptions).
+        // Подписи — только если пользователь включил их явно (фикс №45:
+        // прежний { ...e } сохранял label и ничего не скрывал).
+        return visibleEdges.map((e) => ({
+            ...e,
+            markerEnd: undefined,
+            markerStart: undefined,
+            interactionWidth: 6,
+            label: showEdgeLabels ? e.label : undefined,
+        }));
     }, [visibleEdges, perfMode, showEdgeLabels]);
 
     // ============ Хуки верхнего уровня ============

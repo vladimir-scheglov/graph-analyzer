@@ -1,7 +1,8 @@
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { MIcon } from "../common/MIcon";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
 import {
     buildHierarchyAnalysis,
     EMPTY_HIERARCHY_FILTERS,
@@ -11,10 +12,12 @@ import {
 import {
     AnalysisShell, FilterGroup, useCollapsedGroups, Chips, Flag,
     SearchInput, DomainInput, EmptyState, useOpenYaml, copyToClipboard,
+    ExportMenu,
 } from "./analysis-ui";
 
 const KIND_LABEL: Record<string, string> = { tree: "Дерево", transitive: "Транзитивная связь" };
 const KIND_ICON: Record<string, string> = { tree: "account_tree", transitive: "hub" };
+const PREFS_KEY = "dg-hierarchy-analyzer-prefs";
 
 export function HierarchyAnalyzerModal() {
     const { index, loading, error } = useModelIndex();
@@ -23,12 +26,36 @@ export function HierarchyAnalyzerModal() {
     const close = () => setOpen(false);
     const openYaml = useOpenYaml(close);
 
+    const prefs = useMemo(
+        () => loadModalPrefs(PREFS_KEY, {
+            domainQuery: "",
+            kinds: [] as string[],
+            onlyBroken: false,
+            onlyDeep: false,
+        }),
+        [],
+    );
     const [query, setQuery] = useState("");
     const deferredQuery = useDeferredValue(query);
-    const [filters, setFilters] = useState<HierarchyFilterState>(EMPTY_HIERARCHY_FILTERS);
+    const [filters, setFilters] = useState<HierarchyFilterState>({
+        ...EMPTY_HIERARCHY_FILTERS,
+        domainQuery: prefs.domainQuery,
+        kinds: new Set(prefs.kinds),
+        onlyBroken: prefs.onlyBroken,
+        onlyDeep: prefs.onlyDeep,
+    });
     const deferredDomain = useDeferredValue(filters.domainQuery);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
     const { collapsed, toggle } = useCollapsedGroups();
+
+    useEffect(() => {
+        saveModalPrefs(PREFS_KEY, {
+            domainQuery: filters.domainQuery,
+            kinds: Array.from(filters.kinds),
+            onlyBroken: filters.onlyBroken,
+            onlyDeep: filters.onlyDeep,
+        });
+    }, [filters]);
 
     const effFilters = useMemo(
         () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
@@ -46,6 +73,24 @@ export function HierarchyAnalyzerModal() {
             { value: "transitive", count: result.stats.transitive, active: filters.kinds.has("transitive") },
         ];
     }, [result, filters.kinds]);
+
+    const exportRows = useMemo(
+        () =>
+            (result?.items || []).map((it) => ({
+                id: it.id,
+                kind: KIND_LABEL[it.kind] || it.kind,
+                type: it.type || "",
+                domainId: it.domainId,
+                rootEntity: it.rootEntity || "",
+                depth: it.depth,
+                nodes: it.nodes,
+                maxDepth: it.maxDepth ?? "",
+                brokenJoins: it.brokenJoins,
+                entities: it.entities.length,
+                linkages: it.linkages.length,
+            })),
+        [result],
+    );
 
     const toggleKind = (v: string) => setFilters((p) => {
         const next = new Set(p.kinds);
@@ -95,6 +140,26 @@ export function HierarchyAnalyzerModal() {
                     </div>
 
                     <div className="attribute-panel">
+                        <div className="analysis-toolbar-row">
+                            <ExportMenu
+                                rows={exportRows}
+                                columns={[
+                                    { key: "id", label: "ID" },
+                                    { key: "kind", label: "Вид" },
+                                    { key: "type", label: "Тип" },
+                                    { key: "domainId", label: "Домен" },
+                                    { key: "rootEntity", label: "Корень" },
+                                    { key: "depth", label: "Глубина" },
+                                    { key: "nodes", label: "Узлов" },
+                                    { key: "maxDepth", label: "maxDepth" },
+                                    { key: "brokenJoins", label: "Битые joins" },
+                                    { key: "entities", label: "Сущностей" },
+                                    { key: "linkages", label: "Связей" },
+                                ]}
+                                filename="hierarchy-analysis"
+                                title="Анализатор иерархий"
+                            />
+                        </div>
                         <div className="attribute-hits">
                             {result.items.length === 0 && <EmptyState text="Иерархий не найдено." />}
                             {result.items.map((it) => {

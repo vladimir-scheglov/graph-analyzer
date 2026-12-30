@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useIdleMemo } from '../../perf/use-idle-memo';
 import { useEditorStore } from '../../store/editor-store';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/toast';
@@ -18,6 +19,7 @@ export const TRN_DELETE_EVENT = 'trn:request-delete';
 
 type StatusFilter = 'all' | 'draft' | 'issues';
 const DENSITY_KEY = 'dc.transitive.listDensity';
+const EMPTY_TRANSITIVE_VALIDATION = new Map<string, ReturnType<typeof validateTransitive>>();
 
 export const TransitiveLinkagesSection: FC = () => {
     const schema = useEditorStore((s) => s.schema);
@@ -44,11 +46,13 @@ export const TransitiveLinkagesSection: FC = () => {
         ? selectionKey.slice('transitive:'.length).split('/')[0]
         : null;
 
-    const validation = useMemo(() => {
+    // P21: валидация всех транзитивов — в idle, не блокирует коммит/ввод.
+    const validationState = useIdleMemo(() => {
         const map = new Map<string, ReturnType<typeof validateTransitive>>();
         for (const t of schema.transitiveLinkages) map.set(t.id, validateTransitive(schema, modelIndex, t));
         return map;
     }, [schema, modelIndex]);
+    const validation = validationState.value ?? EMPTY_TRANSITIVE_VALIDATION;
 
     const draftIds = useMemo(() => {
         const set = new Set<string>();

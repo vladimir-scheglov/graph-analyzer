@@ -114,7 +114,8 @@ interface GroupedResult {
 
 function loadHistory(): string[] {
     try {
-        const raw = sessionStorage.getItem(HISTORY_KEY);
+        // M23: история переживает сессию браузера.
+        const raw = localStorage.getItem(HISTORY_KEY);
         if (!raw) return [];
         const arr = JSON.parse(raw);
         return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
@@ -125,7 +126,63 @@ function loadHistory(): string[] {
 
 function saveHistory(items: string[]) {
     try {
-        sessionStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, HISTORY_MAX)));
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, HISTORY_MAX)));
+    } catch { /* ignore */ }
+}
+
+// M23: персист флагов поиска и сохранённые поиски (запрос + флаги).
+const FLAGS_KEY = "dg-yaml-fulltext-flags";
+const SAVED_KEY = "dg-yaml-fulltext-saved";
+
+interface SearchFlags {
+    regex: boolean;
+    wholeWord: boolean;
+    caseSensitive: boolean;
+    includeComments: boolean;
+}
+
+const DEFAULT_FLAGS: SearchFlags = {
+    regex: false,
+    wholeWord: false,
+    caseSensitive: false,
+    includeComments: true,
+};
+
+function loadFlags(): SearchFlags {
+    try {
+        const raw = localStorage.getItem(FLAGS_KEY);
+        if (!raw) return DEFAULT_FLAGS;
+        return { ...DEFAULT_FLAGS, ...JSON.parse(raw) };
+    } catch {
+        return DEFAULT_FLAGS;
+    }
+}
+
+function saveFlags(f: SearchFlags) {
+    try {
+        localStorage.setItem(FLAGS_KEY, JSON.stringify(f));
+    } catch { /* ignore */ }
+}
+
+interface SavedSearch extends SearchFlags {
+    query: string;
+    ts: number;
+}
+
+function loadSaved(): SavedSearch[] {
+    try {
+        const raw = localStorage.getItem(SAVED_KEY);
+        if (!raw) return [];
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr.filter((x) => x && typeof x.query === "string") : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveSaved(items: SavedSearch[]) {
+    try {
+        localStorage.setItem(SAVED_KEY, JSON.stringify(items.slice(0, 30)));
     } catch { /* ignore */ }
 }
 
@@ -135,11 +192,13 @@ export function YamlFulltextSearchModal() {
     const open = useGraphStore((s) => s.yamlFulltextSearchOpen);
     const setOpen = useGraphStore((s) => s.setYamlFulltextSearchOpen);
 
+    const initialFlags = useMemo(loadFlags, []);
     const [query, setQuery] = useState("");
-    const [regex, setRegex] = useState(false);
-    const [wholeWord, setWholeWord] = useState(false);
-    const [caseSensitive, setCaseSensitive] = useState(false);
-    const [includeComments, setIncludeComments] = useState(true);
+    const [regex, setRegex] = useState(initialFlags.regex);
+    const [wholeWord, setWholeWord] = useState(initialFlags.wholeWord);
+    const [caseSensitive, setCaseSensitive] = useState(initialFlags.caseSensitive);
+    const [includeComments, setIncludeComments] = useState(initialFlags.includeComments);
+    const [saved, setSaved] = useState<SavedSearch[]>(loadSaved);
     const [domainFilter, setDomainFilter] = useState("");
     const [fieldFilter, setFieldFilter] = useState<FieldFilter>("any");
     const [searchInResults, setSearchInResults] = useState("");
@@ -187,6 +246,11 @@ export function YamlFulltextSearchModal() {
     useEffect(() => {
         setHistory(loadHistory());
     }, [open]);
+
+    // M23: флаги переживают закрытие модалки и сессию.
+    useEffect(() => {
+        saveFlags({ regex, wholeWord, caseSensitive, includeComments });
+    }, [regex, wholeWord, caseSensitive, includeComments]);
 
     // ── Close on Escape ──
     useEffect(() => {
@@ -460,6 +524,38 @@ export function YamlFulltextSearchModal() {
         setHistory([]);
     }, []);
 
+    // M23: сохранённые поиски (запрос + флаги).
+    const saveCurrentSearch = useCallback(() => {
+        const q = query.trim();
+        if (!q) return;
+        setSaved((prev) => {
+            const next = [
+                { query: q, regex, wholeWord, caseSensitive, includeComments, ts: Date.now() },
+                ...prev.filter((s) => s.query !== q),
+            ].slice(0, 30);
+            saveSaved(next);
+            return next;
+        });
+        useGraphStore.getState().showSnackbar("Поиск сохранён");
+    }, [query, regex, wholeWord, caseSensitive, includeComments]);
+
+    const applySaved = useCallback((s: SavedSearch) => {
+        setRegex(s.regex);
+        setWholeWord(s.wholeWord);
+        setCaseSensitive(s.caseSensitive);
+        setIncludeComments(s.includeComments);
+        setQuery(s.query);
+        inputRef.current?.focus();
+    }, []);
+
+    const deleteSaved = useCallback((q: string) => {
+        setSaved((prev) => {
+            const next = prev.filter((s) => s.query !== q);
+            saveSaved(next);
+            return next;
+        });
+    }, []);
+
     // ── Keyboard ──
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
@@ -672,7 +768,6 @@ export function YamlFulltextSearchModal() {
     const hasQuery = query.trim().length >= MIN_QUERY;
     const showEmpty = hasQuery && !isSearching && !error && filteredHits.length === 0;
     const showTooShort = query.trim().length > 0 && query.trim().length < MIN_QUERY;
-    const showHistory = !query && history.length > 0;
 
     return (
         <div
@@ -776,8 +871,43 @@ export function YamlFulltextSearchModal() {
                         )}
                     </div>
 
-                    {/* ── History ── */}
-                    {showHistory && (
+                    {/* ── History / Saved (M23) ── */}
+                    {!query && (saved.length > 0 || history.length > 0) && (
+                        <>
+                        {saved.length > 0 && (
+                            <div className="yaml-fulltext-history">
+                                <span className="yaml-fulltext-history__label">
+                                    Сохранённые:
+                                </span>
+                                {saved.map((s) => (
+                                    <span key={s.query} className="yaml-fulltext-saved-wrap">
+                                        <button
+                                            className="yaml-fulltext-history__item"
+                                            onClick={() => applySaved(s)}
+                                            title={[
+                                                s.query,
+                                                s.regex ? "regex" : "",
+                                                s.caseSensitive ? "регистр" : "",
+                                                s.wholeWord ? "целые слова" : "",
+                                                s.includeComments ? "комментарии" : "",
+                                            ].filter(Boolean).join(" · ")}
+                                        >
+                                            <MIcon name="star" size="sm" />
+                                            <span>{s.query}</span>
+                                        </button>
+                                        <button
+                                            className="yaml-fulltext-saved-del"
+                                            onClick={() => deleteSaved(s.query)}
+                                            title="Удалить сохранённый поиск"
+                                        >
+                                            ✕
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+
+                        {history.length > 0 && (
                         <div className="yaml-fulltext-history">
                             <span className="yaml-fulltext-history__label">
                                 Недавние:
@@ -801,6 +931,8 @@ export function YamlFulltextSearchModal() {
                                 ✕
                             </button>
                         </div>
+                        )}
+                        </>
                     )}
 
                     {/* ── Toggles ── */}
@@ -837,6 +969,15 @@ export function YamlFulltextSearchModal() {
                             title="Искать в комментариях"
                         >
                             #
+                        </button>
+                        <button
+                            type="button"
+                            className="yaml-search-toggle"
+                            onClick={saveCurrentSearch}
+                            disabled={!query.trim()}
+                            title="Сохранить текущий запрос и флаги"
+                        >
+                            <MIcon name="star" size="sm" />
                         </button>
                         <div className="yaml-fulltext-search__domain">
                             <DomainCombobox

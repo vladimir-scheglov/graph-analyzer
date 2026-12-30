@@ -15,6 +15,7 @@ import {
     HelpButton,
 } from "../common/ModalHelp";
 import { openFileInEditor } from "../../lib/open-file";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
 import { useLintBaselines } from "../../hooks/useLintBaselines";
 import {
     baselineKey,
@@ -61,6 +62,7 @@ const CATEGORY_TO_CHEATSHEET: Record<LintRuleCategory, string> = {
 };
 
 const ISSUES_PER_GROUP_LIMIT = 100;
+const LINT_PREFS_KEY = "dg-lint-prefs";
 
 type SortBy = "severity" | "count" | "name";
 type GroupBy = "rule" | "entity" | "category";
@@ -86,18 +88,40 @@ interface DomainBaselineInfo {
 export function LintModal() {
     const { index, loading, error } = useModelIndex();
 
-    const [filterCategory, setFilterCategory] = useState<LintRuleCategory | "">("");
-    const [filterDomain, setFilterDomain] = useState("");
+    const prefs = useMemo(
+        () => loadModalPrefs(LINT_PREFS_KEY, {
+            filterCategory: "" as LintRuleCategory | "",
+            filterDomain: "",
+            severities: [...SEVERITY_ORDER] as LintSeverity[],
+            sortBy: "severity" as SortBy,
+            groupBy: "rule" as GroupBy,
+            onlyNew: false,
+        }),
+        [],
+    );
+    const [filterCategory, setFilterCategory] = useState<LintRuleCategory | "">(prefs.filterCategory);
+    const [filterDomain, setFilterDomain] = useState(prefs.filterDomain);
     const [filterSeverity, setFilterSeverity] = useState<Set<LintSeverity>>(
-        new Set(SEVERITY_ORDER),
+        new Set(prefs.severities),
     );
     const [query, setQuery] = useState("");
-    const [sortBy, setSortBy] = useState<SortBy>("severity");
-    const [groupBy, setGroupBy] = useState<GroupBy>("rule");
+    const [sortBy, setSortBy] = useState<SortBy>(prefs.sortBy);
+    const [groupBy, setGroupBy] = useState<GroupBy>(prefs.groupBy);
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
     const [showHelp, setShowHelp] = useState(false);
-    const [onlyNew, setOnlyNew] = useState(false);
+    const [onlyNew, setOnlyNew] = useState(prefs.onlyNew);
     const [groupLimit, setGroupLimit] = useState(ISSUES_PER_GROUP_LIMIT);
+
+    useEffect(() => {
+        saveModalPrefs(LINT_PREFS_KEY, {
+            filterCategory,
+            filterDomain,
+            severities: Array.from(filterSeverity),
+            sortBy,
+            groupBy,
+            onlyNew,
+        });
+    }, [filterCategory, filterDomain, filterSeverity, sortBy, groupBy, onlyNew]);
 
     const {
         baselines,
@@ -255,15 +279,13 @@ export function LintModal() {
             return;
         }
 
-        // 3. Даём YamlViewer смонтировать Monaco и дождаться маркеров.
-        //    Обработчик события ниже сам разблокирует файл и применит правки.
-        setTimeout(() => {
-            document.dispatchEvent(
-                new CustomEvent("dg:lint-fix-all", {
-                    detail: { domainId: targetDomain },
-                }),
-            );
-        }, 600);
+        // 3. Событие сразу: обработчик в редакторе сам ждёт готовности
+        //    Monaco/домена/маркеров (retry до 20×300 мс) — без гонки по таймеру.
+        document.dispatchEvent(
+            new CustomEvent("dg:lint-fix-all", {
+                detail: { domainId: targetDomain },
+            }),
+        );
     }, [filterDomain, filteredIssues, nodes]);
 
     const grouped = useMemo((): IssueGroup[] => {

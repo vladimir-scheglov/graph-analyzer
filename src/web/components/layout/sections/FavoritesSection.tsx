@@ -15,6 +15,8 @@ export function FavoritesSection() {
     const entityFavorites = useGraphStore((s) => s.entityFavorites);
     const recent = useGraphStore((s) => s.recentEntities);
     const compact = useGraphStore((s) => s.sidebarCompact);
+    const viewMode = useGraphStore((s) => s.viewMode);
+    const bookmarksOnly = useGraphStore((s) => s.bookmarksOnly);
     const nodes = useGraphStore((s) => s.nodes);
     const { index } = useModelIndex();
     const { goto } = useNavigation();
@@ -61,7 +63,8 @@ export function FavoritesSection() {
             title="Избранное"
             icon="star"
             badge={bookmarks.size + entityFavorites.size}
-            right={
+        >
+            <div className="section-tabs-row">
                 <SectionTabs<Tab>
                     value={tab}
                     onChange={setTab}
@@ -83,10 +86,29 @@ export function FavoritesSection() {
                         },
                     ]}
                 />
-            }
-        >
+            </div>
             {tab === 'domains' && (
                 <div className="rank-list">
+                    {viewMode === 'graph' && bookmarks.size > 0 && (
+                        <button
+                            className={
+                                'favorites-filter-toggle' +
+                                (bookmarksOnly ? ' favorites-filter-toggle--on' : '')
+                            }
+                            onClick={() =>
+                                useGraphStore.getState().setBookmarksOnly(!bookmarksOnly)
+                            }
+                            title="Фильтр графа: показывать только избранные домены"
+                        >
+                            <MIcon
+                                name={bookmarksOnly ? 'filter_alt_off' : 'filter_alt'}
+                                size="sm"
+                            />
+                            {bookmarksOnly
+                                ? 'Показать все домены на графе'
+                                : 'Только избранные на графе'}
+                        </button>
+                    )}
                     {favoriteDomains.length === 0 && (
                         <div className="rank-empty">Нет избранных доменов</div>
                     )}

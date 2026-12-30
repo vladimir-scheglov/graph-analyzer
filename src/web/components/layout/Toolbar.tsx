@@ -68,38 +68,36 @@ export function Toolbar(props: ToolbarProps) {
         <>
             {/* ============ ROW 1: actions ============ */}
             <div className="toolbar">
-                <div className="toolbar__group">
-                    {viewMode === "graph" && (
-                        <>
-                            <button className="btn btn--icon" onClick={() => fitActiveOrAll()} title="Вписать (F)">
-                                <MIcon name="fit_screen" />
-                            </button>
-                            <button className="btn btn--icon" onClick={props.onRelayout} title="Переуложить">
-                                <MIcon name="refresh" />
-                            </button>
-                            <button
-                                className="btn btn--icon"
-                                onClick={async () => {
-                                    const ok = await confirmDialog(
-                                        "Сбросить все фильтры, режимы и выделения?",
-                                        { variant: "warning", confirmLabel: "Сбросить" },
-                                    );
-                                    if (!ok) return;
-                                    props.onResetAll();
-                                }}
-                                title="Сбросить всё"
-                            >
-                                <MIcon name="restart_alt" />
-                            </button>
-                        </>
-                    )}
-                    <button className="btn btn--icon" onClick={back} disabled={navStack.index <= 0} title="Назад (Alt+←)">
-                        <MIcon name="arrow_back" />
-                    </button>
-                    <button className="btn btn--icon" onClick={forward} disabled={navStack.index >= navStack.items.length - 1} title="Вперёд (Alt+→)">
-                        <MIcon name="arrow_forward" />
-                    </button>
-                </div>
+                {viewMode === "graph" && (
+                    <div className="toolbar__group">
+                        <button className="btn btn--icon" onClick={() => fitActiveOrAll()} title="Вписать (F)">
+                            <MIcon name="fit_screen" />
+                        </button>
+                        <button className="btn btn--icon" onClick={props.onRelayout} title="Переуложить">
+                            <MIcon name="refresh" />
+                        </button>
+                        <button
+                            className="btn btn--icon"
+                            onClick={async () => {
+                                const ok = await confirmDialog(
+                                    "Сбросить все фильтры, режимы и выделения?",
+                                    { variant: "warning", confirmLabel: "Сбросить" },
+                                );
+                                if (!ok) return;
+                                props.onResetAll();
+                            }}
+                            title="Сбросить всё"
+                        >
+                            <MIcon name="restart_alt" />
+                        </button>
+                        <button className="btn btn--icon" onClick={back} disabled={navStack.index <= 0} title="Назад (Alt+←)">
+                            <MIcon name="arrow_back" />
+                        </button>
+                        <button className="btn btn--icon" onClick={forward} disabled={navStack.index >= navStack.items.length - 1} title="Вперёд (Alt+→)">
+                            <MIcon name="arrow_forward" />
+                        </button>
+                    </div>
+                )}
 
                 <button
                     className="btn"

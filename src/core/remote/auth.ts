@@ -43,10 +43,38 @@ export async function apiLogin(
   return token;
 }
 /**
+ * Single-flight перелогин: параллельные запросы при истёкшем токене делят
+ * один apiLogin, а не устраивают логин-шторм (каждый со своим паролем).
+ */
+const loginFlights = new Map<string, Promise<string>>();
+
+export function singleFlightLogin(creds: {
+  loginUrl: string;
+  username: string;
+  password: string;
+  secure: boolean;
+}): Promise<string> {
+  const key = `${creds.loginUrl}|${creds.username}`;
+  const existing = loginFlights.get(key);
+  if (existing) return existing;
+  const p = apiLogin(
+    creds.loginUrl,
+    creds.username,
+    creds.password,
+    creds.secure,
+  ).finally(() => {
+    loginFlights.delete(key);
+  });
+  loginFlights.set(key, p);
+  return p;
+}
+
+/**
  * Мини-обёртка «одна попытка с текущим токеном → 401 → перелогин → повтор».
  *
  * `creds.token` модифицируется in-place: при первом вызове с пустым токеном
  * логинимся; при 401 — сбрасываем и перелогиниваемся; при успехе — кэшируем.
+ * Перелогин single-flight: конкурентные вызовы ждут один общий логин.
  *
  * Не подходит для `apiCheckRobject`: та возвращает `Response` со `.status`
  * без throw, и 401 — это часть бизнес-логики (валидация). Там перелогин
@@ -63,12 +91,7 @@ export async function withTokenRefresh<T>(
   fn: (token: string) => Promise<T>,
 ): Promise<T> {
   if (!creds.token) {
-    creds.token = await apiLogin(
-      creds.loginUrl,
-      creds.username,
-      creds.password,
-      creds.secure,
-    );
+    creds.token = await singleFlightLogin(creds);
   }
 
   try {
@@ -86,12 +109,7 @@ export async function withTokenRefresh<T>(
       e?.code === "UNAUTHORIZED";
 
     if (shouldRetry) {
-      creds.token = await apiLogin(
-        creds.loginUrl,
-        creds.username,
-        creds.password,
-        creds.secure,
-      );
+      creds.token = await singleFlightLogin(creds);
       return await fn(creds.token);
     }
     throw e;

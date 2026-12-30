@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useGraphStore } from '../../../state/useGraphStore';
+import { useModelIndex } from '../../../hooks/useModelIndex';
 import { useNavigation } from '../../../hooks/useNavigation';
 import { MIcon } from '../../common/MIcon';
 import { Section } from '../Section';
@@ -15,9 +16,35 @@ export interface ProblemsSectionProps {
 export function ProblemsSection(props: ProblemsSectionProps) {
     const { goto } = useNavigation();
     const viewMode = useGraphStore((s) => s.viewMode);
+    const { index } = useModelIndex();
+
+    // Битые ссылки уровня схемы (inherits/Reference/mixin) — grouped by домен.
+    const brokenSchemaRefs = useMemo(() => {
+        const refs = index?.stats.unknownReferences || [];
+        const byDomain = new Map<string, number>();
+        for (const r of refs) {
+            const domain = (r.from || '').split('/')[0];
+            if (!domain) continue;
+            byDomain.set(domain, (byDomain.get(domain) || 0) + 1);
+        }
+        return {
+            total: refs.length,
+            top: Array.from(byDomain.entries())
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5),
+        };
+    }, [index]);
+
+    const openValidation = () => useGraphStore.getState().setModelValidationOpen(true);
 
     return (
-        <Section id="problems" title="Проблемы" icon="warning" badge={props.totalProblems}>
+        <Section
+            id="problems"
+            title="Проблемы"
+            icon="warning"
+            badge={props.totalProblems}
+            badgeVariant="danger"
+        >
             {props.problemDomains.length > 0 && (
                 <div className="problems-group">
                     <div className="problems-group__title">
@@ -67,6 +94,30 @@ export function ProblemsSection(props: ProblemsSectionProps) {
                 </div>
             )}
 
+            {brokenSchemaRefs.total > 0 && (
+                <div className="problems-group">
+                    <div className="problems-group__title">
+                        <MIcon name="link_off" size="sm" /> Битые ссылки схем ({brokenSchemaRefs.total})
+                    </div>
+                    {brokenSchemaRefs.top.map(([domainId, count]) => (
+                        <button
+                            key={domainId}
+                            className="rank-item"
+                            onClick={() => goto(domainId)}
+                            title="inherits / Reference / mixin на несуществующие сущности"
+                        >
+                            <span className="rank-item__label">{domainId}</span>
+                            <span className="rank-item__value" style={{ color: 'var(--danger)' }}>
+                                {count}
+                            </span>
+                        </button>
+                    ))}
+                    <button className="problems-group__action" onClick={openValidation}>
+                        Все проверки
+                    </button>
+                </div>
+            )}
+
             {viewMode === "graph" && props.isolatedCount > 0 && (
                 <div className="problems-group">
                     <div className="problems-group__title">
@@ -81,16 +132,20 @@ export function ProblemsSection(props: ProblemsSectionProps) {
                 </div>
             )}
 
-            {viewMode === "graph" && props.cyclesCount > 0 && (
+            {props.cyclesCount > 0 && (
                 <div className="problems-group">
                     <div className="problems-group__title">
-                        <MIcon name="cycle" size="sm" /> Циклы ({props.cyclesCount})
+                        <MIcon name="cycle" size="sm" /> Циклы наследования ({props.cyclesCount})
                     </div>
                     <button
                         className="problems-group__action"
-                        onClick={() => document.dispatchEvent(new CustomEvent('dg:find-cycles'))}
+                        onClick={() => {
+                            if (viewMode === 'graph')
+                                document.dispatchEvent(new CustomEvent('dg:find-cycles'));
+                            else openValidation();
+                        }}
                     >
-                        Подсветить
+                        {viewMode === 'graph' ? 'Подсветить' : 'Подробнее'}
                     </button>
                 </div>
             )}

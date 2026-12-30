@@ -1,4 +1,6 @@
-import type { YamlDocument } from "../../yaml/document";
+import { isSeq } from "yaml";
+import { deleteSeqItem, type YamlDocument } from "../../yaml/document";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import {
   arr,
   str,
@@ -9,17 +11,61 @@ import {
   type MenuRootType,
 } from "./menu-model";
 
+/** Перестановка узлов seq без потери комментариев; конвенция drag: to>from → to−1. */
+function moveNode(
+  doc: YamlDocument,
+  path: (string | number)[],
+  from: number,
+  to: number,
+): void {
+  const node = doc.getNode(path);
+  if (!isSeq(node)) return;
+  const len = node.items.length;
+  if (from < 0 || from >= len) return;
+  const [item] = node.items.splice(from, 1);
+  node.items.splice(
+    Math.max(0, Math.min(to > from ? to - 1 : to, node.items.length)),
+    0,
+    item,
+  );
+  noteStructuralMutation(doc, path);
+}
+
+/** Вставка пункта в items на позицию at без перезаписи списка (комментарии целы). */
+function insertItem(
+  doc: YamlDocument,
+  menuId: string,
+  at: number,
+  node: Record<string, unknown>,
+): void {
+  const i = idxOf(doc, menuId);
+  if (i < 0) return;
+  const p = ["menus", i, "items"];
+  const seq = doc.getNode(p);
+  if (!isSeq(seq)) {
+    doc.set(p, [node]);
+    return;
+  }
+  const pos = Math.max(0, Math.min(at, seq.items.length));
+  seq.items.splice(pos, 0, doc.doc.createNode(node));
+  noteStructuralMutation(doc, p);
+}
+
 const idxOf = (doc: YamlDocument, menuId: string): number =>
   arr(doc.get(["menus"])).findIndex((m: any) => str(m?.id) === menuId);
 
 export function uniqueId(seed: string, used: Set<string>): string {
+  // DefinitionId: max 63 символа (zod) — обрезаем вместе с суффиксом.
   const base =
     str(seed)
       .replace(/[^A-Za-z0-9_.:#@$-]/g, "_")
-      .slice(0, 58) || "menu";
+      .slice(0, 63) || "menu";
   let id = base;
   let n = 2;
-  while (used.has(id)) id = `${base}.${n++}`;
+  while (used.has(id)) {
+    const suffix = `.${n++}`;
+    id = base.slice(0, 63 - suffix.length) + suffix;
+  }
   used.add(id);
   return id;
 }
@@ -74,16 +120,16 @@ export function addMenu(
     priority: maxPriority + 10,
   };
   if (type === "root_group") node.items = [];
-  doc.set(["menus"], [...list, node]);
+  doc.appendToArray(["menus"], node);
   return id;
 }
 
 export function removeMenu(doc: YamlDocument, menuId: string): void {
-  const list = arr(doc.get(["menus"]));
-  const next = list.filter((m: any) => str(m?.id) !== menuId);
-  if (next.length === list.length) return;
-  if (next.length) doc.set(["menus"], next);
-  else (doc.doc as any).deleteIn(["menus"] as any);
+  const i = idxOf(doc, menuId);
+  if (i < 0) return;
+  const len = arr(doc.get(["menus"])).length;
+  if (len <= 1) (doc.doc as any).deleteIn(["menus"] as any);
+  else (doc.doc as any).deleteIn(["menus", i] as any);
 }
 
 export function setMenuField(
@@ -119,20 +165,20 @@ export function setMenuType(
 ): void {
   const i = idxOf(doc, menuId);
   if (i < 0) return;
-  const node = { ...(arr(doc.get(["menus"]))[i] ?? {}) };
-  node.type = type;
+  const node = arr(doc.get(["menus"]))[i] ?? {};
+  const b = ["menus", i];
+  const del = (p: (string | number)[]) => (doc.doc as any).deleteIn(p as any);
+  // Точечные правки полей — комментарий самого корня и соседей целы.
+  doc.set([...b, "type"], type);
   if (type === "root_menu") {
-    delete node.items;
-    delete node.default;
-    delete node.defaultItem;
-    if (!node.view && firstView) node.view = firstView;
+    del([...b, "items"]);
+    del([...b, "default"]);
+    del([...b, "defaultItem"]);
+    if (!node.view && firstView) doc.set([...b, "view"], firstView);
   } else {
-    delete node.view;
-    if (!Array.isArray(node.items)) node.items = [];
+    del([...b, "view"]);
+    if (!Array.isArray(node.items)) doc.set([...b, "items"], []);
   }
-  const list = arr(doc.get(["menus"])).slice();
-  list[i] = node;
-  doc.set(["menus"], list);
 }
 
 export function renameMenu(
@@ -179,24 +225,21 @@ export function setMenuRoute(
 ): number {
   const i = idxOf(doc, menuId);
   if (i < 0) return 0;
-  const list = arr(doc.get(["menus"]));
-  const old = str(list[i]?.route).replace(/\/+$/, "");
-  const next = list.slice();
-  const node = { ...next[i], route };
+  const root = arr(doc.get(["menus"]))[i];
+  const old = str(root?.route).replace(/\/+$/, "");
+  doc.set(["menus", i, "route"], route);
   let changed = 0;
-  if (cascade && old && Array.isArray(node.items)) {
-    node.items = node.items.map((it: any) => {
+  if (cascade && old && Array.isArray(root?.items)) {
+    root.items.forEach((it: any, k: number) => {
       const r = str(it?.route);
-      if (!r || !low(r).startsWith(low(old) + "/")) return it;
+      if (!r || !low(r).startsWith(low(old) + "/")) return;
       changed++;
-      return {
-        ...it,
-        route: `${route.replace(/\/+$/, "")}${r.slice(old.length)}`,
-      };
+      doc.set(
+        ["menus", i, "items", k, "route"],
+        `${route.replace(/\/+$/, "")}${r.slice(old.length)}`,
+      );
     });
   }
-  next[i] = node;
-  doc.set(["menus"], next);
   return changed;
 }
 
@@ -239,7 +282,7 @@ export function duplicateMenu(
   if (items) copy.items = items;
   if (src.default) copy.default = idMap.get(str(src.default)) ?? undefined;
   delete copy.defaultItem;
-  doc.set(["menus"], [...list, copy]);
+  doc.appendToArray(["menus"], copy);
   return id;
 }
 
@@ -248,12 +291,6 @@ export function duplicateMenu(
 const itemsOf = (doc: YamlDocument, menuId: string): any[] => {
   const i = idxOf(doc, menuId);
   return i < 0 ? [] : arr(doc.get(["menus", i, "items"]));
-};
-const writeItems = (doc: YamlDocument, menuId: string, items: any[]): void => {
-  const i = idxOf(doc, menuId);
-  if (i < 0) return;
-  if (items.length) doc.set(["menus", i, "items"], items);
-  else (doc.doc as any).deleteIn(["menus", i, "items"] as any);
 };
 
 export function addItem(
@@ -288,10 +325,8 @@ export function addItem(
   };
   if (data.view) node.view = data.view;
   if (data.icon) node.icon = data.icon;
-  const next = items.slice();
-  const at = index ?? next.length;
-  next.splice(Math.max(0, Math.min(at, next.length)), 0, node);
-  writeItems(doc, menuId, next);
+  const at = index ?? items.length;
+  insertItem(doc, menuId, at, node);
   if (!root?.default && at === 0) setMenuField(doc, menuId, "default", id);
   return at;
 }
@@ -303,14 +338,13 @@ export function setItemField(
   field: string,
   value: unknown,
 ): void {
+  const i = idxOf(doc, menuId);
+  if (i < 0) return;
   const items = itemsOf(doc, menuId);
   if (index < 0 || index >= items.length) return;
-  const node = { ...items[index] };
-  if (value === undefined || value === "" || value === null) delete node[field];
-  else node[field] = value;
-  const next = items.slice();
-  next[index] = node;
-  writeItems(doc, menuId, next);
+  if (value === undefined || value === "" || value === null)
+    (doc.doc as any).deleteIn(["menus", i, "items", index, field] as any);
+  else doc.set(["menus", i, "items", index, field], value);
 }
 
 export function removeItem(
@@ -318,18 +352,22 @@ export function removeItem(
   menuId: string,
   index: number,
 ): void {
+  const i = idxOf(doc, menuId);
+  if (i < 0) return;
   const items = itemsOf(doc, menuId);
   if (index < 0 || index >= items.length) return;
   const removedId = str(items[index]?.id);
-  const next = items.filter((_, i) => i !== index);
-  writeItems(doc, menuId, next);
-  const root = arr(doc.get(["menus"]))[idxOf(doc, menuId)];
+  if (items.length <= 1)
+    (doc.doc as any).deleteIn(["menus", i, "items"] as any);
+  else deleteSeqItem(doc, ["menus", i, "items"], index);
+  const root = arr(doc.get(["menus"]))[i];
   if (str(root?.default) === removedId) {
+    const rest = items.filter((_, k) => k !== index);
     setMenuField(
       doc,
       menuId,
       "default",
-      next.length ? str(next[0]?.id) : undefined,
+      rest.length ? str(rest[0]?.id) : undefined,
     );
   }
 }
@@ -353,14 +391,12 @@ export function duplicateItem(
     `${str(src.route).replace(/\/+$/, "")}-copy`,
     routes,
   );
-  const next = items.slice();
-  next.splice(index + 1, 0, {
+  insertItem(doc, menuId, index + 1, {
     ...src,
     id,
     route,
     label: `${str(src.label) || src.id} (копия)`,
   });
-  writeItems(doc, menuId, next);
   return index + 1;
 }
 
@@ -370,15 +406,9 @@ export function moveItem(
   from: number,
   to: number,
 ): void {
-  const items = itemsOf(doc, menuId).slice();
-  if (from < 0 || from >= items.length) return;
-  const [n] = items.splice(from, 1);
-  items.splice(
-    Math.max(0, Math.min(to > from ? to - 1 : to, items.length)),
-    0,
-    n,
-  );
-  writeItems(doc, menuId, items);
+  const i = idxOf(doc, menuId);
+  if (i < 0) return;
+  moveNode(doc, ["menus", i, "items"], from, to);
 }
 
 export function sortItems(
@@ -386,16 +416,25 @@ export function sortItems(
   menuId: string,
   by: "label" | "priority",
 ): void {
-  const items = itemsOf(doc, menuId).slice();
-  items.sort((a, b) =>
+  const i = idxOf(doc, menuId);
+  if (i < 0) return;
+  const items = itemsOf(doc, menuId);
+  const cmp = (a: any, b: any) =>
     by === "priority"
       ? (Number(b?.priority) || 1000) - (Number(a?.priority) || 1000)
       : (str(a?.label) || str(a?.id)).localeCompare(
           str(b?.label) || str(b?.id),
           "ru",
-        ),
-  );
-  writeItems(doc, menuId, items);
+        );
+  // Перестановка самих YAML-узлов — комментарии пунктов переезжают вместе с ними.
+  const seq = doc.getNode(["menus", i, "items"]);
+  if (!isSeq(seq)) return;
+  const order = items.map((_, k) => k).sort((a, b) => cmp(items[a], items[b]));
+  const orig = seq.items.slice();
+  order.forEach((src, dst) => {
+    seq.items[dst] = orig[src];
+  });
+  noteStructuralMutation(doc, ["menus", i, "items"]);
 }
 
 export function seedFromViews(
@@ -429,7 +468,7 @@ export function seedFromViews(
     });
   }
   if (added.length) {
-    writeItems(doc, menuId, [...items, ...added]);
+    for (const it of added) doc.appendToArray(["menus", i, "items"], it);
     if (!root?.default) setMenuField(doc, menuId, "default", added[0].id);
   }
   return added.length;
@@ -442,14 +481,13 @@ export function rebaseItemRoutes(doc: YamlDocument, menuId: string): number {
   const base = str(root.route).replace(/\/+$/, "");
   const routes = usedRouteSet(doc);
   let n = 0;
-  const items = arr(root.items).map((it: any) => {
+  arr(root.items).forEach((it: any, k: number) => {
     const leaf = slugify(str(it?.label) || str(it?.id));
     const want = uniqueRoute(`${base}/${leaf}`, routes);
-    if (str(it?.route) === want) return it;
+    if (str(it?.route) === want) return;
     n++;
-    return { ...it, route: want };
+    doc.set(["menus", i, "items", k, "route"], want);
   });
-  if (n) writeItems(doc, menuId, items);
   return n;
 }
 
@@ -461,14 +499,10 @@ export function ensureIconMedia(
   const list = arr(doc.get(["medias"]));
   const i = list.findIndex((m: any) => low(m?.id) === low(mediaId));
   if (i >= 0) {
-    const next = list.slice();
-    next[i] = { ...next[i], type: "icon_name", iconName };
-    doc.set(["medias"], next);
+    doc.set(["medias", i, "type"], "icon_name");
+    doc.set(["medias", i, "iconName"], iconName);
   } else {
-    doc.set(
-      ["medias"],
-      [...list, { id: mediaId, type: "icon_name", iconName }],
-    );
+    doc.appendToArray(["medias"], { id: mediaId, type: "icon_name", iconName });
   }
 }
 

@@ -207,8 +207,10 @@ function resolveCacheFolderPath(idx: any, folderId: string): string {
   if (!idx || !Array.isArray(idx.folders)) return "";
   const byId = new Map<string, any>(idx.folders.map((f: any) => [f.id, f]));
   const parts: string[] = [];
+  const seen = new Set<string>(); // №60: защита от циклов parentFolderId
   let cur = byId.get(folderId);
-  while (cur && cur.parentFolderId != null) {
+  while (cur && cur.parentFolderId != null && !seen.has(cur.id)) {
+    seen.add(cur.id);
     parts.unshift(sanitizeFileName(cur.name));
     cur = byId.get(cur.parentFolderId);
   }
@@ -342,30 +344,53 @@ export async function handleCreateDomain(
     return;
   }
 
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-
-  // 2) заполнить sourceCode через saveDraft
-  try {
-    await withTokenRefresh(state.credentials, (t) =>
-      apiSaveExpertiseDraft(
-        state.credentials!.apiUrl,
-        t,
-        state.credentials!.tenantId,
-        {
-          id: expertiseId,
-          folderId: body.folderId!,
-          sourceCode: fullYaml,
-          type: "DOMAIN",
-        },
-        state.credentials!.secure,
-      ),
-    );
-  } catch (e: any) {
+  // №57: вместо фиксированного sleep(1000) — retry saveDraft с backoff
+  // (сервер может готовить экспертизу дольше секунды). При окончательной
+  // неудаче откатываем созданную экспертизу, чтобы не оставлять orphan.
+  let draftErr: any = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0)
+      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)));
+    try {
+      await withTokenRefresh(state.credentials, (t) =>
+        apiSaveExpertiseDraft(
+          state.credentials!.apiUrl,
+          t,
+          state.credentials!.tenantId,
+          {
+            id: expertiseId,
+            folderId: body.folderId!,
+            sourceCode: fullYaml,
+            type: "DOMAIN",
+          },
+          state.credentials!.secure,
+        ),
+      );
+      draftErr = null;
+      break;
+    } catch (e: any) {
+      draftErr = e;
+    }
+  }
+  if (draftErr) {
+    try {
+      await withTokenRefresh(state.credentials, (t) =>
+        apiDeleteExpertise(
+          state.credentials!.apiUrl,
+          t,
+          state.credentials!.tenantId,
+          expertiseId,
+          state.credentials!.secure,
+        ),
+      );
+    } catch {
+      /* откат best-effort */
+    }
     res.writeHead(502, { "Content-Type": "application/json" });
     res.end(
       JSON.stringify({
-        error: "saveExpertiseDraft: " + (e.message || String(e)),
-        code: e.code || null,
+        error: "saveExpertiseDraft: " + (draftErr.message || String(draftErr)),
+        code: draftErr.code || null,
       }),
     );
     return;
@@ -522,6 +547,46 @@ export async function handleDeleteDomain(
           "expertiseId обязателен в remote (id из _index.json, не sourceId)",
       }),
     );
+    return;
+  }
+
+  // Сверка expertiseId с _index.json: иначе можно удалить произвольную
+  // экспертизу, не связанную с указанным доменом.
+  try {
+    const idxPath = path.join(state.remoteInfo.cacheDir, "_index.json");
+    const idx = JSON.parse(fs.readFileSync(idxPath, "utf8"));
+    const entry = (Array.isArray(idx.domains) ? idx.domains : []).find(
+      (d: any) =>
+        String(d.sourceId) === body.domainId || String(d.id) === body.domainId,
+    );
+    if (!entry) {
+      res.writeHead(409, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          error: `Домен «${body.domainId}» не найден в _index.json — обновите кэш (--refresh)`,
+        }),
+      );
+      return;
+    }
+    if (String(entry.id) !== String(body.expertiseId)) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          error: `expertiseId «${body.expertiseId}» не соответствует домену «${body.domainId}» (ожидается «${entry.id}»)`,
+        }),
+      );
+      return;
+    }
+  } catch (e: any) {
+    if (e.code === "ENOENT") {
+      res.writeHead(409, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({ error: "_index.json недоступен — обновите кэш (--refresh)" }),
+      );
+      return;
+    }
+    res.writeHead(500, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Чтение _index.json: " + e.message }));
     return;
   }
 

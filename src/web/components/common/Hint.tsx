@@ -161,6 +161,18 @@ export const HINTS: Record<string, HintInfo> = {
         color: "var(--accent-hover)",
     },
 
+    // ── Бейдж «Сниппеты» на вкладке ──
+    "tab-snippets": {
+        icon: "code_blocks",
+        title: "Сниппеты для текущей строки",
+        description:
+            "Шаблоны блоков YAML, доступные в позиции курсора (тот же контекст, что и в автокомплите). " +
+            "Клик вставляет шаблон в строку курсора; режим «Все» показывает весь каталог по секциям.",
+        example: "newentity · newrule · newuirule",
+        hint: "↑↓ — выбор, Enter — вставить",
+        color: "var(--accent-hover)",
+    },
+
     // ── Бейдж «Сервер» на вкладке ──
     "tab-server": {
         icon: "cloud",

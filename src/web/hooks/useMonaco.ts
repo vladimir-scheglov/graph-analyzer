@@ -7,8 +7,6 @@ declare global {
   }
 }
 
-const MONACO_VERSION = "0.52.2";
-
 export interface PendingFile {
   content: string;
   fqid: string | null;
@@ -56,7 +54,8 @@ export function useMonaco(
     loadingRef.current = true;
     window.require.config({
       paths: {
-        vs: `https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/${MONACO_VERSION}/min/vs`,
+        // Локальная копия monaco-editor (dist/monaco/vs) — офлайн.
+        vs: `/monaco/vs`,
       },
     });
     window.require(

@@ -16,6 +16,7 @@ import {
 } from "../../lib/markdown/pii-markdown";
 import { openFileInEditor } from "../../lib/open-file";
 import { alertDialog, confirmDialog } from "../../lib/dialogs";
+import { MoreButton } from "./analysis-ui";
 import type {
     PiiCategory,
     PiiHit,
@@ -154,6 +155,7 @@ interface HitCardProps {
     hit: PiiHit;
     isExpanded: boolean;
     isIgnored: boolean;
+    isActive?: boolean;
     siblingHits: PiiHit[]; // другие PII в этой сущности
     onToggle: () => void;
     onIgnore: () => void;
@@ -167,6 +169,7 @@ function HitCard({
     hit,
     isExpanded,
     isIgnored,
+    isActive,
     siblingHits,
     onToggle,
     onIgnore,
@@ -180,8 +183,11 @@ function HitCard({
 
     return (
         <div
+            data-hit-key={hit.key}
             className={
-                "pii-hit pii-hit--" + hit.severity + (isIgnored ? " pii-hit--ignored" : "")
+                "pii-hit pii-hit--" + hit.severity +
+                (isIgnored ? " pii-hit--ignored" : "") +
+                (isActive ? " pii-hit--active" : "")
             }
         >
             <div className="pii-hit__head" onClick={onToggle}>
@@ -595,6 +601,109 @@ export function PiiModal() {
                 bulkIgnore: null,
             }));
     }, [groupMode, visibleHits, stats.byCategory, ignored]);
+
+    // M17: лимит рендера хитов (на больших моделях тысячи атрибутов).
+    const [hitLimit, setHitLimit] = useState(300);
+    const limitedGrouped = useMemo(() => {
+        let budget = hitLimit;
+        const out: typeof grouped = [];
+        for (const g of grouped) {
+            if (budget <= 0) break;
+            const hits = g.hits.slice(0, budget);
+            budget -= hits.length;
+            out.push({ ...g, hits });
+        }
+        return out;
+    }, [grouped, hitLimit]);
+    const shownHits = limitedGrouped.reduce((s, g) => s + g.hits.length, 0);
+
+    // M19: клавиатурная навигация по хитам (↑↓ / Enter / Esc).
+    const flatHits = useMemo(() => limitedGrouped.flatMap((g) => g.hits), [limitedGrouped]);
+    const [activeKey, setActiveKey] = useState<string | null>(null);
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            const t = e.target as HTMLElement | null;
+            const inInput =
+                !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+            if (e.key === "Escape") {
+                if (query) {
+                    e.preventDefault();
+                    setQuery("");
+                } else {
+                    useGraphStore.getState().setPiiOpen(false);
+                }
+                return;
+            }
+            if (inInput) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                if (flatHits.length === 0) return;
+                e.preventDefault();
+                const idx = flatHits.findIndex((h) => h.key === activeKey);
+                const next =
+                    e.key === "ArrowDown"
+                        ? Math.min(idx + 1, flatHits.length - 1)
+                        : Math.max(idx <= 0 ? 0 : idx - 1, 0);
+                const key = flatHits[next].key;
+                setActiveKey(key);
+                document
+                    .querySelector(`[data-hit-key="${CSS.escape(key)}"]`)
+                    ?.scrollIntoView({ block: "nearest" });
+            } else if (e.key === "Enter" && activeKey) {
+                e.preventDefault();
+                const k = activeKey;
+                setExpandedHits((prev) => {
+                    const n = new Set(prev);
+                    if (n.has(k)) n.delete(k);
+                    else n.add(k);
+                    return n;
+                });
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [open, flatHits, activeKey, query]);
+
+    // M19: экспорт/импорт игнор-листа (обмен между командой).
+    const exportIgnored = () => {
+        const blob = new Blob([JSON.stringify(Array.from(ignored), null, 2)], {
+            type: "application/json;charset=utf-8",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `pii-ignored-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+    const importIgnored = () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = ".json,application/json";
+        input.onchange = async () => {
+            const f = input.files?.[0];
+            if (!f) return;
+            try {
+                const arr = JSON.parse(await f.text());
+                if (!Array.isArray(arr)) throw new Error("ожидался JSON-массив ключей");
+                const next = new Set(ignored);
+                let added = 0;
+                for (const k of arr)
+                    if (typeof k === "string" && !next.has(k)) {
+                        next.add(k);
+                        added++;
+                    }
+                setIgnored(next);
+                saveIgnored(next);
+                useGraphStore
+                    .getState()
+                    .showSnackbar(`Игнор-лист импортирован: +${added} (всего ${next.size})`);
+            } catch (e: any) {
+                alertDialog("Ошибка импорта игнор-листа", { detail: String(e?.message || e) });
+            }
+        };
+        input.click();
+    };
 
     // ── Toggle хит ──
     const toggleHit = useCallback((key: string) => {
@@ -1239,25 +1348,43 @@ export function PiiModal() {
                                     </div>
                                 </div>
 
-                                {/* ── Ignored toggle ── */}
-                                {ignored.size > 0 && (
-                                    <div className="pii-ignored-bar">
-                                        <label className="pii-ignored-toggle">
-                                            <input
-                                                type="checkbox"
-                                                checked={showIgnored}
-                                                onChange={() => setShowIgnored(!showIgnored)}
-                                            />
-                                            Показать игнорированные ({ignored.size})
-                                        </label>
-                                        <button
-                                            className="pii-ignored-clear"
-                                            onClick={clearAllIgnored}
-                                        >
-                                            Вернуть все
-                                        </button>
-                                    </div>
-                                )}
+                                {/* ── Ignored toggle + обмен игнор-листом (M19) ── */}
+                                <div className="pii-ignored-bar">
+                                    {ignored.size > 0 && (
+                                        <>
+                                            <label className="pii-ignored-toggle">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showIgnored}
+                                                    onChange={() => setShowIgnored(!showIgnored)}
+                                                />
+                                                Показать игнорированные ({ignored.size})
+                                            </label>
+                                            <button
+                                                className="pii-ignored-clear"
+                                                onClick={clearAllIgnored}
+                                            >
+                                                Вернуть все
+                                            </button>
+                                        </>
+                                    )}
+                                    <span style={{ flex: 1 }} />
+                                    <button
+                                        className="pii-ignored-clear"
+                                        onClick={exportIgnored}
+                                        disabled={ignored.size === 0}
+                                        title="Скачать игнор-лист (JSON) — поделиться с командой"
+                                    >
+                                        <MIcon name="download" size="sm" /> Экспорт
+                                    </button>
+                                    <button
+                                        className="pii-ignored-clear"
+                                        onClick={importIgnored}
+                                        title="Импорт игнор-листа (JSON) — объединяется с текущим"
+                                    >
+                                        <MIcon name="upload" size="sm" /> Импорт
+                                    </button>
+                                </div>
 
                                 {/* ── Content ── */}
                                 <div className="pii-content">
@@ -1310,7 +1437,8 @@ export function PiiModal() {
                                             )}
                                         </div>
                                     ) : (
-                                        grouped.map((group) => (
+                                        <>
+                                        {limitedGrouped.map((group) => (
                                             <div key={group.key} className="pii-group">
                                                 <div
                                                     className="pii-group__head"
@@ -1342,6 +1470,7 @@ export function PiiModal() {
                                                             hit={h}
                                                             isExpanded={expandedHits.has(h.key)}
                                                             isIgnored={ignored.has(h.key)}
+                                                            isActive={activeKey === h.key}
                                                             siblingHits={byEntity.get(h.entityFqid) || [h]}
                                                             onToggle={() => toggleHit(h.key)}
                                                             onIgnore={() => ignoreHit(h.key)}
@@ -1353,7 +1482,13 @@ export function PiiModal() {
                                                     ))}
                                                 </div>
                                             </div>
-                                        ))
+                                        ))}
+                                        <MoreButton
+                                            shown={shownHits}
+                                            total={visibleHits.length}
+                                            onMore={() => setHitLimit((l) => l + 300)}
+                                        />
+                                        </>
                                     )}
                                 </div>
                             </>

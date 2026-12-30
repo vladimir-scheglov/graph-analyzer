@@ -8,8 +8,7 @@ export type QuickFixKind = "camelcase" | "label" | "description";
  *   - provideCodeActions — какие маркеры показывать в quickfix-подменю
  *
  * ВАЖНО: сюда добавлять только правила, где автофикс БЕЗОПАСЕН.
- * Структурные дубликаты (duplicate-entity-id, duplicate-id/...) сюда
- * намеренно не входят.
+ * Структурные дубликаты (duplicate-id/...) сюда намеренно не входят.
  */
 export function classifyQuickFix(
   code: string | undefined,

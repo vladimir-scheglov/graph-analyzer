@@ -1,6 +1,7 @@
 import { Document } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
 import type { UiRuleContextData, UiRuleEffect, UiRuleTarget } from "../../types";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import { cleanRql } from "../dataRules/dataRules-model";
 
 export type UiRuleObjectKind = "widgets" | "groups" | "columns";
@@ -104,9 +105,13 @@ export function duplicateUiRule(doc: YamlDocument, id: string): string | null {
   if (!raw) return null;
   const arr = doc.get(["uiRules"]) as any[];
   const ids = new Set(arr.map((r) => r?.id).filter(Boolean));
-  let nid = `${id}Copy`;
+  // DataDefinitionId: max 30 символов (zod) — обрезаем вместе с суффиксом.
+  let nid = `${id}Copy`.slice(0, 30);
   let n = 2;
-  while (ids.has(nid)) nid = `${id}Copy${n++}`;
+  while (ids.has(nid)) {
+    const suffix = `Copy${n++}`;
+    nid = id.slice(0, 30 - suffix.length) + suffix;
+  }
   const node = doc.getNode(["uiRules", idx]) as { clone?: () => unknown } | undefined;
   const copy = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
   copy.id = nid;
@@ -115,6 +120,7 @@ export function duplicateUiRule(doc: YamlDocument, id: string): string | null {
     const cloned = node.clone() as any;
     if (cloned?.set) cloned.set("id", nid);
     seq.items.splice(idx + 1, 0, cloned);
+    noteStructuralMutation(doc, ["uiRules"]);
   } else {
     doc.set(["uiRules", idx + 1], copy);
   }
@@ -137,9 +143,13 @@ export function duplicateUiRuleToView(
   if (!raw) return null;
   const arr = doc.get(["uiRules"]) as any[];
   const ids = new Set(arr.map((r) => r?.id).filter(Boolean));
-  let nid = `${id}Copy`;
+  // DataDefinitionId: max 30 символов (zod) — обрезаем вместе с суффиксом.
+  let nid = `${id}Copy`.slice(0, 30);
   let n = 2;
-  while (ids.has(nid)) nid = `${id}Copy${n++}`;
+  while (ids.has(nid)) {
+    const suffix = `Copy${n++}`;
+    nid = id.slice(0, 30 - suffix.length) + suffix;
+  }
 
   const copy = JSON.parse(JSON.stringify(raw)) as Record<string, any>;
   copy.id = nid;
@@ -172,6 +182,7 @@ export function moveUiRule(doc: YamlDocument, from: number, to: number): void {
   if (from === to || from < 0 || to < 0 || from >= seq.items.length || to >= seq.items.length) return;
   const [item] = seq.items.splice(from, 1);
   seq.items.splice(to, 0, item);
+  noteStructuralMutation(doc, ["uiRules"]);
 }
 
 // ============ Поля верхнего уровня ============
@@ -296,6 +307,7 @@ export function moveUiRuleObject(
   if (from === to || from < 0 || to < 0 || from >= seq.items.length || to >= seq.items.length) return;
   const [item] = seq.items.splice(from, 1);
   seq.items.splice(to, 0, item);
+  noteStructuralMutation(doc, ["uiRules", idx]);
 }
 
 /** Пресеты пишутся объектами [{ preset: id }] — формат платформы. */

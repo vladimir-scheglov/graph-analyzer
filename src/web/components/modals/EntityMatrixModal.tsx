@@ -1,4 +1,7 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
+
+const ENTITY_MATRIX_PREFS_KEY = "dg-entity-matrix-prefs";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import {
@@ -17,6 +20,7 @@ import {
 } from "../common/ModalHelp";
 import { useHelpEscape } from "../../hooks/useHelpEscape";
 import { alertDialog } from "../../lib/dialogs";
+import { openFileInEditor, captureModalReturn } from "../../lib/open-file";
 
 const MATRIX_LIMIT = 60;
 
@@ -29,17 +33,91 @@ interface SelectedCell {
     cell: { kind: MatrixCellKind; count: number; details: MatrixCellDetail[] };
 }
 
+type MatrixCellData = { kind: MatrixCellKind; count: number; details: MatrixCellDetail[] };
+
+/**
+ * M11: мемоизированная ячейка. Hover меняет props только у ячеек своей
+ * строки/столбца (~2N), остальные N²−2N не перерисовываются.
+ */
+const MatrixCellView = React.memo(function MatrixCellView({
+    rowIdx, colIdx, rowFqid, colFqid, rowLabel, colLabel, cell, isSelf, hovered,
+    onEnter, onLeave, onClick,
+}: {
+    rowIdx: number;
+    colIdx: number;
+    rowFqid: string;
+    colFqid: string;
+    rowLabel: string;
+    colLabel: string;
+    cell: MatrixCellData | undefined;
+    isSelf: boolean;
+    hovered: boolean;
+    onEnter: (r: number, c: number) => void;
+    onLeave: () => void;
+    onClick: (rowFqid: string, colFqid: string, cell: MatrixCellData) => void;
+}) {
+    const enter = () => onEnter(rowIdx, colIdx);
+    if (!cell) {
+        return (
+            <td
+                className={
+                    "entity-matrix-cell entity-matrix-cell--empty" +
+                    (isSelf ? " entity-matrix-cell--self" : "") +
+                    (hovered ? " in-row-col" : "")
+                }
+                onMouseEnter={enter}
+                onMouseLeave={onLeave}
+            />
+        );
+    }
+    const isMixed = new Set(cell.details.map((d) => d.kind)).size > 1;
+    const tooltip =
+        rowLabel + " → " + colLabel + "\n" +
+        cell.details.slice(0, 8)
+            .map((d) => `· ${d.kind}: ${d.label}${d.linkageType ? ` (${d.linkageType})` : ""}`)
+            .join("\n") +
+        (cell.details.length > 8 ? `\n…и ещё ${cell.details.length - 8}` : "") +
+        "\n\nКлик — детали";
+    return (
+        <td
+            className={
+                "entity-matrix-cell entity-matrix-cell--" + cell.kind +
+                (isMixed ? " entity-matrix-cell--mixed" : "") +
+                (hovered ? " in-row-col" : "")
+            }
+            onMouseEnter={enter}
+            onMouseLeave={onLeave}
+            onClick={() => onClick(rowFqid, colFqid, cell)}
+            title={tooltip}
+        >
+            <span className="entity-matrix-cell__count">{cell.count}</span>
+        </td>
+    );
+});
+
 export function EntityMatrixModal() {
     const { index, loading, error } = useModelIndex();
     const [showHelp, setShowHelp] = useState(false);
 
-    const [domainFilter, setDomainFilter] = useState<string>("");
-    const [direction, setDirection] = useState<Direction>("out");
-    const [sortBy, setSortBy] = useState<SortBy>("total");
+    const prefs = useMemo(
+        () => loadModalPrefs(ENTITY_MATRIX_PREFS_KEY, {
+            domainFilter: "",
+            direction: "out" as Direction,
+            sortBy: "total" as SortBy,
+        }),
+        [],
+    );
+    const [domainFilter, setDomainFilter] = useState<string>(prefs.domainFilter);
+    const [direction, setDirection] = useState<Direction>(prefs.direction);
+    const [sortBy, setSortBy] = useState<SortBy>(prefs.sortBy);
     const [hoveredRow, setHoveredRow] = useState<number | null>(null);
     const [hoveredCol, setHoveredCol] = useState<number | null>(null);
     const [selectedCell, setSelectedCell] = useState<SelectedCell | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
+
+    useEffect(() => {
+        saveModalPrefs(ENTITY_MATRIX_PREFS_KEY, { domainFilter, direction, sortBy });
+    }, [domainFilter, direction, sortBy]);
 
     const open = useGraphStore((s) => s.entityMatrixOpen);
 
@@ -54,13 +132,15 @@ export function EntityMatrixModal() {
         return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
     }, [index]);
 
+    // M11: расширяемый лимит матрицы (топ-N по связям).
+    const [matrixLimit, setMatrixLimit] = useState(MATRIX_LIMIT);
     const matrix = useMemo(() => {
         if (!index) return null;
         const domains = domainFilter
             ? new Set([domainFilter.toLowerCase()])
             : undefined;
-        return buildEntityMatrix(index, { domains, limit: MATRIX_LIMIT });
-    }, [index, domainFilter]);
+        return buildEntityMatrix(index, { domains, limit: matrixLimit });
+    }, [index, domainFilter, matrixLimit]);
 
     // ── Сортировка строк/столбцов ──
     const orderedFqids = useMemo(() => {
@@ -131,6 +211,22 @@ export function EntityMatrixModal() {
         st.setEntityMatrixOpen(false);
         st.setEntityCatalogInitialFqid(fqid);
         st.setEntityCatalogOpen(true);
+    };
+
+    // M11: прыжок в YAML из панели деталей (с возвратом).
+    const openYamlFor = (fqid: string) => {
+        const st = useGraphStore.getState();
+        const domainId = fqid.split("/")[0];
+        const node = st.nodes.find(
+            (n) => (n.data.domainId || "").toLowerCase() === domainId.toLowerCase(),
+        );
+        if (!node?.data.filePath) {
+            st.showSnackbar("Файл схемы не найден");
+            return;
+        }
+        captureModalReturn();
+        st.setEntityMatrixOpen(false);
+        openFileInEditor(node.data.filePath, fqid, domainId);
     };
 
     // ── Экспорт CSV ──
@@ -211,6 +307,14 @@ export function EntityMatrixModal() {
         },
         [],
     );
+    const handleCellEnter = useCallback((r: number, c: number) => {
+        setHoveredRow(r);
+        setHoveredCol(c);
+    }, []);
+    const handleCellLeave = useCallback(() => {
+        setHoveredRow(null);
+        setHoveredCol(null);
+    }, []);
 
     if (!open) return null;
 
@@ -237,10 +341,19 @@ export function EntityMatrixModal() {
                         {matrix && matrix.stats.truncated > 0 && (
                             <span
                                 className="help-modal__badge"
-                                title={`В домене ${matrix.stats.totalAvailableEntities} сущностей, показаны топ-${MATRIX_LIMIT} по связям`}
+                                title={`Всего ${matrix.stats.totalAvailableEntities} сущностей, показаны топ-${matrixLimit} по связям`}
                             >
                                 +{matrix.stats.truncated} скрыто
                             </span>
+                        )}
+                        {matrix && matrix.stats.truncated > 0 && (
+                            <button
+                                className="btn btn--small"
+                                onClick={() => setMatrixLimit((l) => l + MATRIX_LIMIT)}
+                                title={`Показать ещё ${MATRIX_LIMIT} сущностей`}
+                            >
+                                <MIcon name="add" size="sm" /> ещё {MATRIX_LIMIT}
+                            </button>
                         )}
                     </div>
                     <div className="help-modal__actions">
@@ -352,18 +465,18 @@ export function EntityMatrixModal() {
                                     <li>
                                         Если у сущности большие Out/In, но мало ячеек в
                                         матрице — её связи ведут к сущностям, которые не
-                                        попали в топ-{MATRIX_LIMIT}. Расширьте фильтр или
-                                        откройте сущность в каталоге.
+                                        попали в топ-{matrixLimit}. Расширьте лимит кнопкой
+                                        «ещё», сузьте фильтр домена или откройте сущность в каталоге.
                                     </li>
                                 </HelpList>
                             </HelpSection>
 
                             <HelpSection title="Отбор сущностей">
                                 <HelpText>
-                                    В матрицу попадают топ-{MATRIX_LIMIT} сущностей по сумме
-                                    входящих и исходящих связей. Это защита от тормозов на
-                                    больших доменах: матрица 200×200 бесполезна и не
-                                    влезает в экран.
+                                    В матрицу попадают топ-{matrixLimit} сущностей по сумме
+                                    входящих и исходящих связей (лимит расширяется кнопкой
+                                    «ещё» в шапке). Это защита от тормозов на больших
+                                    доменах: матрица 200×200 бесполезна и не влезает в экран.
                                 </HelpText>
                                 <HelpList>
                                     <li>
@@ -652,89 +765,23 @@ export function EntityMatrixModal() {
                                                         </span>
                                                     </th>
 
-                                                    {orderedFqids.map((colFqid, colIdx) => {
-                                                        const cell = cells.get(colFqid);
-                                                        const isHoveredRow = hoveredRow === rowIdx;
-                                                        const isHoveredCol = hoveredCol === colIdx;
-                                                        const isSelf = rowFqid === colFqid;
-
-                                                        if (!cell) {
-                                                            return (
-                                                                <td
-                                                                    key={colFqid}
-                                                                    className={
-                                                                        "entity-matrix-cell entity-matrix-cell--empty" +
-                                                                        (isSelf ? " entity-matrix-cell--self" : "") +
-                                                                        (isHoveredRow || isHoveredCol
-                                                                            ? " in-row-col"
-                                                                            : "")
-                                                                    }
-                                                                    onMouseEnter={() => {
-                                                                        setHoveredRow(rowIdx);
-                                                                        setHoveredCol(colIdx);
-                                                                    }}
-                                                                    onMouseLeave={() => {
-                                                                        setHoveredRow(null);
-                                                                        setHoveredCol(null);
-                                                                    }}
-                                                                />
-                                                            );
-                                                        }
-
-                                                        const kindClass =
-                                                            "entity-matrix-cell--" + cell.kind;
-                                                        const isMixed =
-                                                            new Set(cell.details.map((d) => d.kind)).size >
-                                                            1;
-                                                        const tooltip =
-                                                            shortLabel(rowFqid) +
-                                                            " → " +
-                                                            shortLabel(colFqid) +
-                                                            "\n" +
-                                                            cell.details
-                                                                .slice(0, 8)
-                                                                .map(
-                                                                    (d) =>
-                                                                        `· ${d.kind}: ${d.label}${d.linkageType ? ` (${d.linkageType})` : ""}`,
-                                                                )
-                                                                .join("\n") +
-                                                            (cell.details.length > 8
-                                                                ? `\n…и ещё ${cell.details.length - 8}`
-                                                                : "") +
-                                                            "\n\nКлик — детали";
-
-                                                        return (
-                                                            <td
-                                                                key={colFqid}
-                                                                className={
-                                                                    "entity-matrix-cell " +
-                                                                    kindClass +
-                                                                    (isMixed
-                                                                        ? " entity-matrix-cell--mixed"
-                                                                        : "") +
-                                                                    (isHoveredRow || isHoveredCol
-                                                                        ? " in-row-col"
-                                                                        : "")
-                                                                }
-                                                                onMouseEnter={() => {
-                                                                    setHoveredRow(rowIdx);
-                                                                    setHoveredCol(colIdx);
-                                                                }}
-                                                                onMouseLeave={() => {
-                                                                    setHoveredRow(null);
-                                                                    setHoveredCol(null);
-                                                                }}
-                                                                onClick={() =>
-                                                                    handleCellClick(rowFqid, colFqid, cell)
-                                                                }
-                                                                title={tooltip}
-                                                            >
-                                                                <span className="entity-matrix-cell__count">
-                                                                    {cell.count}
-                                                                </span>
-                                                            </td>
-                                                        );
-                                                    })}
+                                                    {orderedFqids.map((colFqid, colIdx) => (
+                                                        <MatrixCellView
+                                                            key={colFqid}
+                                                            rowIdx={rowIdx}
+                                                            colIdx={colIdx}
+                                                            rowFqid={rowFqid}
+                                                            colFqid={colFqid}
+                                                            rowLabel={shortLabel(rowFqid)}
+                                                            colLabel={shortLabel(colFqid)}
+                                                            cell={cells.get(colFqid)}
+                                                            isSelf={rowFqid === colFqid}
+                                                            hovered={hoveredRow === rowIdx || hoveredCol === colIdx}
+                                                            onEnter={handleCellEnter}
+                                                            onLeave={handleCellLeave}
+                                                            onClick={handleCellClick}
+                                                        />
+                                                    ))}
 
                                                     <td
                                                         className={
@@ -801,6 +848,13 @@ export function EntityMatrixModal() {
                                         {selectedCell.cell.count}{" "}
                                         {selectedCell.cell.count === 1 ? "связь" : "связей"}
                                     </span>
+                                    <button
+                                        className="btn btn--icon btn--small"
+                                        onClick={() => openYamlFor(selectedCell.rowFqid)}
+                                        title={`Открыть ${selectedCell.rowFqid} в YAML`}
+                                    >
+                                        <MIcon name="code" size="sm" />
+                                    </button>
                                     <button
                                         className="entity-matrix-detail-panel__close"
                                         onClick={() => setSelectedCell(null)}

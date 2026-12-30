@@ -71,7 +71,7 @@ export function aggregateByNamespace(
     id: a.id,
     source: a.source,
     target: a.target,
-    type: "smoothstep",
+    // type — из настройки «Линии связей» (defaultEdgeOptions в GraphView).
     label: String(a.count),
     data: {
       isAggregated: true,

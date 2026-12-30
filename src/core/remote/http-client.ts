@@ -62,6 +62,10 @@ export function httpPost<T = any>(
       });
     });
     req.on("error", reject);
+    // Опция timeout лишь эмитит событие — без обработчика запрос висит вечно.
+    req.on("timeout", () => {
+      req.destroy(new Error(`Таймаут запроса (${opts.timeout} мс): ${urlObj.hostname}`));
+    });
     req.write(data);
     req.end();
   });
@@ -70,8 +74,24 @@ export function httpPost<T = any>(
 export function readJsonBody(req: http.IncomingMessage): Promise<any> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    req.on("data", (c) => chunks.push(c));
+    let size = 0;
+    let aborted = false;
+    req.on("data", (c: Buffer) => {
+      if (aborted) return;
+      size += c.length;
+      // №55: лимит тела — иначе гигантский payload копится в памяти без ограничений.
+      if (size > 8_000_000) {
+        aborted = true;
+        const e: any = new Error("Слишком большое тело запроса (>8 МБ)");
+        e.status = 413;
+        reject(e);
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
     req.on("end", () => {
+      if (aborted) return;
       try {
         const text = Buffer.concat(chunks).toString("utf8");
         resolve(text ? JSON.parse(text) : {});
@@ -79,7 +99,9 @@ export function readJsonBody(req: http.IncomingMessage): Promise<any> {
         reject(e);
       }
     });
-    req.on("error", reject);
+    req.on("error", (e) => {
+      if (!aborted) reject(e);
+    });
   });
 }
 

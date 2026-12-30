@@ -30,16 +30,46 @@ export interface YamlSearchResponse {
 const MAX_PER_FILE = 100;
 const MAX_TOTAL = 1000;
 const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
+const MAX_QUERY_LENGTH = 200;
 
-function getDomainIdOfFile(filePath: string): string | null {
+// P3: кэш содержимого файлов по (mtime, size) — поиск не перечитывает все
+// файлы на каждый запрос. domainId/isDomain извлекаются из того же чтения.
+interface CachedFile {
+  mtimeMs: number;
+  size: number;
+  content: string;
+  domainId: string | null;
+  isDomain: boolean;
+}
+const fileCache = new Map<string, CachedFile>();
+const FILE_CACHE_LIMIT = 1000;
+
+function readCached(filePath: string, stat: fs.Stats): CachedFile | null {
+  const hit = fileCache.get(filePath);
+  if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit;
+  let content: string;
   try {
-    const head = fs.readFileSync(filePath, "utf8");
-    const m = head.match(/^id\s*:\s*["']?([^\s"'#]+)["']?/m);
-    return m ? m[1] : null;
+    content = fs.readFileSync(filePath, "utf8");
   } catch {
     return null;
   }
+  const idMatch = content.match(/^id\s*:\s*["']?([^\s"'#]+)["']?/m);
+  const entry: CachedFile = {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    content,
+    domainId: idMatch ? idMatch[1] : null,
+    isDomain: /^type\s*:\s*domain\s*$/m.test(content),
+  };
+  if (fileCache.size >= FILE_CACHE_LIMIT) fileCache.clear();
+  fileCache.set(filePath, entry);
+  return entry;
 }
+
+// Грубая эвристика против катастрофического бэктрекинга (ReDoS):
+// вложенные квантификаторы и бэкреференсы. Не панацея, но отсекает
+// классические evil-паттерны вида (a+)+ / (a*)* / \1.
+const EVIL_REGEX = /(\([^)]*[+*][^)]*\)[+*{])|(\+\+)|(\*\*)|(\\[1-9])/;
 
 export function handleYamlSearch(
   req: IncomingMessage,
@@ -64,9 +94,17 @@ export function handleYamlSearch(
   if (query.length < 2 && !useRegex) {
     return sendError("Минимум 2 символа для поиска");
   }
+  if (query.length > MAX_QUERY_LENGTH) {
+    return sendError(`Слишком длинный запрос (максимум ${MAX_QUERY_LENGTH} символов)`);
+  }
 
   let regex: RegExp | null = null;
   if (useRegex) {
+    if (EVIL_REGEX.test(query)) {
+      return sendError(
+        "Паттерн отклонён: вложенные квантификаторы/бэкреференсы могут вызвать катастрофический бэктрекинг",
+      );
+    }
     try {
       regex = new RegExp(query, caseSensitive ? "g" : "gi");
     } catch (e: any) {
@@ -94,17 +132,10 @@ export function handleYamlSearch(
     }
     if (stat.size > MAX_FILE_SIZE) continue;
 
-    let content: string;
-    try {
-      content = fs.readFileSync(filePath, "utf8");
-    } catch {
-      continue;
-    }
+    const cached = readCached(filePath, stat);
+    if (!cached || !cached.isDomain) continue;
 
-    // Проверка «это домен?»
-    if (!/^type\s*:\s*domain\s*$/m.test(content)) continue;
-
-    const domainId = getDomainIdOfFile(filePath);
+    const { content, domainId } = cached;
     if (
       domainFilterLower &&
       domainId &&

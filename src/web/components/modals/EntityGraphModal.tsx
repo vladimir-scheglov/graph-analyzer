@@ -20,13 +20,14 @@ import ReactFlow, {
     ReactFlowProvider,
     useReactFlow,
 } from "reactflow";
-import dagre from "dagre";
+import { hueForString, layoutGraph as layoutGraphShared, exportFlowImage } from "../../lib/graph-layout";
 
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { MIcon } from "../common/MIcon";
 import { DomainCombobox } from "../common/DomainCombobox";
 import { openFileInEditor } from "../../lib/open-file";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
 import { downloadEntityClassDiagram } from "../../lib/export";
 import {
     buildEntityGraph,
@@ -51,6 +52,7 @@ import { useHelpEscape } from "../../hooks/useHelpEscape";
 // ============ Константы ============
 
 const GRAPH_LIMIT = 200;
+const ENTITY_GRAPH_PREFS_KEY = "dg-entity-graph-prefs";
 const NODE_WIDTH = 180;
 const NODE_HEIGHT = 46;
 
@@ -64,90 +66,14 @@ type Layout = "LR" | "TB" | "force";
 
 // ============ Utils ============
 
-function hueForDomain(domainId: string): number {
-    let hash = 0;
-    for (let i = 0; i < domainId.length; i++) {
-        hash = (hash * 31 + domainId.charCodeAt(i)) | 0;
-    }
-    return Math.abs(hash) % 360;
-}
-
-function layoutDagre(nodes: any[], edges: any[], rankdir: "LR" | "TB"): any[] {
-    if (nodes.length === 0) return nodes;
-    const g = new dagre.graphlib.Graph();
-    g.setDefaultEdgeLabel(() => ({}));
-    g.setGraph({ rankdir, nodesep: 30, ranksep: 80, marginx: 40, marginy: 40 });
-    const ids = new Set(nodes.map((n) => n.id));
-    nodes.forEach((n) => g.setNode(n.id, { width: NODE_WIDTH, height: NODE_HEIGHT }));
-    edges.forEach((e) => {
-        if (ids.has(e.source) && ids.has(e.target)) g.setEdge(e.source, e.target);
-    });
-    dagre.layout(g);
-    return nodes.map((n) => {
-        const pos = g.node(n.id);
-        return {
-            ...n,
-            position: pos
-                ? { x: pos.x - NODE_WIDTH / 2, y: pos.y - NODE_HEIGHT / 2 }
-                : { x: 0, y: 0 },
-        };
-    });
-}
-
-function layoutForce(nodes: any[], edges: any[]): any[] {
-    const n = nodes.length;
-    if (n === 0) return nodes;
-    const pos = nodes.map((_, i) => {
-        const a = (i / n) * 2 * Math.PI;
-        return { x: Math.cos(a) * Math.min(900, n * 12), y: Math.sin(a) * Math.min(900, n * 12) };
-    });
-    const idx = new Map<string, number>();
-    nodes.forEach((nd, i) => idx.set(nd.id, i));
-    const links = edges
-        .map(
-            (e) =>
-                [idx.get(e.source), idx.get(e.target)] as [number | undefined, number | undefined],
-        )
-        .filter((x): x is [number, number] => x[0] != null && x[1] != null);
-
-    for (let iter = 0; iter < 200; iter++) {
-        const fx = new Array(n).fill(0);
-        const fy = new Array(n).fill(0);
-        for (let i = 0; i < n; i++) {
-            for (let j = i + 1; j < n; j++) {
-                const dx = pos[j].x - pos[i].x;
-                const dy = pos[j].y - pos[i].y;
-                const d2 = dx * dx + dy * dy + 0.01;
-                const d = Math.sqrt(d2);
-                const f = 5000 / d2;
-                fx[i] -= (dx / d) * f;
-                fy[i] -= (dy / d) * f;
-                fx[j] += (dx / d) * f;
-                fy[j] += (dy / d) * f;
-            }
-        }
-        for (const [a, b] of links) {
-            const ddx = pos[b].x - pos[a].x;
-            const ddy = pos[b].y - pos[a].y;
-            const dd = Math.sqrt(ddx * ddx + ddy * ddy) + 0.01;
-            const ff = (dd - 200) * 0.02;
-            fx[a] += (ddx / dd) * ff;
-            fy[a] += (ddy / dd) * ff;
-            fx[b] -= (ddx / dd) * ff;
-            fy[b] -= (ddy / dd) * ff;
-        }
-        const alpha = 1 - iter / 200;
-        for (let m = 0; m < n; m++) {
-            pos[m].x += fx[m] * alpha * 0.5;
-            pos[m].y += fy[m] * alpha * 0.5;
-        }
-    }
-    return nodes.map((nd, i) => ({ ...nd, position: pos[i] }));
-}
+// M5/M12: раскладка — общий lib (адаптивный force, без блокировки UI).
+const hueForDomain = hueForString;
 
 function layoutGraph(nodes: any[], edges: any[], layout: Layout): any[] {
-    if (layout === "force") return layoutForce(nodes, edges);
-    return layoutDagre(nodes, edges, layout);
+    return layoutGraphShared(nodes, edges, layout, {
+        nodeWidth: NODE_WIDTH,
+        nodeHeight: NODE_HEIGHT,
+    });
 }
 
 // ============ Node component ============
@@ -484,15 +410,35 @@ export function EntityGraphModal() {
     const [showHelp, setShowHelp] = useState(false);
     useHelpEscape(open, showHelp, setShowHelp);
 
-    // ---- Filters ----
-    const [domainFilter, setDomainFilter] = useState("");
-    const [includeNeighbors, setIncludeNeighbors] = useState(false);
-    const [showInheritance, setShowInheritance] = useState(true);
-    const [showReferences, setShowReferences] = useState(true);
-    const [showLinkages, setShowLinkages] = useState(true);
-    const [hideOrphans, setHideOrphans] = useState(false);
-    const [layout, setLayout] = useState<Layout>("LR");
-    const [showEdgeLabels, setShowEdgeLabels] = useState(false);
+    // ---- Filters (персист M2) ----
+    const prefs = useMemo(
+        () => loadModalPrefs(ENTITY_GRAPH_PREFS_KEY, {
+            domainFilter: "",
+            includeNeighbors: false,
+            showInheritance: true,
+            showReferences: true,
+            showLinkages: true,
+            hideOrphans: false,
+            layout: "LR" as Layout,
+            showEdgeLabels: false,
+        }),
+        [],
+    );
+    const [domainFilter, setDomainFilter] = useState(prefs.domainFilter);
+    const [includeNeighbors, setIncludeNeighbors] = useState(prefs.includeNeighbors);
+    const [showInheritance, setShowInheritance] = useState(prefs.showInheritance);
+    const [showReferences, setShowReferences] = useState(prefs.showReferences);
+    const [showLinkages, setShowLinkages] = useState(prefs.showLinkages);
+    const [hideOrphans, setHideOrphans] = useState(prefs.hideOrphans);
+    const [layout, setLayout] = useState<Layout>(prefs.layout);
+    const [showEdgeLabels, setShowEdgeLabels] = useState(prefs.showEdgeLabels);
+
+    useEffect(() => {
+        saveModalPrefs(ENTITY_GRAPH_PREFS_KEY, {
+            domainFilter, includeNeighbors, showInheritance, showReferences,
+            showLinkages, hideOrphans, layout, showEdgeLabels,
+        });
+    }, [domainFilter, includeNeighbors, showInheritance, showReferences, showLinkages, hideOrphans, layout, showEdgeLabels]);
 
     // ---- Focus ----
     const [focusFqid, setFocusFqid] = useState<string | null>(null);
@@ -832,20 +778,19 @@ export function EntityGraphModal() {
     );
 
     const exportPNG = useCallback(async () => {
-        const el = document.querySelector(".entity-graph-flow") as HTMLElement | null;
-        if (!el) return;
         try {
-            const mod: any = await import("https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm" as any);
-            const toPng = mod.toPng ?? mod.default?.toPng;
-            if (typeof toPng !== "function") throw new Error("toPng not found");
-            const bg = getComputedStyle(document.documentElement).getPropertyValue("--graph-bg").trim() || "#0a0e1a";
-            const dataUrl = await toPng(el, { backgroundColor: bg, pixelRatio: 2 });
-            const a = document.createElement("a");
-            a.href = dataUrl;
-            a.download = `entity-graph-${Date.now()}.png`;
-            a.click();
+            await exportFlowImage(".entity-graph-flow", "png", "entity-graph");
         } catch (e: any) {
             useGraphStore.getState().showSnackbar("PNG: " + (e?.message || String(e)));
+        }
+    }, []);
+
+    // M12: SVG-экспорт (вектор, для документации).
+    const exportSVG = useCallback(async () => {
+        try {
+            await exportFlowImage(".entity-graph-flow", "svg", "entity-graph");
+        } catch (e: any) {
+            useGraphStore.getState().showSnackbar("SVG: " + (e?.message || String(e)));
         }
     }, []);
 
@@ -1194,6 +1139,13 @@ export function EntityGraphModal() {
                                             title="Скачать как PNG"
                                         >
                                             <MIcon name="image" size="sm" />
+                                        </button>
+                                        <button
+                                            className="btn btn--icon btn--small"
+                                            onClick={exportSVG}
+                                            title="Скачать как SVG (вектор)"
+                                        >
+                                            <MIcon name="gesture" size="sm" />
                                         </button>
                                         <button
                                             className="btn btn--icon btn--small"

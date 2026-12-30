@@ -11,6 +11,7 @@ import { MIcon } from "../common/MIcon";
 import { DomainCombobox } from "../common/DomainCombobox";
 import { openFileInEditor } from "../../lib/open-file";
 import { alertDialog } from "../../lib/dialogs";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
 import {
     GlossaryEntry,
     GlossaryEntryAttribute,
@@ -206,24 +207,45 @@ function buildDataTypeRow(
 
 // ============ Main ============
 
+const GLOSSARY_PREFS_KEY = "dg-glossary-prefs";
+
 export function GlossaryModal() {
     const open = useGraphStore((s) => s.glossaryOpen);
     const setOpen = useGraphStore((s) => s.setGlossaryOpen);
     const nodes = useGraphStore((s) => s.nodes);
     const { index, loading, error } = useModelIndex();
 
-    const [tab, setTab] = useState<GlossaryTab>("entity");
+    const prefs = useMemo(
+        () => loadModalPrefs(GLOSSARY_PREFS_KEY, {
+            tab: "entity" as GlossaryTab,
+            domainFilter: "",
+            sortBy: "alpha" as SortBy,
+            groupBy: "letter" as GroupBy,
+            onlyPii: false,
+            onlyIssues: false,
+            onlyOrphans: false,
+            kindFilter: "all" as KindFilter,
+        }),
+        [],
+    );
+    const [tab, setTab] = useState<GlossaryTab>(prefs.tab);
     const [query, setQuery] = useState("");
-    const [domainFilter, setDomainFilter] = useState("");
-    const [sortBy, setSortBy] = useState<SortBy>("alpha");
-    const [groupBy, setGroupBy] = useState<GroupBy>("letter");
-    const [onlyPii, setOnlyPii] = useState(false);
-    const [onlyIssues, setOnlyIssues] = useState(false);
-    const [onlyOrphans, setOnlyOrphans] = useState(false);
-    const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+    const [domainFilter, setDomainFilter] = useState(prefs.domainFilter);
+    const [sortBy, setSortBy] = useState<SortBy>(prefs.sortBy);
+    const [groupBy, setGroupBy] = useState<GroupBy>(prefs.groupBy);
+    const [onlyPii, setOnlyPii] = useState(prefs.onlyPii);
+    const [onlyIssues, setOnlyIssues] = useState(prefs.onlyIssues);
+    const [onlyOrphans, setOnlyOrphans] = useState(prefs.onlyOrphans);
+    const [kindFilter, setKindFilter] = useState<KindFilter>(prefs.kindFilter);
     const [selectedKey, setSelectedKey] = useState<string | null>(null);
     const [activeIdx, setActiveIdx] = useState(-1);
     const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+
+    useEffect(() => {
+        saveModalPrefs(GLOSSARY_PREFS_KEY, {
+            tab, domainFilter, sortBy, groupBy, onlyPii, onlyIssues, onlyOrphans, kindFilter,
+        });
+    }, [tab, domainFilter, sortBy, groupBy, onlyPii, onlyIssues, onlyOrphans, kindFilter]);
 
     const searchInputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);

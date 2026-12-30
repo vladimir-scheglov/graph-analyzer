@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import ReactFlow, {
     Background,
     BackgroundVariant,
@@ -43,6 +43,11 @@ const GraphViewInner = React.memo(function GraphViewInner(props: GraphViewInnerP
     const rf = useReactFlow();
     const setRfInstance = useGraphStore((s) => s.setRfInstance);
     const pendingCenterNodeId = useGraphStore((s) => s.pendingCenterNodeId);
+    // Центрирование уже выполнено в этом маунте: fitView prop должен остаться
+    // выключенным. ReactFlow синхронизирует prop в store.fitViewOnInit, и при
+    // монтировании узлов (виртуализация!) отложенный initial-fit срабатывает
+    // после сброса pending — перебивая центрирование вписыванием всего графа.
+    const [centeredOnce, setCenteredOnce] = useState(false);
 
     useEffect(() => {
         setRfInstance(rf);
@@ -56,6 +61,7 @@ const GraphViewInner = React.memo(function GraphViewInner(props: GraphViewInnerP
         const node = props.nodes.find((n: any) => n.id === pendingCenterNodeId);
         if (!node) {
             useGraphStore.getState().setPendingCenterNodeId(null);
+            setCenteredOnce(true);
             try { rf.fitView({ padding: 0.2 }); } catch { /* ignore */ }
             return;
         }
@@ -71,6 +77,7 @@ const GraphViewInner = React.memo(function GraphViewInner(props: GraphViewInnerP
                 });
             } catch { /* ignore */ }
             st.setPendingCenterNodeId(null);
+            setCenteredOnce(true);
         }, 300);
         return () => clearTimeout(t);
     }, [pendingCenterNodeId, props.nodes, rf]);
@@ -91,12 +98,14 @@ const GraphViewInner = React.memo(function GraphViewInner(props: GraphViewInnerP
         el.classList.toggle('perf-mode', !!props.perfMode);
     }, [props.perfMode]);
 
+    // Режим линий — настройка «Вид → Линии связей» (persist в localStorage).
+    const edgeLineMode = useGraphStore((s) => s.edgeLineMode);
     const defaultEdgeOptions = useMemo(
         () => ({
-            type: props.perfMode ? 'default' : 'smoothstep',
+            type: edgeLineMode === 'bezier' ? 'default' : edgeLineMode,
             animated: false
         }),
-        [props.perfMode]
+        [edgeLineMode]
     );
 
     return (
@@ -116,7 +125,7 @@ const GraphViewInner = React.memo(function GraphViewInner(props: GraphViewInnerP
             onEdgeMouseLeave={props.onEdgeMouseLeave}
             onPaneClick={props.onPaneClick}
             onPaneContextMenu={props.onPaneContextMenu}
-            fitView={!pendingCenterNodeId}
+            fitView={!pendingCenterNodeId && !centeredOnce}
             fitViewOptions={{ padding: 0.2 }}
             minZoom={0.05}
             maxZoom={4}
@@ -124,7 +133,10 @@ const GraphViewInner = React.memo(function GraphViewInner(props: GraphViewInnerP
             nodesDraggable
             nodesConnectable={false}
             elementsSelectable
-            onlyRenderVisibleElements={false}
+            // Виртуализация на больших графах: узлы имеют явные width/height
+            // (layout.ts), поэтому отсечение невидимых корректно. На малых
+            // графах оставляем полный рендер — накладных расходов нет.
+            onlyRenderVisibleElements={props.perfMode}
             defaultEdgeOptions={defaultEdgeOptions}
         >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--graph-dots)" />

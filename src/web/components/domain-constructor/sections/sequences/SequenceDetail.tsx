@@ -240,18 +240,19 @@ export const SequenceDetail: FC = () => {
                         ) : (
                             <div className="ent-constraints">
                                 {usages.map((u, i) => (
-                                    <div key={`${u.entityId}-${u.attributeId}-${i}`} className="ent-constraint">
+                                    <div key={`${u.ownerKind ?? 'entity'}-${u.entityId}-${u.attributeId}-${i}`} className="ent-constraint">
                                         <div className="ent-constraint__head">
                                             <span className="ent-constraint__kind">◈</span>
                                             <b>{u.entityName || u.entityId}</b>
                                             <code className="ent-inline ent-inline--mono ent-inline--static">.{u.attributeId}</code>
-                                            <span className="ent-pill">Identifier</span>
+                                            <span className="ent-pill">{u.ownerKind === 'linkage' ? 'связь' : u.ownerKind === 'dataType' ? 'тип данных' : 'Identifier'}</span>
                                             <div className="ent-toolbar__spacer" />
                                             <button
                                                 className="ent-btn ent-btn--sm"
                                                 onClick={() => {
-                                                    select(`entity:${u.entityId}/attribute:${u.attributeId}`);
-                                                    setActiveTab('entities');
+                                                    if (u.ownerKind === 'linkage') { select(`linkage:${u.entityId}`); setActiveTab('linkages'); }
+                                                    else if (u.ownerKind === 'dataType') { select(`dataType:${u.entityId}`); setActiveTab('dataTypes'); }
+                                                    else { select(`entity:${u.entityId}/attribute:${u.attributeId}`); setActiveTab('entities'); }
                                                 }}
                                             >Открыть атрибут →</button>
                                         </div>

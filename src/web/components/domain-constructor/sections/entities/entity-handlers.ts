@@ -1,6 +1,8 @@
 import { isMap, isScalar, isSeq, Scalar } from "yaml";
-import type { YamlDocument, YamlPath } from "../../yaml/document";
+import { deleteSeqItem, type YamlDocument, type YamlPath } from "../../yaml/document";
 import { getAvailableConstraints } from "../../model/compat-tables";
+import { refRewriter, rewriteKeyRefs } from "../rename-refs";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import { escapeRegExp, uniqueId } from "./entity-utils";
 import type { AttributeSchema } from "../../types";
 
@@ -31,6 +33,7 @@ function moveNode(
   if (from < 0 || from >= len || to < 0 || to >= len || from === to) return;
   const [item] = node.items.splice(from, 1);
   node.items.splice(to, 0, item);
+  noteStructuralMutation(doc, path);
 }
 
 // ============ Поиск локаций (по сырым YAML-узлам) ============
@@ -240,6 +243,12 @@ export function updateAttributePath(
 }
 
 /** Переименование атрибута + обновление ссылок внутри сущности. */
+/**
+ * Переименование атрибута с обновлением ссылок: sorting/projection/searching/
+ * label/identification/reconciliation своей сущности, виджеты/колонки/фильтры
+ * представлений этой сущности (включая вложенные карточки), dataRules, actions,
+ * prefixRules всех атрибутов (локальные и «Сущность.атрибут»).
+ */
 export function renameAttribute(
   doc: YamlDocument,
   ownerType: AttributeOwnerType,
@@ -251,58 +260,144 @@ export function renameAttribute(
   const loc = findOwnerAttrLocation(doc, ownerType, ownerId, oldId);
   if (!loc) return;
   doc.set([...loc, "id"], newId);
-  if (ownerType !== "entity") return;
 
-  const eIdx = findEntityIndex(doc, ownerId);
-  const entity = doc.get(["entities", eIdx]) as any;
-  if (!entity) return;
+  const domainId = String(doc.get(["id"]) ?? "");
+  const ownerFq = `${domainId}/${ownerId}`.toLowerCase();
+  const isOwner = (ref: unknown): boolean =>
+    typeof ref === "string" &&
+    (ref === ownerId || ref.toLowerCase() === ownerFq);
+  const dottedOld = `${ownerId}.${oldId}`;
+  const dottedOldFq = `${ownerFq}.${oldId.toLowerCase()}`;
+  const fixDotted = (v: string): string | null => {
+    if (v === dottedOld) return `${ownerId}.${newId}`;
+    if (v.toLowerCase() === dottedOldFq) return `${domainId}/${ownerId}.${newId}`;
+    return null;
+  };
+  const anyList = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 
-  const sorting = entity.sorting;
-  if (Array.isArray(sorting)) {
-    sorting.forEach((rule: any, ri: number) => {
-      (rule.by ?? []).forEach((b: any, bi: number) => {
-        if (b?.attribute === oldId) {
-          doc.set(
-            ["entities", eIdx, "sorting", ri, "by", bi, "attribute"],
-            newId,
-          );
-        }
+  if (ownerType === "entity") {
+    const eIdx = findEntityIndex(doc, ownerId);
+    const entity = doc.get(["entities", eIdx]) as any;
+    if (entity) {
+      anyList(entity.sorting).forEach((rule: any, ri: number) => {
+        anyList(rule.by).forEach((b: any, bi: number) => {
+          if (b?.attribute === oldId)
+            doc.set(["entities", eIdx, "sorting", ri, "by", bi, "attribute"], newId);
+        });
+      });
+      (["projection", "searching"] as const).forEach((field) => {
+        anyList(entity[field]).forEach((p: any, pi: number) => {
+          if (p?.attribute === oldId)
+            doc.set(["entities", eIdx, field, pi, "attribute"], newId);
+        });
+      });
+      if (typeof entity.label === "string" && entity.label.includes(`{${oldId}}`)) {
+        doc.set(
+          ["entities", eIdx, "label"],
+          entity.label.replace(
+            new RegExp(`\\{${escapeRegExp(oldId)}\\}`, "g"),
+            `{${newId}}`,
+          ),
+        );
+      }
+      // identification: узлы rule (attribute / or / and) рекурсивно
+      const walkNodes = (nodes: any[], path: YamlPath): void => {
+        nodes.forEach((n, i) => {
+          if (n?.attribute === oldId) doc.set([...path, i, "attribute"], newId);
+          if (Array.isArray(n?.or)) walkNodes(n.or, [...path, i, "or"]);
+          if (Array.isArray(n?.and)) walkNodes(n.and, [...path, i, "and"]);
+        });
+      };
+      anyList(entity.identification).forEach((r: any, ri: number) => {
+        if (Array.isArray(r?.rule))
+          walkNodes(r.rule, ["entities", eIdx, "identification", ri, "rule"]);
+      });
+      // reconciliation
+      anyList(entity.reconciliation).forEach((r: any, ri: number) => {
+        if (r?.attribute === oldId)
+          doc.set(["entities", eIdx, "reconciliation", ri, "attribute"], newId);
+      });
+    }
+  }
+
+  // prefixRules всех атрибутов сущностей и связей:
+  // attribute — локальная ссылка своего владельца; source.key/value —
+  // локальные при source.entity = владелец, либо форма «Сущность.атрибут».
+  for (const sec of ["entities", "linkages"] as const) {
+    const secOwner: AttributeOwnerType = sec === "entities" ? "entity" : "linkage";
+    anyList(doc.get([sec])).forEach((o: any, oi: number) => {
+      const ownOwner = secOwner === ownerType && String(o?.id) === ownerId;
+      anyList(o?.attributes).forEach((a: any, ai: number) => {
+        anyList(a?.prefixRules).forEach((r: any, ri: number) => {
+          const p: YamlPath = [sec, oi, "attributes", ai, "prefixRules", ri];
+          if (ownOwner && r?.attribute === oldId) doc.set([...p, "attribute"], newId);
+          if (isOwner(r?.source?.entity)) {
+            if (r?.source?.key === oldId) doc.set([...p, "source", "key"], newId);
+            if (r?.source?.value === oldId) doc.set([...p, "source", "value"], newId);
+          }
+          for (const k of ["key", "value"] as const) {
+            const v = r?.source?.[k];
+            if (typeof v !== "string") continue;
+            const next = fixDotted(v);
+            if (next !== null) doc.set([...p, "source", k], next);
+          }
+        });
       });
     });
   }
-  (["projection", "searching"] as const).forEach((field) => {
-    const arr = entity[field];
-    if (Array.isArray(arr)) {
-      arr.forEach((p: any, pi: number) => {
-        if (p?.attribute === oldId) {
-          doc.set(["entities", eIdx, field, pi, "attribute"], newId);
-        }
+
+  // Представления этой сущности (включая вложенные карточки): виджеты-атрибуты,
+  // колонки таблицы, фильтры. Атрибуты linkage-виджетов не трогаем.
+  const fixViewAttrs = (v: any, path: YamlPath, inherited: unknown): void => {
+    if (!v || typeof v !== "object") return;
+    const effEntity = v.entity ?? v.source?.entity ?? inherited;
+    if (isOwner(effEntity)) {
+      anyList(v.widgets).forEach((w: any, wi: number) => {
+        if (w?.type === "attribute" && w?.attribute === oldId)
+          doc.set([...path, "widgets", wi, "attribute"], newId);
+      });
+      anyList(v.table?.columns).forEach((c: any, ci: number) => {
+        if (c?.attribute === oldId)
+          doc.set([...path, "table", "columns", ci, "attribute"], newId);
+      });
+      anyList(v.table?.filter?.attributes?.use).forEach((u: any, ui: number) => {
+        if (u?.attribute === oldId)
+          doc.set([...path, "table", "filter", "attributes", "use", ui, "attribute"], newId);
+      });
+    }
+    anyList(v.views).forEach((inner: any, ii: number) =>
+      fixViewAttrs(inner, [...path, "views", ii], effEntity));
+  };
+  anyList(doc.get(["views"])).forEach((v, vi) => fixViewAttrs(v, ["views", vi], undefined));
+
+  // dataRules этой сущности: attribute (entityAttribute), rule.attributes,
+  // rule.nested.attributes
+  anyList(doc.get(["dataRules"])).forEach((r: any, ri: number) => {
+    if (!isOwner(r?.entity)) return;
+    if (r?.attribute === oldId) doc.set(["dataRules", ri, "attribute"], newId);
+    for (const p of [
+      ["dataRules", ri, "rule", "attributes"],
+      ["dataRules", ri, "rule", "nested", "attributes"],
+    ] as YamlPath[]) {
+      anyList(doc.get(p)).forEach((x: any, xi: number) => {
+        if (x?.attribute === oldId) doc.set([...p, xi, "attribute"], newId);
       });
     }
   });
-  if (typeof entity.label === "string" && entity.label.includes(`{${oldId}}`)) {
-    doc.set(
-      ["entities", eIdx, "label"],
-      entity.label.replace(
-        new RegExp(`\\{${escapeRegExp(oldId)}\\}`, "g"),
-        `{${newId}}`,
-      ),
-    );
-  }
-  const prefixRules = (entity.attributes ?? []).flatMap(
-    (a: any) => a?.prefixRules ?? [],
-  );
-  void prefixRules;
-  const attrLoc = findOwnerAttrLocation(doc, "entity", ownerId, newId);
-  if (attrLoc) {
-    const rules = doc.get([...attrLoc, "prefixRules"]) as any[];
-    if (Array.isArray(rules)) {
-      rules.forEach((r, ri) => {
-        if (r?.attribute === oldId)
-          doc.set([...attrLoc, "prefixRules", ri, "attribute"], newId);
-      });
-    }
-  }
+
+  // actions этой сущности: values, attributes.use, attribute (open_list)
+  anyList(doc.get(["actions"])).forEach((a: any, ai: number) => {
+    if (!isOwner(a?.entity)) return;
+    if (a?.attribute === oldId) doc.set(["actions", ai, "attribute"], newId);
+    anyList(a?.values).forEach((v: any, vi: number) => {
+      if (v?.attribute === oldId)
+        doc.set(["actions", ai, "values", vi, "attribute"], newId);
+    });
+    anyList(a?.attributes?.use).forEach((u: any, ui: number) => {
+      if (u?.attribute === oldId)
+        doc.set(["actions", ai, "attributes", "use", ui, "attribute"], newId);
+    });
+  });
 }
 
 export function deleteAttribute(
@@ -335,6 +430,7 @@ export function deleteAttributesBatch(
       indexes.push(i);
   });
   indexes.sort((a, b) => b - a).forEach((i) => node.items.splice(i, 1));
+  if (indexes.length) noteStructuralMutation(doc, [...base, "attributes"]);
 }
 
 export function duplicateAttribute(
@@ -374,7 +470,34 @@ export function moveAttribute(
   moveNode(doc, [...base, "attributes"], from, to);
 }
 
-/** Смена типа с очисткой несовместимых полей и ограничений. */
+// Совместимость полей атрибута с типом (docs/zod.js: AttributeBase,
+// DataTypeDefault, BaseAttributeTypes). Общие поля есть у всех типов;
+// default — у типов с DataTypeDefault и у пользовательских (CustomDataTypeRef).
+const ATTR_COMMON_FIELDS = ["name", "description", "readonly", "inheritedFrom", "generator"];
+const ATTR_DEFAULT_TYPES = new Set([
+  "Bool", "CIDR", "Date", "Decimal", "Float", "Integer", "IpAddress", "MAC",
+  "String", "Text", "Time", "Timestamp", "TimestampRange", "Url", "URL",
+  "Counter", "Uuid", "EnumSet", "Array", "KeyValue", "RQL",
+]);
+const ATTR_BASE_TYPES = new Set([
+  ...ATTR_DEFAULT_TYPES,
+  "Attachment", "Automation", "Calculation", "Configuration", "Reference",
+  "Identifier", "Variable",
+]);
+const ATTR_TYPE_FIELDS: Record<string, string[]> = {
+  Identifier: ["sequence", "template", "segmentation", "defaultPrefix", "prefixRules", "incrementTemplate"],
+  Reference: ["entity"],
+  Array: ["item"],
+  Text: ["comments"],
+  EnumSet: ["enum"],
+  Calculation: ["calculation"],
+};
+
+/**
+ * Смена типа: совместимые поля переносятся (нумерация Identifier, entity
+ * Reference, item Array и т.д.), несовместимые удаляются точечно — комментарий
+ * атрибута и порядок остальных полей сохраняются.
+ */
 export function changeAttributeType(
   doc: YamlDocument,
   ownerType: AttributeOwnerType,
@@ -386,22 +509,36 @@ export function changeAttributeType(
   if (!loc) return;
   const plain = doc.get(loc) as any;
   if (!plain || plain.dataType === newType) return;
+
+  const keep = new Set(["id", "dataType", "constraints", ...ATTR_COMMON_FIELDS]);
+  // Пользовательский тип (FQID/локальная ссылка) тоже допускает default.
+  if (ATTR_DEFAULT_TYPES.has(newType) || !ATTR_BASE_TYPES.has(newType))
+    keep.add("default");
+  for (const f of ATTR_TYPE_FIELDS[newType] ?? []) keep.add(f);
+  // searchable — только у атрибутов связей (LinkageAttributeList в zod).
+  if (ownerType === "linkage") keep.add("searchable");
+
+  doc.set([...loc, "dataType"], newType);
+
+  // Ограничения: несовместимые kind удаляем по индексу, пустой список убираем.
   const allowed = new Set(getAvailableConstraints(newType as any));
-  const next: Record<string, unknown> = {
-    id: plain.id,
-    dataType: newType,
-    ...(plain.name ? { name: plain.name } : {}),
-    ...(plain.description ? { description: plain.description } : {}),
-    ...(plain.readonly ? { readonly: true } : {}),
-  };
-  const constraints = (plain.constraints ?? []).filter((c: any) =>
-    allowed.has(c?.kind),
-  );
-  if (constraints.length) next.constraints = constraints;
-  if (newType === "Array") next.item = plain.item ?? { dataType: "String" };
-  if (newType === "Reference" && plain.entity) next.entity = plain.entity;
-  if (newType === "Text" && plain.comments) next.comments = true;
-  doc.set(loc, next);
+  const cons: any[] = Array.isArray(plain.constraints) ? plain.constraints : [];
+  const kill = cons
+    .map((c: any, i: number) => (allowed.has(c?.kind) ? -1 : i))
+    .filter((i: number) => i >= 0);
+  if (kill.length === cons.length && cons.length) {
+    doc.doc.deleteIn([...loc, "constraints"] as any);
+  } else {
+    for (const i of kill.sort((a, b) => b - a))
+      deleteSeqItem(doc, [...loc, "constraints"], i);
+  }
+
+  for (const key of Object.keys(plain)) {
+    if (!keep.has(key)) doc.doc.deleteIn([...loc, key] as any);
+  }
+
+  if (newType === "Array" && plain.item === undefined)
+    doc.set([...loc, "item"], { dataType: "String" });
 }
 
 // ============ Constraints ============
@@ -492,10 +629,11 @@ export function addPrefixRule(
   if (!loc) return;
   const existing = (doc.get([...loc, "prefixRules"]) as any[]) ?? [];
   const ids = new Set(existing.map((r) => r?.id).filter(Boolean));
+  // Только id: пустые строки-ссылки невалидны по zod (min(1) + FQID).
+  // Незаполненные поля подсветит валидация атрибута; парсер нормализует
+  // отсутствующие поля в «» для UI, doc.set создаёт вложенные пути при заполнении.
   push(doc, [...loc, "prefixRules"], {
     id: uniqueId(`Rule_${existing.length + 1}`, ids),
-    attribute: "",
-    source: { entity: "", key: "", value: "" },
   });
 }
 
@@ -548,8 +686,18 @@ export function setSegment(
 ): void {
   const loc = findOwnerAttrLocation(doc, ownerType, ownerId, attrId);
   if (!loc) return;
-  if (!segments.length) doc.doc.deleteIn([...loc, "segment"] as any);
-  else doc.set([...loc, "segment"], segments);
+  // Платформа признаёт только segmentation: [{segment: prefix|YYYY|YY|MM|DD}]
+  // (zod). Legacy-ключ segment удаляем, чтобы не сосуществовали два ключа.
+  if (doc.get([...loc, "segment"]) !== undefined) {
+    doc.delete([...loc, "segment"]);
+  }
+  if (!segments.length) {
+    if (doc.get([...loc, "segmentation"]) !== undefined) {
+      doc.delete([...loc, "segmentation"]);
+    }
+  } else {
+    doc.set([...loc, "segmentation"], segments.map((segment) => ({ segment })));
+  }
 }
 
 // ============ Sorting (правила сортировки сущности) ============
@@ -706,8 +854,9 @@ export const validateEntityId = validateDataId;
 
 /**
  * Переименование сущности с переписыванием всех ссылок в схеме:
- * наследование, стороны связей, Reference-атрибуты, представления,
- * правила данных, действия, колонки таблиц и ключ настроек обмена.
+ * наследование, стороны связей, Reference-атрибуты, представления (включая
+ * вложенные карточки), иерархии деревьев, транзитивы, примеси (строка и
+ * {from,to}), uiRules, правила данных, действия, колонки таблиц, настройки обмена.
  * Возвращает количество обновлённых ссылок.
  */
 export function renameEntity(doc: YamlDocument, oldId: string, newId: string): number {
@@ -715,68 +864,38 @@ export function renameEntity(doc: YamlDocument, oldId: string, newId: string): n
   if (idx < 0 || oldId === newId) return 0;
 
   const domainId = String(doc.get(['id']) ?? '');
-  const oldFqid = `${domainId}/${oldId}`;
-  const newFqid = `${domainId}/${newId}`;
+  const fix = refRewriter(oldId, newId, domainId);
   let count = 0;
 
   doc.set(['entities', idx, 'id'], newId);
 
-  const anyList = (path: YamlPath): any[] => {
-    const v = doc.get(path);
-    return Array.isArray(v) ? v : [];
-  };
+  // Все строковые ссылки по ключам entity/side1/side2/inherits — рекурсивно,
+  // включая вложенные карточки views[].views[], hierarchy.children, joins,
+  // source.entity, bulkSettings, sorting.by.entity, context.data.entity.
+  for (const sec of [
+    'entities', 'linkages', 'views', 'trees', 'transitiveLinkages',
+    'dataRules', 'actions', 'dataTypes', 'mixins', 'uiRules', 'accessRules',
+  ]) {
+    if (doc.get([sec]) !== undefined)
+      count += rewriteKeyRefs(doc, [sec], ['entity', 'side1', 'side2', 'inherits'], fix);
+  }
 
-  const fix = (path: YamlPath): void => {
-    const v = doc.get(path);
-    if (typeof v !== 'string') return;
-    if (v === oldId) { doc.set(path, newId); count++; return; }
-    if (v.toLowerCase() === oldFqid.toLowerCase()) { doc.set(path, newFqid); count++; }
-  };
-
-  // наследование
-  anyList(['entities']).forEach((_, i) => fix(['entities', i, 'inherits']));
-
-  // атрибуты сущностей и связей: Reference, элементы массивов, источники префиксов
-  (['entities', 'linkages'] as const).forEach((section) => {
-    anyList([section]).forEach((_, i) => {
-      anyList([section, i, 'attributes']).forEach((_, ai) => {
-        const base: YamlPath = [section, i, 'attributes', ai];
-        fix([...base, 'entity']);
-        fix([...base, 'item', 'entity']);
-        anyList([...base, 'prefixRules']).forEach((_, ri) =>
-          fix([...base, 'prefixRules', ri, 'source', 'entity']));
-      });
+  // mixins[].entity в форме {from, to} — ключи контекстно-зависимые
+  // (from/to у workflow-переходов и mixin-views означают другое).
+  const mixins = doc.get(['mixins']);
+  if (Array.isArray(mixins)) {
+    mixins.forEach((m: any, mi: number) => {
+      const e = m?.entity;
+      if (!e || typeof e !== 'object') return;
+      for (const k of ['from', 'to'] as const) {
+        const next = typeof e[k] === 'string' ? fix(e[k]) : null;
+        if (next !== null) {
+          doc.set(['mixins', mi, 'entity', k], next);
+          count++;
+        }
+      }
     });
-  });
-
-  // стороны связей
-  anyList(['linkages']).forEach((_, i) => {
-    fix(['linkages', i, 'side1']);
-    fix(['linkages', i, 'side2']);
-  });
-
-  // представления: карточки, списки, join-колонки
-  anyList(['views']).forEach((_, vi) => {
-    fix(['views', vi, 'entity']);
-    fix(['views', vi, 'source', 'entity']);
-    anyList(['views', vi, 'table', 'columns']).forEach((_, ci) =>
-      fix(['views', vi, 'table', 'columns', ci, 'join', 'entity']));
-  });
-
-  // деревья, правила данных, действия
-  anyList(['trees']).forEach((_, i) => fix(['trees', i, 'entity']));
-  anyList(['dataRules']).forEach((_, i) => fix(['dataRules', i, 'entity']));
-  anyList(['actions']).forEach((_, i) => {
-    fix(['actions', i, 'entity']);
-    anyList(['actions', i, 'bulkSettings']).forEach((_, bi) =>
-      fix(['actions', i, 'bulkSettings', bi, 'entity']));
-  });
-
-  // колонки пользовательских таблиц (Reference)
-  anyList(['dataTypes']).forEach((_, i) => {
-    anyList(['dataTypes', i, 'attributes']).forEach((_, ai) =>
-      fix(['dataTypes', i, 'attributes', ai, 'entity']));
-  });
+  }
 
   // настройки обмена: переименование ключа карты
   const ex = doc.getNode(['exchangeSettings', 'entities']);
@@ -785,6 +904,8 @@ export function renameEntity(doc: YamlDocument, oldId: string, newId: string): n
       const keyVal = pair?.key?.value ?? pair?.key;
       if (typeof keyVal === 'string' && keyVal.toLowerCase() === oldId.toLowerCase()) {
         pair.key = new Scalar(newId);
+        // Прямая правка ключа мимо обёрток — отмечаем секцию и инвалидируем кэш.
+        noteStructuralMutation(doc, ['exchangeSettings']);
         count++;
         break;
       }

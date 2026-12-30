@@ -1,6 +1,7 @@
 import { Document, isSeq } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
 import type { DomainSchema } from "../../types";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import {
     cardTitle,
   fqidOf,
@@ -579,6 +580,7 @@ export function reorderPanelItem(
   if (from < 0 || from >= len || to < 0 || to >= len || from === to) return;
   const [item] = node.items.splice(from, 1);
   node.items.splice(to, 0, item);
+  noteStructuralMutation(doc, path);
 }
 
 export function applyPanelOrder(
@@ -592,6 +594,7 @@ export function applyPanelOrder(
   const next = order.map((i) => items[i]).filter((x) => x !== undefined);
   if (next.length !== items.length) return;
   node.items = next as any;
+  noteStructuralMutation(doc, path);
 }
 
 export function removePanelItem(
@@ -692,6 +695,7 @@ export function groupPanelItems(
       0,
       ctx.doc.doc.createNode({ widget: widgetId }) as any,
     );
+    noteStructuralMutation(ctx.doc, location.path);
   }
   return { widgetId, grouped: picked.length };
 }
@@ -743,6 +747,7 @@ export function ungroupPanelItem(
     const at = Math.min(index, node.items.length);
     const nodes = refs.map((r) => ctx.doc.doc.createNode({ widget: r }));
     node.items.splice(at, 0, ...(nodes as any[]));
+    noteStructuralMutation(ctx.doc, location.path);
   }
   return { created, inserted: refs.length };
 }

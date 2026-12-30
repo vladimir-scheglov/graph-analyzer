@@ -1,7 +1,7 @@
 import React from 'react';
 import { useGraphStore } from '../../state/useGraphStore';
 import type { LayoutType } from '../../lib/layout';
-import type { HeatmapKey } from '../../state/useGraphStore';
+import type { EdgeLineMode, HeatmapKey } from '../../state/useGraphStore';
 
 export interface ViewMenuProps {
     close: () => void;
@@ -14,6 +14,12 @@ const LAYOUTS: Array<{ key: LayoutType; label: string }> = [
     { key: 'circular', label: 'Круговой' },
     { key: 'cluster', label: 'По семействам' },
     { key: 'folder', label: 'По каталогам' }
+];
+
+const EDGE_LINES: Array<{ key: EdgeLineMode; label: string; hint: string }> = [
+    { key: 'smoothstep', label: 'Ломаная', hint: 'ступенчатая с закруглениями' },
+    { key: 'bezier', label: 'Плавная', hint: 'кривая Безье' },
+    { key: 'straight', label: 'Прямая', hint: 'быстрее всего на 1000+ связей' },
 ];
 
 const HEATMAPS: Array<{ key: HeatmapKey; label: string }> = [
@@ -31,6 +37,7 @@ export function ViewMenu({ close }: ViewMenuProps) {
     const showGroups = useGraphStore((s) => s.showGroups);
     const bidirectional = useGraphStore((s) => s.bidirectional);
     const showEdgeLabels = useGraphStore((s) => s.showEdgeLabels);
+    const edgeLineMode = useGraphStore((s) => s.edgeLineMode);
 
     return (
         <div className="menu">
@@ -104,6 +111,20 @@ export function ViewMenu({ close }: ViewMenuProps) {
                 <span className="menu__check" />
                 <span className="menu__text">Подписи связей</span>
             </label>
+
+            <div className="menu__divider" />
+            <div className="menu__label">Линии связей</div>
+            {EDGE_LINES.map((m) => (
+                <button
+                    key={m.key}
+                    className={'menu__item' + (edgeLineMode === m.key ? ' menu__item--active' : '')}
+                    title={m.hint}
+                    onClick={() => useGraphStore.getState().setEdgeLineMode(m.key)}
+                >
+                    <span className="menu__icon">{edgeLineMode === m.key ? '●' : '○'}</span>
+                    <span className="menu__text">{m.label}</span>
+                </button>
+            ))}
         </div>
     );
 }

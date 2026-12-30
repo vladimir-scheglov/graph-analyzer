@@ -109,7 +109,8 @@ export function getInitialEdges(data: GraphData): RFEdge[] {
         id: e.id,
         source: e.from,
         target: e.to,
-        type: "smoothstep",
+        // type не задаём: режим линий управляется настройкой «Вид → Линии
+        // связей» через defaultEdgeOptions в GraphView.
         label: e.label,
         data: {
           fqidRefs: e.fqidRefs || [],

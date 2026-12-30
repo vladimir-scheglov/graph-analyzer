@@ -33,12 +33,14 @@ interface Prefs {
     searchInDescription: boolean;
     sortBy: AttributeSortBy;
     groupBy: AttributeGroupMode;
+    query: string;
 }
 
 const DEFAULT_PREFS: Prefs = {
     searchInDescription: true,
     sortBy: "relevance",
     groupBy: "flat",
+    query: "",
 };
 
 const DEFAULT_COLLAPSED = ["domains", "referenceTargets"];
@@ -64,82 +66,8 @@ function loadCollapsed(): Set<string> {
     }
 }
 
-// ============ Filter group components (same as in EntityCatalog) ============
-
-function ChipsRow({
-    items,
-    scrollable,
-    onToggle,
-    emptyText,
-}: {
-    items: FacetItem[];
-    scrollable?: boolean;
-    onToggle: (value: string) => void;
-    emptyText?: string;
-}) {
-    if (items.length === 0) {
-        return <div className="attribute-finder-empty-facet">{emptyText || "—"}</div>;
-    }
-    return (
-        <div
-            className={
-                "entity-catalog-chips" +
-                (scrollable ? " entity-catalog-chips--scrollable" : "")
-            }
-        >
-            {items.map((it) => (
-                <button
-                    key={it.value}
-                    type="button"
-                    className={"entity-catalog-chip" + (it.active ? " active" : "")}
-                    onClick={() => onToggle(it.value)}
-                >
-                    <span className="entity-catalog-chip__label">{it.value}</span>
-                    <span className="entity-catalog-chip__count">{it.count}</span>
-                </button>
-            ))}
-        </div>
-    );
-}
-
-function FilterGroup({
-    id,
-    icon,
-    title,
-    activeCount,
-    collapsed,
-    onToggle,
-    children,
-}: {
-    id: string;
-    icon: string;
-    title: string;
-    activeCount: number;
-    collapsed: boolean;
-    onToggle: (id: string) => void;
-    children: React.ReactNode;
-}) {
-    return (
-        <div className="entity-catalog-group entity-catalog-group--collapsible">
-            <button
-                type="button"
-                className="entity-catalog-group__header"
-                onClick={() => onToggle(id)}
-                aria-expanded={!collapsed}
-            >
-                <span className="material-symbols-outlined mi-sm entity-catalog-group__chevron">
-                    chevron_right
-                </span>
-                <span className="material-symbols-outlined mi-sm">{icon}</span>
-                <span className="entity-catalog-group__title-text">{title}</span>
-                {activeCount > 0 && (
-                    <span className="entity-catalog-group__active-badge">{activeCount}</span>
-                )}
-            </button>
-            {!collapsed && <div className="entity-catalog-group__body">{children}</div>}
-        </div>
-    );
-}
+// M5: каркасные примитивы вместо локальных копий.
+import { Chips as ChipsRow, FilterGroup } from "./analysis-ui";
 
 // ============ Main component ============
 
@@ -150,7 +78,7 @@ export function AttributeFinderModal() {
     const setOpen = useGraphStore((s) => s.setAttributeFinderOpen);
 
     const prefs = useMemo(loadPrefs, []);
-    const [query, setQuery] = useState("");
+    const [query, setQuery] = useState(prefs.query);
     const deferredQuery = useDeferredValue(query);
     const [searchInDescription, setSearchInDescription] = useState(prefs.searchInDescription);
     const [sortBy, setSortBy] = useState<AttributeSortBy>(prefs.sortBy);
@@ -165,10 +93,9 @@ export function AttributeFinderModal() {
     const searchInputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
 
-    // Reset on open
+    // Reset on open (M8: запрос сохраняется между открытиями)
     useEffect(() => {
         if (!open) return;
-        setQuery("");
         setActiveIdx(0);
         setExpandedKeys(new Set());
         setLimit(300);
@@ -180,10 +107,10 @@ export function AttributeFinderModal() {
         try {
             localStorage.setItem(
                 PREFS_KEY,
-                JSON.stringify({ searchInDescription, sortBy, groupBy }),
+                JSON.stringify({ searchInDescription, sortBy, groupBy, query }),
             );
         } catch { /* ignore */ }
-    }, [searchInDescription, sortBy, groupBy]);
+    }, [searchInDescription, sortBy, groupBy, query]);
 
     useEffect(() => {
         try {
@@ -355,13 +282,15 @@ export function AttributeFinderModal() {
     // ---- Export ----
 
     const exportCsv = useCallback(() => {
-        if (!result) return;
+        if (!index) return;
+        // M3: экспорт полного результата, не видимого limit.
+        const full = searchAttributes(index, effectiveFilters, { limit: Number.MAX_SAFE_INTEGER, sortBy });
         const header = [
             "key", "id", "name", "dataType", "entity", "domain",
             "constraints", "usedInViews", "usedInRules", "readonly", "pii",
         ];
         const lines = [header.join(",")];
-        for (const h of result.hits) {
+        for (const h of full.hits) {
             const a = h.attribute;
             const row = [
                 h.key, a.id, a.name || "", a.dataType,
@@ -384,20 +313,22 @@ export function AttributeFinderModal() {
         a.download = `attributes-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
-    }, [result]);
+    }, [index, effectiveFilters, sortBy]);
 
     const exportMd = useCallback(() => {
-        if (!result) return;
+        if (!index) return;
+        // M3: экспорт полного результата, не видимого limit.
+        const full = searchAttributes(index, effectiveFilters, { limit: Number.MAX_SAFE_INTEGER, sortBy });
         const lines: string[] = [];
         lines.push("# Отчёт по атрибутам");
         lines.push("");
         lines.push(
-            `_${new Date().toLocaleString("ru-RU")} · найдено ${result.total}_`,
+            `_${new Date().toLocaleString("ru-RU")} · найдено ${full.total}_`,
         );
         lines.push("");
         lines.push("| Атрибут | Тип | Сущность | Домен | Constraints | Исп. |");
         lines.push("| --- | --- | --- | --- | --- | --- |");
-        for (const h of result.hits) {
+        for (const h of full.hits) {
             const a = h.attribute;
             lines.push(
                 `| \`${a.id}\` | ${a.dataType} | ${h.entity.entityId} | ${h.entity.domainId} | ${a.constraints.join(", ")} | ${a.usedInViews}v/${a.usedInRules}r |`,
@@ -410,7 +341,33 @@ export function AttributeFinderModal() {
         a.download = `attributes-${Date.now()}.md`;
         a.click();
         URL.revokeObjectURL(url);
-    }, [result]);
+    }, [index, effectiveFilters, sortBy]);
+
+    // M8: JSON-экспорт полного результата.
+    const exportJson = useCallback(() => {
+        if (!index) return;
+        const full = searchAttributes(index, effectiveFilters, { limit: Number.MAX_SAFE_INTEGER, sortBy });
+        const rows = full.hits.map((h) => ({
+            fqid: h.key,
+            id: h.attribute.id,
+            name: h.attribute.name || "",
+            dataType: h.attribute.dataType,
+            entity: h.entity.entityId,
+            domain: h.entity.domainId,
+            constraints: h.attribute.constraints,
+            usedInViews: h.attribute.usedInViews,
+            usedInRules: h.attribute.usedInRules,
+            readonly: !!h.attribute.readonly,
+            pii: h.piiSeverity || null,
+        }));
+        const blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `attributes-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }, [index, effectiveFilters, sortBy]);
 
     // ---- Group ----
 
@@ -781,6 +738,14 @@ export function AttributeFinderModal() {
                                         title="Экспорт в Markdown"
                                     >
                                         <MIcon name="description" size="sm" />
+                                    </button>
+                                    <button
+                                        className="btn btn--icon btn--small"
+                                        onClick={exportJson}
+                                        disabled={result.hits.length === 0}
+                                        title="Экспорт в JSON (все результаты)"
+                                    >
+                                        <MIcon name="data_object" size="sm" />
                                     </button>
                                 </div>
                             </div>

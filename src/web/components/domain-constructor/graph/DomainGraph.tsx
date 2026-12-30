@@ -4,11 +4,11 @@ import {
 import ReactFlow, {
     Background, Controls, MiniMap, MarkerType,
     ReactFlowProvider, useReactFlow,
-    type Node, type Edge, type Connection,
+    type Node, type Edge, type Connection, type NodeChange,
 } from 'reactflow';
 
 import { useEditorStore } from '../store/editor-store';
-import { buildGraph, type BuiltEdge } from './graph-builder';
+import { buildGraph, entityMatchesSearch, type BuiltEdge } from './graph-builder';
 import { layoutGraph, NODE_WIDTH, NODE_HEIGHT } from './layout';
 import { EntityNode } from './EntityNode';
 import { LinkageEdge } from './LinkageEdge';
@@ -61,19 +61,64 @@ const DomainGraphInner: FC = () => {
         targetFqid: string;
     } | null>(null);
 
-    // ============ Build + layout ============
-    const { nodes, edges, built } = useMemo(() => {
-        const built = buildGraph(schema, modelIndex, filter);
-        const { positions } = layoutGraph(built.nodes, built.edges, direction);
+    // ============ Build + layout (P15: разделены с выделением/поиском) ============
+    // Построение графа и dagre-layout — только при структурных изменениях.
+    // Поиск (dimmed) и выделение узла — дешёвый map без перестроения;
+    // перетаскивание узлов сохраняется между выделениями/поиском.
+    const built = useMemo(
+        () => buildGraph(schema, modelIndex, { ...filter, search: '' }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [schema, modelIndex, filter.layers, filter.linkageTypes, filter.focusFqid],
+    );
 
-        const rfNodes: Node[] = built.nodes.map((n) => ({
-            id: n.id,
-            type: 'entity',
-            position: positions[n.id] ?? { x: 0, y: 0 },
-            data: n.data,
-            selected: n.id === selectedFqid,
-        }));
+    const positions = useMemo(
+        () => layoutGraph(built.nodes, built.edges, direction).positions,
+        [built, direction],
+    );
 
+    const [dragPositions, setDragPositions] = useState<Map<string, { x: number; y: number }>>(() => new Map());
+    useEffect(() => {
+        // Структурное перестроение/смена направления — layout заново.
+        setDragPositions(new Map());
+    }, [built, direction]);
+
+    const handleNodesChange = useCallback((changes: NodeChange[]) => {
+        setDragPositions((prev) => {
+            let next: Map<string, { x: number; y: number }> | null = null;
+            for (const ch of changes) {
+                if (ch.type === 'position' && ch.position) {
+                    if (!next) next = new Map(prev);
+                    next.set(ch.id, ch.position);
+                }
+            }
+            return next ?? prev;
+        });
+    }, []);
+
+    const baseNodes = useMemo(() => built.nodes.map((n): Node => ({
+        id: n.id,
+        type: 'entity',
+        position: dragPositions.get(n.id) ?? positions[n.id] ?? { x: 0, y: 0 },
+        // Явные размеры — условие корректной виртуализации
+        // (onlyRenderVisibleElements) на больших графах.
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
+        data: n.data,
+        selected: false,
+    })), [built, positions, dragPositions]);
+
+    const searchQ = filter.search.trim().toLowerCase();
+    const nodes = useMemo(() => baseNodes.map((n) => {
+        const selected = n.id === selectedFqid;
+        const d = n.data as { name: string; entityId: string; dimmed?: boolean };
+        const dimmed = !!searchQ && !entityMatchesSearch(n.id, d.name, d.entityId, searchQ);
+        const data = dimmed === !!d.dimmed ? n.data : { ...n.data, dimmed };
+        // Сохраняем идентичность неизменённых узлов — ReactFlow не ререндерит их.
+        if (selected === n.selected && data === n.data) return n;
+        return { ...n, selected, data };
+    }), [baseNodes, selectedFqid, searchQ]);
+
+    const edges = useMemo(() => {
         const rfEdges: Edge[] = built.edges.map((e) => {
             const isUndirected =
                 e.data.kind === 'linkage' && (e.data as LinkageEdgeData).undirected;
@@ -113,8 +158,8 @@ const DomainGraphInner: FC = () => {
             };
         });
 
-        return { nodes: rfNodes, edges: rfEdges, built };
-    }, [schema, modelIndex, filter, direction, selectedFqid]);
+        return rfEdges;
+    }, [built]);
 
     // ============ Навигация ============
     // Карта — отдельный режим редактора: переход в секцию должен ещё и
@@ -266,6 +311,7 @@ const DomainGraphInner: FC = () => {
                     edges={edges}
                     nodeTypes={NODE_TYPES}
                     edgeTypes={EDGE_TYPES}
+                    onNodesChange={handleNodesChange}
                     onNodeClick={handleNodeClick}
                     onNodeDoubleClick={handleNodeDoubleClick}
                     onEdgeClick={handleEdgeClick}
@@ -284,6 +330,8 @@ const DomainGraphInner: FC = () => {
                     proOptions={{ hideAttribution: true }}
                     minZoom={0.15}
                     maxZoom={2}
+                    // Виртуализация на больших графах (размеры узлов заданы выше).
+                    onlyRenderVisibleElements={nodes.length > 150 || edges.length > 250}
                     fitView
                     fitViewOptions={{ padding: 0.15 }}
                 >

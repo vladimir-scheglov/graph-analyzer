@@ -8,7 +8,7 @@ import type {
 import { apiCheckRobject } from "../remote/schemas-loader";
 import { loadYaml } from "../analyzer/yaml-loader";
 import type { DomainAnalyzer } from "../analyzer/DomainAnalyzer";
-import { apiLogin } from "../remote/auth";
+import { singleFlightLogin } from "../remote/auth";
 
 interface ValidationState {
   cancelled: boolean;
@@ -23,12 +23,8 @@ export interface ValidationContext {
 
 async function ensureToken(ctx: ValidationContext): Promise<string> {
   if (ctx.credentials.token) return ctx.credentials.token;
-  const token = await apiLogin(
-    ctx.credentials.loginUrl,
-    ctx.credentials.username,
-    ctx.credentials.password,
-    ctx.credentials.secure,
-  );
+  // single-flight: 3 воркера при 401 не устраивают логин-шторм.
+  const token = await singleFlightLogin(ctx.credentials);
   ctx.credentials.token = token;
   return token;
 }
@@ -57,6 +53,7 @@ export async function runValidation(
   } catch (e: any) {
     send(res, { type: "error", message: "Логин: " + e.message });
     res.end();
+    ctx.state = null; // иначе guard «валидация уже идёт» заблокирует навсегда
     return;
   }
 

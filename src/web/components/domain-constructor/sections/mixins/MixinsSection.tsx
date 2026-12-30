@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useIdleMemo } from '../../perf/use-idle-memo';
 import { useEditorStore } from '../../store/editor-store';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/toast';
@@ -16,6 +17,10 @@ import { useCollapsed } from '../../ui/collapse';
 type TypeFilter = 'all' | 'linkage' | 'view';
 
 const DENSITY_KEY = 'dc.mixins.density';
+const EMPTY_MIXIN_INFO = new Map<string, {
+    issues: ReturnType<typeof validateMixin>;
+    usages: ReturnType<typeof findMixinUsages>;
+}>();
 
 export const MixinsSection: FC = () => {
     const schema = useEditorStore((s) => s.schema);
@@ -39,7 +44,8 @@ export const MixinsSection: FC = () => {
         : null;
 
     const allIds = useMemo(() => schema.mixins.map((m) => m.id), [schema.mixins]);
-    const info = useMemo(() => {
+    // P21: валидация + usage всех примесей — в idle, не блокирует коммит/ввод.
+    const infoState = useIdleMemo(() => {
         const map = new Map<string, {
             issues: ReturnType<typeof validateMixin>;
             usages: ReturnType<typeof findMixinUsages>;
@@ -49,6 +55,7 @@ export const MixinsSection: FC = () => {
         }
         return map;
     }, [schema, allIds]);
+    const info = infoState.value ?? EMPTY_MIXIN_INFO;
 
     const errorTotal = useMemo(
         () => [...info.values()].reduce((n, v) => n + v.issues.filter((i) => i.severity === 'error').length, 0),

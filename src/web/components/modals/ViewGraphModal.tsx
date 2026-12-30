@@ -20,7 +20,7 @@ import ReactFlow, {
     ReactFlowProvider,
     useReactFlow,
 } from "reactflow";
-import dagre from "dagre";
+import { layoutGraph as layoutGraphShared, exportFlowImage } from "../../lib/graph-layout";
 
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
@@ -44,6 +44,7 @@ import {
     HelpButton,
 } from "../common/ModalHelp";
 import { useHelpEscape } from "../../hooks/useHelpEscape";
+import { ExportMenu } from "./analysis-ui";
 
 // ============ Constants ============
 
@@ -111,84 +112,16 @@ type PathMode = "none" | "pick-first" | "pick-second";
 
 // ============ Helpers ============
 
-function hueForKind(kind: string): number {
-    let h = 0;
-    for (let i = 0; i < kind.length; i++) h = (h * 31 + kind.charCodeAt(i)) | 0;
-    return Math.abs(h) % 360;
-}
-
-function layoutDagre(nodes: any[], edges: any[], rankdir: "LR" | "TB"): any[] {
-    if (nodes.length === 0) return nodes;
-    const g = new dagre.graphlib.Graph();
-    g.setDefaultEdgeLabel(() => ({}));
-    g.setGraph({ rankdir, nodesep: 30, ranksep: 90, marginx: 40, marginy: 40 });
-    const ids = new Set(nodes.map((n) => n.id));
-    nodes.forEach((n) => g.setNode(n.id, { width: NODE_WIDTH, height: NODE_HEIGHT }));
-    edges.forEach((e) => {
-        if (ids.has(e.source) && ids.has(e.target)) g.setEdge(e.source, e.target);
-    });
-    dagre.layout(g);
-    return nodes.map((n) => {
-        const pos = g.node(n.id);
-        return {
-            ...n,
-            position: pos ? { x: pos.x - NODE_WIDTH / 2, y: pos.y - NODE_HEIGHT / 2 } : { x: 0, y: 0 },
-        };
-    });
-}
-
-function layoutForce(nodes: any[], edges: any[]): any[] {
-    const n = nodes.length;
-    if (n === 0) return nodes;
-    const pos = nodes.map((_, i) => {
-        const a = (i / n) * 2 * Math.PI;
-        const r = Math.min(1200, n * 14);
-        return { x: Math.cos(a) * r, y: Math.sin(a) * r };
-    });
-    const idx = new Map<string, number>();
-    nodes.forEach((nd, i) => idx.set(nd.id, i));
-    const links = edges
-        .map((e) => [idx.get(e.source), idx.get(e.target)] as [number | undefined, number | undefined])
-        .filter((x): x is [number, number] => x[0] != null && x[1] != null);
-
-    for (let iter = 0; iter < 180; iter++) {
-        const fx = new Array(n).fill(0);
-        const fy = new Array(n).fill(0);
-        for (let i = 0; i < n; i++) {
-            for (let j = i + 1; j < n; j++) {
-                const dx = pos[j].x - pos[i].x;
-                const dy = pos[j].y - pos[i].y;
-                const d2 = dx * dx + dy * dy + 0.01;
-                const d = Math.sqrt(d2);
-                const f = 5000 / d2;
-                fx[i] -= (dx / d) * f;
-                fy[i] -= (dy / d) * f;
-                fx[j] += (dx / d) * f;
-                fy[j] += (dy / d) * f;
-            }
-        }
-        for (const [a, b] of links) {
-            const ddx = pos[b].x - pos[a].x;
-            const ddy = pos[b].y - pos[a].y;
-            const dd = Math.sqrt(ddx * ddx + ddy * ddy) + 0.01;
-            const ff = (dd - 220) * 0.02;
-            fx[a] += (ddx / dd) * ff;
-            fy[a] += (ddy / dd) * ff;
-            fx[b] -= (ddx / dd) * ff;
-            fy[b] -= (ddy / dd) * ff;
-        }
-        const alpha = 1 - iter / 180;
-        for (let m = 0; m < n; m++) {
-            pos[m].x += fx[m] * alpha * 0.5;
-            pos[m].y += fy[m] * alpha * 0.5;
-        }
-    }
-    return nodes.map((nd, i) => ({ ...nd, position: pos[i] }));
-}
-
+// M5/M12: раскладка — общий lib (адаптивный force, без блокировки UI).
 function layoutGraph(nodes: any[], edges: any[], layout: Layout): any[] {
-    if (layout === "force") return layoutForce(nodes, edges);
-    return layoutDagre(nodes, edges, layout);
+    return layoutGraphShared(nodes, edges, layout, {
+        nodeWidth: NODE_WIDTH,
+        nodeHeight: NODE_HEIGHT,
+        ranksep: 90,
+        forceIterations: 180,
+        forceRadius: Math.min(1200, nodes.length * 14),
+        linkDistance: 220,
+    });
 }
 
 // ============ Node ============
@@ -568,6 +501,17 @@ export function ViewGraphModal() {
     const [rfApi, setRfApi] = useState<{ fitView: () => void; centerOn: (x, y) => void } | null>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
+    // Префилл домена из «Схемы домена»: применяем фильтр при открытии.
+    const prefillDomain = useGraphStore((s) => s.viewGraphPrefillDomain);
+    const setPrefillDomain = useGraphStore((s) => s.setViewGraphPrefillDomain);
+    useEffect(() => {
+        if (!open || !prefillDomain) return;
+        setDomainFilter(prefillDomain);
+        setFocusId(null);
+        setSelectedId(null);
+        setPrefillDomain(null);
+    }, [open, prefillDomain, setPrefillDomain]);
+
     // Persist
     useEffect(() => {
         try {
@@ -632,6 +576,24 @@ export function ViewGraphModal() {
         index, domainFilter, includeNested, includeMixins, includeDash, includeMenus,
         hideOrphans, edgeKinds, nodeKinds, focusId, focusDepth,
     ]);
+
+    // M3: экспорт зависимостей графа (все рёбра текущего фильтра).
+    const exportRows = useMemo(() => {
+        if (!graph) return [];
+        const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+        return graph.edges.map((e) => {
+            const s = byId.get(e.source);
+            const t = byId.get(e.target);
+            return {
+                source: s ? `${s.domainId}/${s.viewId}` : e.source,
+                target: t ? `${t.domainId}/${t.viewId}` : e.target,
+                kind: e.kind,
+                label: e.label || "",
+                crossDomain: e.isCrossDomain ? "да" : "",
+                detail: e.detail || "",
+            };
+        });
+    }, [graph]);
 
     // Base RF nodes
     const baseRfNodes = useMemo(() => {
@@ -834,20 +796,19 @@ export function ViewGraphModal() {
     );
 
     const exportPNG = useCallback(async () => {
-        const el = document.querySelector(".view-graph-flow") as HTMLElement | null;
-        if (!el) return;
         try {
-            const mod: any = await import("https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm" as any);
-            const toPng = mod.toPng ?? mod.default?.toPng;
-            if (typeof toPng !== "function") throw new Error("toPng not found");
-            const bg = getComputedStyle(document.documentElement).getPropertyValue("--graph-bg").trim() || "#0a0e1a";
-            const dataUrl = await toPng(el, { backgroundColor: bg, pixelRatio: 2 });
-            const a = document.createElement("a");
-            a.href = dataUrl;
-            a.download = `view-graph-${Date.now()}.png`;
-            a.click();
+            await exportFlowImage(".view-graph-flow", "png", "view-graph");
         } catch (e: any) {
             useGraphStore.getState().showSnackbar("PNG: " + (e?.message || String(e)));
+        }
+    }, []);
+
+    // M12: SVG-экспорт (вектор, для документации).
+    const exportSVG = useCallback(async () => {
+        try {
+            await exportFlowImage(".view-graph-flow", "svg", "view-graph");
+        } catch (e: any) {
+            useGraphStore.getState().showSnackbar("SVG: " + (e?.message || String(e)));
         }
     }, []);
 
@@ -1127,6 +1088,19 @@ export function ViewGraphModal() {
                                             <MIcon name="route" size="sm" />
                                             {pathMode !== "none" || pathResult ? "Отменить путь" : "Найти путь"}
                                         </button>
+                                        <ExportMenu
+                                            rows={exportRows}
+                                            columns={[
+                                                { key: "source", label: "Источник" },
+                                                { key: "target", label: "Цель" },
+                                                { key: "kind", label: "Вид связи" },
+                                                { key: "label", label: "Метка" },
+                                                { key: "crossDomain", label: "Кросс-домен" },
+                                                { key: "detail", label: "Детали" },
+                                            ]}
+                                            filename="view-graph"
+                                            title="Граф зависимостей views"
+                                        />
                                     </div>
 
                                     {/* === TOOLBAR row 2 === */}
@@ -1221,6 +1195,9 @@ export function ViewGraphModal() {
                                         </label>
                                         <button className="btn btn--icon btn--small" onClick={exportPNG} title="PNG">
                                             <MIcon name="image" size="sm" />
+                                        </button>
+                                        <button className="btn btn--icon btn--small" onClick={exportSVG} title="SVG (вектор)">
+                                            <MIcon name="gesture" size="sm" />
                                         </button>
                                         <button className="btn btn--icon btn--small" onClick={exportDot} title="Graphviz DOT">
                                             <MIcon name="account_tree" size="sm" />

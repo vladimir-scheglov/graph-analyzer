@@ -20,6 +20,7 @@ import { useHelpEscape } from "../../hooks/useHelpEscape";
 import { openFileInEditor } from "../../lib/open-file";
 import type { LintReport } from "../../../shared/lint-types";
 import { alertDialog } from "../../lib/dialogs";
+import { ExportMenu } from "./analysis-ui";
 
 // ============ Константы ============
 
@@ -104,6 +105,8 @@ function IssueCard({
     onAction: (action: IssueAction) => void;
 }) {
     const severityClass = "mv-issue--" + issue.severity;
+    // M18: samples больше не обрезаны в lib — раскрываем по кнопке.
+    const [samplesExpanded, setSamplesExpanded] = useState(false);
 
     // Парсим samples на кликабельные / не-кликабельные
     const parsedSamples = useMemo(
@@ -151,7 +154,7 @@ function IssueCard({
                                 )
                             </div>
                             <div className="mv-issue__samples">
-                                {parsedSamples.map((s, i) => {
+                                {(samplesExpanded ? parsedSamples : parsedSamples.slice(0, 30)).map((s, i) => {
                                     if (s.isFqid) {
                                         return (
                                             <button
@@ -187,6 +190,15 @@ function IssueCard({
                                     );
                                 })}
                             </div>
+                            {parsedSamples.length > 30 && (
+                                <button
+                                    className="btn btn--small"
+                                    style={{ marginTop: 6 }}
+                                    onClick={() => setSamplesExpanded((v) => !v)}
+                                >
+                                    {samplesExpanded ? "Свернуть" : `Показать все ${parsedSamples.length}`}
+                                </button>
+                            )}
                         </div>
                     )}
 
@@ -309,11 +321,20 @@ export function ModelValidationModal() {
     );
     const [query, setQuery] = useState("");
     const [groupMode, setGroupMode] = useState<GroupMode>("category");
+    // M18: фильтр по затронутому домену.
+    const [domainFilter, setDomainFilter] = useState<string>("");
 
     const summary = useMemo(
         () => (index ? summarizeValidation(index.stats, index.orphans, index) : null),
         [index],
     );
+
+    const issueDomains = useMemo(() => {
+        const s = new Set<string>();
+        for (const i of summary?.issues || [])
+            for (const d of i.affectedDomains) s.add(d);
+        return Array.from(s).sort();
+    }, [summary]);
 
     const toggle = (title: string) => {
         setExpanded((prev) => {
@@ -402,6 +423,11 @@ export function ModelValidationModal() {
         if (categoryFilter !== "all") {
             issues = issues.filter((i) => i.category === categoryFilter);
         }
+        if (domainFilter) {
+            issues = issues.filter((i) =>
+                i.affectedDomains.includes(domainFilter),
+            );
+        }
 
         const q = query.trim().toLowerCase();
         if (q) {
@@ -418,7 +444,7 @@ export function ModelValidationModal() {
             if (b.impact !== a.impact) return b.impact - a.impact;
             return b.count - a.count;
         });
-    }, [summary, severityFilter, categoryFilter, query]);
+    }, [summary, severityFilter, categoryFilter, domainFilter, query]);
 
     // ── Группировка ──
     const grouped = useMemo(() => {
@@ -940,6 +966,43 @@ export function ModelValidationModal() {
                                             <option value="category">По категории</option>
                                             <option value="severity">По severity</option>
                                         </select>
+
+                                        {issueDomains.length > 0 && (
+                                            <select
+                                                className="mv-select"
+                                                value={domainFilter}
+                                                onChange={(e) => setDomainFilter(e.target.value)}
+                                                title="Фильтр по затронутому домену"
+                                            >
+                                                <option value="">Все домены</option>
+                                                {issueDomains.map((d) => (
+                                                    <option key={d} value={d}>{d}</option>
+                                                ))}
+                                            </select>
+                                        )}
+
+                                        <ExportMenu
+                                            rows={filteredIssues.map((i) => ({
+                                                category: i.category,
+                                                severity: i.severity,
+                                                title: i.title,
+                                                count: i.count,
+                                                impact: i.impact,
+                                                description: i.description,
+                                                hint: i.hint,
+                                            }))}
+                                            columns={[
+                                                { key: "category", label: "Категория" },
+                                                { key: "severity", label: "Severity" },
+                                                { key: "title", label: "Проблема" },
+                                                { key: "count", label: "Кол-во" },
+                                                { key: "impact", label: "Impact" },
+                                                { key: "description", label: "Описание" },
+                                                { key: "hint", label: "Подсказка" },
+                                            ]}
+                                            filename="model-validation"
+                                            title="Валидация модели"
+                                        />
                                     </div>
                                 </div>
 

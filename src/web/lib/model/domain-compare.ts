@@ -62,6 +62,57 @@ export interface DomainCompareResult {
     attributeDiff: number;
     commonEntities: number;
   };
+
+  /** M21: сравнение прочих секций (только в A / только в B / общие). */
+  sections: SectionDiff[];
+}
+
+export interface SectionDiff {
+  section: string;
+  label: string;
+  onlyInA: string[];
+  onlyInB: string[];
+  common: number;
+}
+
+const SECTION_SOURCES: Array<{
+  section: string;
+  label: string;
+  pick: (index: ModelIndex) => Array<{ id: string; domainId: string }>;
+}> = [
+  { section: "linkages", label: "Связи", pick: (i) => i.entityLinkages },
+  { section: "dataTypes", label: "Типы данных", pick: (i) => i.dataTypes },
+  { section: "sequences", label: "Последовательности", pick: (i) => i.sequences },
+  { section: "mixins", label: "Примеси", pick: (i) => i.mixins },
+  { section: "dataRules", label: "Правила данных", pick: (i) => i.dataRules },
+  { section: "uiRules", label: "UI-правила", pick: (i) => i.uiRules },
+  { section: "uiPresets", label: "UI-пресеты", pick: (i) => i.uiPresets },
+  { section: "actions", label: "Действия", pick: (i) => i.actions },
+  { section: "trees", label: "Деревья", pick: (i) => i.trees },
+  { section: "transitiveLinkages", label: "Транзитивные связи", pick: (i) => i.transitiveLinkages },
+  { section: "menus", label: "Меню", pick: (i) => i.menus },
+  { section: "views", label: "Представления", pick: (i) => i.genericSections?.views || [] },
+  { section: "widgets", label: "Виджеты", pick: (i) => i.genericSections?.widgets || [] },
+];
+
+function compareSection(
+  items: Array<{ id: string; domainId: string }>,
+  domainAId: string,
+  domainBId: string,
+  section: string,
+  label: string,
+): SectionDiff {
+  const a = items.filter((x) => x.domainId === domainAId).map((x) => x.id);
+  const b = items.filter((x) => x.domainId === domainBId).map((x) => x.id);
+  const setA = new Set(a);
+  const setB = new Set(b);
+  return {
+    section,
+    label,
+    onlyInA: a.filter((id) => !setB.has(id)).sort(),
+    onlyInB: b.filter((id) => !setA.has(id)).sort(),
+    common: a.filter((id) => setB.has(id)).length,
+  };
 }
 
 function buildDomainSide(index: ModelIndex, domainId: string): DomainSide {
@@ -196,5 +247,8 @@ export function compareDomains(
       attributeDiff,
       commonEntities: shared.length,
     },
+    sections: SECTION_SOURCES.map((s) =>
+      compareSection(s.pick(index), domainAId, domainBId, s.section, s.label),
+    ).filter((s) => s.onlyInA.length > 0 || s.onlyInB.length > 0 || s.common > 0),
   };
 }

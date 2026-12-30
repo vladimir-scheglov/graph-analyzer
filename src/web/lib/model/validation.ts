@@ -167,7 +167,7 @@ export function summarizeValidation(
       description:
         "Сущности наследуют друг друга по кругу — это ломает логику наследования и блокирует публикацию.",
       hint: "Разорвите цепочку — уберите один из inherits.",
-      samples: stats.circularInheritance.slice(0, 30),
+      samples: stats.circularInheritance,
       impact: 10,
       actionKinds: ["lint", "catalog"],
     });
@@ -189,9 +189,7 @@ export function summarizeValidation(
           .map(([k, n]) => `${k} (${n})`)
           .join(", "),
       hint: "Проверьте FQID и опечатки в id сущностей.",
-      samples: stats.unknownReferences
-        .map((r) => `${r.from} → ${r.ref}`)
-        .slice(0, 30),
+      samples: stats.unknownReferences.map((r) => `${r.from} → ${r.ref}`),
       impact: 9,
       actionKinds: ["lint"],
     });
@@ -243,7 +241,7 @@ export function summarizeValidation(
       description:
         "Ни на кого не ссылаются и никто не ссылается — вероятно, мёртвый код или незаконченная фича.",
       hint: "Проверьте: может, сущность реально не нужна или просто не подключена к views.",
-      samples: stats.orphanEntities.slice(0, 30),
+      samples: stats.orphanEntities,
       impact: 5,
       actionKinds: ["catalog", "schema"],
     });
@@ -258,7 +256,7 @@ export function summarizeValidation(
       description:
         "Определены, но не упомянуты ни в views, ни в dataRules — потенциально мёртвый код.",
       hint: "Если атрибут реально нужен — добавьте виджет или правило данных; иначе удалите его.",
-      samples: stats.attributesWithoutViews.slice(0, 30).map((a) => a.key),
+      samples: stats.attributesWithoutViews.map((a) => a.key),
       impact: 4,
       actionKinds: ["catalog", "lint"],
     });

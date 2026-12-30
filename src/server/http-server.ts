@@ -7,6 +7,7 @@ import type {
   RemoteInfo,
 } from "../shared/types";
 import { DomainAnalyzer } from "../core/analyzer/DomainAnalyzer";
+import { scanDirectory } from "../core/analyzer/scanner";
 import { ValidationContext } from "../core/validation/validate";
 import { renderHTML } from "./html-template";
 import {
@@ -36,6 +37,8 @@ import {
   handleModelRequest,
   handleModelSummary,
   handleModelDiff,
+  handleModelSnapshots,
+  handleModelDiffRange,
   handleModelLive,
   getModelIndexCached,
   setModelIndexStale,
@@ -71,6 +74,7 @@ import {
   handleToggleDomainStatus,
 } from "./routes/domain";
 import { handleYamlSearch } from "./routes/yaml-search";
+import { spawn } from "child_process";
 
 export interface StartServerOptions {
   port: number;
@@ -80,6 +84,29 @@ export interface StartServerOptions {
   credentials: RemoteCredentials | null;
   refreshCommand: string | null;
   mode: "local" | "hybrid" | "remote";
+  /** Интерфейс биндинга. По умолчанию 127.0.0.1 — локальный инструмент без
+   * аутентификации не должен слушать все интерфейсы. Для LAN: DOMNA_HOST или opts.host. */
+  host?: string;
+  /** Автооткрытие браузера при старте (по умолчанию включено; --no-open / DOMNA_NO_OPEN=1). */
+  openBrowser?: boolean;
+}
+
+/** Открывает URL в браузере по умолчанию (best-effort, без ожидания). */
+function openInBrowser(url: string): void {
+  try {
+    const cmd =
+      process.platform === "darwin"
+        ? "open"
+        : process.platform === "win32"
+          ? "cmd"
+          : "xdg-open";
+    const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+    const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
+    child.on("error", () => {});
+    child.unref();
+  } catch {
+    /* best-effort */
+  }
 }
 
 /** Блокировка параллельных обновлений кеша. */
@@ -105,11 +132,11 @@ const rebuildState: RebuildState = {
   inFlight: 0,
 };
 
-/** Хэш структуры: id домена + version + mtime файлов. */
-function hashRawDomains(
-  rawDomains: RawDomainEntry[],
-  analyzer: DomainAnalyzer,
-): string {
+/**
+ * P4: дешёвый хэш скана директории (path + mtime + size) — считается ДО
+ * analyse(), чтобы при отсутствии изменений вообще не парсить YAML.
+ */
+function hashFiles(rootDir: string): string {
   let h = 2166136261;
   const mix = (s: string): void => {
     for (let i = 0; i < s.length; i++) {
@@ -117,19 +144,72 @@ function hashRawDomains(
       h = Math.imul(h, 16777619);
     }
   };
-  for (const d of rawDomains) {
-    const domain = analyzer.getDomainsMap().get(d.id);
-    let mtime = 0;
-    if (domain?.filePath) {
-      try {
-        mtime = fs.statSync(domain.filePath).mtimeMs;
-      } catch {
-        /* ignore */
-      }
+  for (const f of scanDirectory(rootDir)) {
+    try {
+      const st = fs.statSync(f);
+      mix(`${f}:${st.mtimeMs}:${st.size}`);
+    } catch {
+      mix(f);
     }
-    mix(`${d.id}:${d.version}:${mtime}`);
   }
   return (h >>> 0).toString(16);
+}
+
+// P4: кэш статики по (mtime, size) + ETag/304 — бандл не перечитывается
+// с диска на каждый GET.
+interface StaticEntry {
+  mtimeMs: number;
+  size: number;
+  content: Buffer;
+  etag: string;
+}
+const staticCache = new Map<string, StaticEntry>();
+
+function serveStatic(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  filePath: string,
+  contentType: string,
+  notFoundBody: string,
+  cacheControl = "no-cache",
+): void {
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(filePath);
+  } catch {
+    res.writeHead(404);
+    res.end(notFoundBody);
+    return;
+  }
+  let entry = staticCache.get(filePath);
+  if (!entry || entry.mtimeMs !== st.mtimeMs || entry.size !== st.size) {
+    try {
+      const content = fs.readFileSync(filePath);
+      entry = {
+        mtimeMs: st.mtimeMs,
+        size: st.size,
+        content,
+        etag: `"${st.mtimeMs.toString(16)}-${st.size.toString(16)}"`,
+      };
+      if (staticCache.size >= 128) staticCache.clear();
+      staticCache.set(filePath, entry);
+    } catch {
+      res.writeHead(404);
+      res.end(notFoundBody);
+      return;
+    }
+  }
+  if (req.headers["if-none-match"] === entry.etag) {
+    res.writeHead(304, { ETag: entry.etag, "Cache-Control": cacheControl });
+    res.end();
+    return;
+  }
+  res.writeHead(200, {
+    "Content-Type": contentType,
+    "Cache-Control": cacheControl,
+    ETag: entry.etag,
+  });
+  res.end(entry.content);
 }
 
 /**
@@ -160,29 +240,34 @@ function scheduleRebuild(
   }, debounceMs);
 }
 
-/** Синхронная часть rebuild. Блокирует event loop, поэтому только в фоне. */
+/** Синхронная часть rebuild (light). Вызывается из debounce/setImmediate. */
 function runRebuildNow(analyzer: DomainAnalyzer, rootDir: string): void {
   rebuildState.inFlight++;
   const startedAt = Date.now();
   try {
-    analyzer.reset();
-    (analyzer as any).__graphData = analyzer.analyze();
-
-    const rawDomains = analyzer.getRawDomainsForModelIndex();
-    const hash = hashRawDomains(rawDomains, analyzer);
-
-    if (hash === rebuildState.lastHash && getModelIndexCached()) {
-      console.log("[rebuild] skip — unchanged", {
-        elapsedMs: Date.now() - startedAt,
-      });
+    // P4: skip-if-unchanged ДО analyse() — дешёвый хэш скана (mtime/size),
+    // YAML не парсится вообще, если файлы не менялись.
+    const preHash = hashFiles(rootDir);
+    if (
+      preHash === rebuildState.lastHash &&
+      getModelIndexCached() &&
+      (analyzer as any).__graphData
+    ) {
       rebuildState.stale = false;
       rebuildState.inFlight--;
       return;
     }
 
-    // Строим "частичный" index — без lint/sonar/martin/pii.
-    // ensureFullIndex() досчитает их лениво на первом /api/model.
-    const newIndex = buildModelIndex(rawDomains);
+    analyzer.reset();
+    (analyzer as any).__graphData = analyzer.analyze();
+
+    const rawDomains = analyzer.getRawDomainsForModelIndex();
+
+    // P1: light-index — только структура, без lint/sonar/martin/pii/usage.
+    // Прежде здесь строился ПОЛНЫЙ индекс на каждое сохранение (секунды
+    // блокировки event loop). Тяжёлые слои досчитает ensureFullIndex()
+    // лениво на первом /api/model (аналитика), переиспользуя структуру.
+    const newIndex = buildModelIndex(rawDomains, { light: true });
     setModelIndexStale(newIndex, rawDomains);
 
     try {
@@ -193,10 +278,10 @@ function runRebuildNow(analyzer: DomainAnalyzer, rootDir: string): void {
       console.warn("[rebuild] snapshot/diff failed:", e);
     }
 
-    rebuildState.lastHash = hash;
+    rebuildState.lastHash = preHash;
     rebuildState.stale = true;
     console.log(
-      `[rebuild] done: ${rawDomains.length} domains, ${Date.now() - startedAt}ms (lint — lazy)`,
+      `[rebuild] done: ${rawDomains.length} domains, ${Date.now() - startedAt}ms (light, lint — lazy)`,
     );
   } catch (e: any) {
     console.warn("[rebuild] failed:", e);
@@ -316,50 +401,6 @@ async function handleRefreshCache(
   } finally {
     refreshing = false;
   }
-}
-
-// Глобально:
-let domainBuildCache: Map<
-  string,
-  ReturnType<typeof buildModelIndex>["domains"][number] & {
-    entities: any[];
-    linkages: any[];
-  }
-> | null = null;
-
-function incrementalRebuild(
-  rootDir: string,
-  analyzer: DomainAnalyzer,
-  previousIndex: ReturnType<typeof buildModelIndex> | null,
-  changedDomainId: string,
-): ReturnType<typeof buildModelIndex> {
-  const rawDomains = analyzer.getRawDomainsForModelIndex();
-
-  if (!previousIndex) {
-    return buildModelIndex(rawDomains);
-  }
-
-  // Если доменов мало (< 30) или это первый rebuild — полный rebuild
-  if (rawDomains.length < 30) {
-    return buildModelIndex(rawDomains);
-  }
-
-  // Проверяем, действительно ли изменился только один домен
-  const previousCount = previousIndex.domains.length;
-  const currentCount = rawDomains.length;
-  const domainChanged =
-    previousCount !== currentCount ||
-    rawDomains.some((d) => !previousIndex.domains.find((pd) => pd.id === d.id));
-
-  if (domainChanged) {
-    // Домены добавлялись/удалялись — полный rebuild
-    return buildModelIndex(rawDomains);
-  }
-
-  // Полная пересборка через buildModelIndex всё равно делается — но кэшируем
-  // entitiesByFqid, children, attributesByNormalizedName для unchanged доменов.
-  // Это упрощённая версия: без накладных расходов на кэш-инвалидацию.
-  return buildModelIndex(rawDomains);
 }
 
 export function startServer(opts: StartServerOptions): http.Server {
@@ -492,47 +533,47 @@ export function startServer(opts: StartServerOptions): http.Server {
       });
       res.end(renderHTML(graphData, state.remoteInfo, state.refreshCommand));
     } else if (url === "/web.bundle.js") {
-      try {
-        const content = fs.readFileSync(
-          path.join(__dirname, "..", "..", "dist", "web.bundle.js"),
-        );
-        res.writeHead(200, {
-          "Content-Type": "application/javascript; charset=utf-8",
-          "Cache-Control": "no-cache",
-        });
-        res.end(content);
-      } catch {
-        res.writeHead(404);
-        res.end("// Bundle not built. Run: npm run build:web");
-      }
+      serveStatic(req, res, path.join(__dirname, "..", "..", "dist", "web.bundle.js"),
+        "application/javascript; charset=utf-8", "// Bundle not built. Run: npm run build:web");
     } else if (url === "/marker-worker.js") {
-      try {
-        const content = fs.readFileSync(
-          path.join(__dirname, "..", "..", "dist", "marker-worker.js"),
-        );
-        res.writeHead(200, {
-          "Content-Type": "application/javascript; charset=utf-8",
-          "Cache-Control": "no-cache",
-        });
-        res.end(content);
-      } catch {
-        res.writeHead(404);
-        res.end("// Worker not built. Run: npm run build:web");
-      }
+      serveStatic(req, res, path.join(__dirname, "..", "..", "dist", "marker-worker.js"),
+        "application/javascript; charset=utf-8", "// Worker not built. Run: npm run build:web");
     } else if (url === "/web.bundle.css") {
-      try {
-        const content = fs.readFileSync(
-          path.join(__dirname, "..", "..", "dist", "web.bundle.css"),
-        );
-        res.writeHead(200, {
-          "Content-Type": "text/css; charset=utf-8",
-          "Cache-Control": "no-cache",
-        });
-        res.end(content);
-      } catch {
-        res.writeHead(404);
-        res.end("/* CSS not built */");
+      serveStatic(req, res, path.join(__dirname, "..", "..", "dist", "web.bundle.css"),
+        "text/css; charset=utf-8", "/* CSS not built */");
+    } else if (url.startsWith("/chunks/") && url.endsWith(".js")) {
+      // Ленивые чанки модалок (code splitting). basename — защита от traversal.
+      const name = path.basename(url);
+      serveStatic(req, res, path.join(__dirname, "..", "..", "dist", "chunks", name),
+        "application/javascript; charset=utf-8", "// Chunk not found. Run: npm run build:web");
+    } else if (url === "/reactflow.css") {
+      serveStatic(req, res, path.join(__dirname, "..", "..", "dist", "reactflow.css"),
+        "text/css; charset=utf-8", "/* reactflow.css not built */");
+    } else if (url.startsWith("/monaco/") || url.startsWith("/fonts/")) {
+      // Локальные Monaco (min/vs) и шрифты — вендорены вместо CDN.
+      const isMonaco = url.startsWith("/monaco/");
+      const prefix = isMonaco ? "/monaco/" : "/fonts/";
+      const baseDir = path.join(
+        __dirname, "..", "..", "dist", isMonaco ? "monaco" : "fonts",
+      );
+      const filePath = path.resolve(baseDir, url.slice(prefix.length));
+      if (!filePath.startsWith(baseDir + path.sep)) {
+        res.writeHead(403);
+        res.end("Forbidden");
+        return;
       }
+      const ext = path.extname(filePath).toLowerCase();
+      const mime: Record<string, string> = {
+        ".js": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".json": "application/json; charset=utf-8",
+        ".ttf": "font/ttf",
+        ".woff": "font/woff",
+        ".woff2": "font/woff2",
+        ".svg": "image/svg+xml",
+      };
+      serveStatic(req, res, filePath, mime[ext] ?? "application/octet-stream",
+        "Not found. Run: npm run build:web", "public, max-age=86400");
     } else if (url === "/user-guide") {
       handleUserGuide(req, res);
     } else if (url === "/favicon.ico") {
@@ -687,8 +728,14 @@ export function startServer(opts: StartServerOptions): http.Server {
       handleModelRequest(req, res);
     } else if (url === "/api/model/summary" && req.method === "GET") {
       handleModelSummary(res);
-    } else if (url === "/api/model/diff" && req.method === "GET") {
-      handleModelDiff(res);
+    } else if (url.split("?")[0] === "/api/model/diff" && req.method === "GET") {
+      const params = new URL(url, "http://localhost").searchParams;
+      const from = params.get("from");
+      const to = params.get("to") || "current";
+      if (from) handleModelDiffRange(res, rootDir, from, to);
+      else handleModelDiff(res);
+    } else if (url === "/api/model/snapshots" && req.method === "GET") {
+      handleModelSnapshots(res, rootDir);
     } else if (url === "/api/model/live" && req.method === "POST") {
       handleModelLive(req, res);
     } else if (url.startsWith("/api/check-outdated") && req.method === "GET") {
@@ -899,9 +946,19 @@ export function startServer(opts: StartServerOptions): http.Server {
     process.exit(1);
   }
 
-  server.listen(port, () => {
+  const host = opts.host ?? process.env.DOMNA_HOST ?? "127.0.0.1";
+  server.listen(port, host, () => {
     const graphData = (analyzer as any).__graphData;
-    console.log(`\n🚀 Domains Analyzer: http://localhost:${port}`);
+    const displayHost = host === "0.0.0.0" || host === "::" ? "localhost" : host;
+    const appUrl = `http://${displayHost}:${port}`;
+    console.log(`\n🚀 Domains Analyzer: ${appUrl}`);
+    const shouldOpen =
+      opts.openBrowser ??
+      (!process.argv.includes("--no-open") && process.env.DOMNA_NO_OPEN !== "1");
+    if (shouldOpen) openInBrowser(appUrl);
+    if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1") {
+      console.log(`   ⚠️  Сервер слушает ${host} и доступен из сети без аутентификации.`);
+    }
     if (graphData) {
       console.log(`   Domains: ${graphData.domainCount}`);
       console.log(`   Links: ${graphData.linkCount}`);
@@ -909,6 +966,21 @@ export function startServer(opts: StartServerOptions): http.Server {
       console.log(`   Broken: ${graphData.brokenCount}\n`);
     }
   });
+
+  // №60: graceful shutdown — закрываем listener, отменяем валидацию,
+  // даём активным записям завершиться; SSE не дают close завершиться —
+  // принудительный выход через 3 с.
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`\n${signal}: завершение работы...`);
+    if (state.validation?.state) state.validation.state.cancelled = true;
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
+  process.once("SIGINT", () => shutdown("SIGINT"));
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
 
   return server;
 }

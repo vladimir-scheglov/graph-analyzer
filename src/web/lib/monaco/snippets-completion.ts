@@ -1,4 +1,4 @@
-import { SNIPPETS } from "./monaco-providers";
+import { getEffectiveSnippets } from "./snippets-store";
 
 let registered = false;
 
@@ -59,7 +59,93 @@ const PATH_TO_CONTEXT: Record<string, string> = {
   accessRules: "accessRule",
   permissions: "permission",
   localizations: "localization",
+  "localizations.keys": "localizationKey",
+  "views.table": "viewTable",
+  "views.table.columns": "viewTableColumn",
+  "dataTypes.view": "dataTypeView",
+  "views.views.tabs": "inheritSettings",
+  "views.views.menu": "inheritSettings",
+  "views.views.actionPanel": "inheritSettings",
+  "views.groups.components": "inheritSettings",
 };
+
+/**
+ * Контексты уровня полей элемента (indent элемента + 2): когда курсор
+ * стоит не на уровне элемента списка, а среди его полей (`table:` у
+ * представления, `nameFrom:` у связи, `view:` у типа данных…).
+ */
+const PATH_TO_FIELDS: Record<string, string> = {
+  entities: "entity",
+  views: "viewFields",
+  "views.views": "viewNestedFields",
+  linkages: "linkageFields",
+  actions: "actionFields",
+  dataTypes: "dataTypeFields",
+  dataRules: "dataRuleFields",
+};
+
+/** Русские названия контекстов — для панели «Сниппеты» и подсказок. */
+export const CONTEXT_LABELS: Record<string, string> = {
+  entityList: "Сущности",
+  entity: "Поля сущности",
+  attribute: "Атрибуты",
+  attributeConstraint: "Ограничения атрибута",
+  linkageList: "Связи",
+  linkage: "Связи",
+  linkageFields: "Поля связи",
+  linkageAttribute: "Атрибуты связи",
+  viewList: "Представления",
+  view: "Представления",
+  viewFields: "Поля представления",
+  viewTable: "Таблица представления",
+  viewTableColumn: "Колонки таблицы",
+  viewNested: "Внутренние представления",
+  viewNestedFields: "Поля внутреннего представления",
+  widget: "Виджеты",
+  group: "Группы",
+  dataTypeList: "Типы данных",
+  dataType: "Типы данных",
+  dataTypeFields: "Поля типа данных",
+  dataTypeView: "Цвета типа данных",
+  enumValue: "Значения Enum",
+  workflowStatus: "Статусы Workflow",
+  transition: "Переходы Workflow",
+  actionList: "Действия",
+  action: "Действия",
+  actionFields: "Поля действия",
+  dataRuleList: "Правила данных",
+  dataRule: "Правила данных",
+  dataRuleFields: "Поля правила данных",
+  sequenceList: "Последовательности",
+  sequence: "Последовательности",
+  treeList: "Деревья",
+  tree: "Деревья",
+  transitiveLinkageList: "Транзитивные связи",
+  transitiveLinkage: "Транзитивные связи",
+  transitiveJoin: "Узлы joins",
+  mixinList: "Примеси",
+  mixin: "Примеси",
+  uiRuleList: "UI-правила",
+  uiRule: "UI-правила",
+  uiPresetList: "UI-пресеты",
+  uiPreset: "UI-пресеты",
+  menuRootList: "Меню",
+  menuRoot: "Меню",
+  menuItem: "Элементы меню",
+  mediaList: "Медиа",
+  media: "Медиа",
+  accessRule: "Права доступа",
+  permission: "Разрешения",
+  localization: "Локализации",
+  localizationKey: "Ключи перевода",
+  counterColorPattern: "Цвета Counter",
+  inheritSettings: "Наследование / компоненты",
+  rql: "RQL",
+};
+
+export function contextLabel(context: string): string {
+  return CONTEXT_LABELS[context] || context;
+}
 
 function isInsideRql(model: any, position: any): boolean {
   const line = position.lineNumber;
@@ -216,9 +302,11 @@ export function detectSnippetContext(
     return { context: ctx, indent: " ".repeat(lineIndent) };
   }
 
-  // Уровень полей верхнеуровневой сущности (`name`, `description`, `label`, …)
-  if (path === "entities" && lineIndent === expectedItemIndent + 2) {
-    return { context: "entity", indent: " ".repeat(lineIndent) };
+  // Уровень полей элемента (`name`/`label` у сущности, `table:` у
+  // представления, `nameFrom:` у связи, `view:` у типа данных…)
+  if (lineIndent === expectedItemIndent + 2) {
+    const ctx = PATH_TO_FIELDS[path];
+    if (ctx) return { context: ctx, indent: " ".repeat(lineIndent) };
   }
 
   return null;
@@ -243,7 +331,7 @@ export function registerSnippetsCompletion(monaco: any) {
           endColumn: word.endColumn,
         };
 
-        const suggestions = SNIPPETS.filter(
+        const suggestions = getEffectiveSnippets().filter(
           (sn) =>
             Array.isArray(sn.contexts) && sn.contexts.includes(hit.context),
         ).map((sn) => ({
@@ -268,7 +356,7 @@ export function registerSnippetsCompletion(monaco: any) {
   });
 }
 
-function prepareSnippetInsert(body: string, indent: string): string {
+export function prepareSnippetInsert(body: string, indent: string): string {
   return body
     .replace(/^\n+/, "")
     .replace(/\n+$/, "")

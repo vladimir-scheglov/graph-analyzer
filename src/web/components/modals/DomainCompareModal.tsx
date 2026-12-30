@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useGraphStore } from '../../state/useGraphStore';
 import { useModelIndex } from '../../hooks/useModelIndex';
-import { useNavigation } from '../../hooks/useNavigation';
 import { MIcon } from '../common/MIcon';
 import { DomainCombobox } from '../common/DomainCombobox';
 import { compareDomains } from '../../lib/model/domain-compare';
+import { ExportMenu } from './analysis-ui';
 
 export function DomainCompareModal() {
     const { index, loading, error } = useModelIndex();
-    const { goto } = useNavigation();
 
     const open = useGraphStore((s) => s.domainCompareOpen);
 
@@ -39,6 +38,57 @@ export function DomainCompareModal() {
         if (!index || !domainA || !domainB || domainA === domainB) return null;
         return compareDomains(index, domainA, domainB);
     }, [index, domainA, domainB]);
+
+    const sharedWithDiff = useMemo(
+        () =>
+            (result?.entities.shared || []).filter(
+                (s) =>
+                    s.attrsOnlyInA.length > 0 ||
+                    s.attrsOnlyInB.length > 0 ||
+                    s.attrsDifferentType.length > 0 ||
+                    s.inheritsChanged ||
+                    s.nameChanged,
+            ),
+        [result],
+    );
+
+    const swapDomains = () => {
+        setDomainA(domainB);
+        setDomainB(domainA);
+    };
+
+    const exportRows = useMemo(() => {
+        if (!result) return [];
+        const rows: Array<Record<string, any>> = [];
+        for (const e of result.entities.onlyInA)
+            rows.push({ entity: e.entityId, status: "Только в A", domainA: result.domainA.domainId, domainB: result.domainB.domainId, details: `${e.attributes.length} атр.` });
+        for (const e of result.entities.onlyInB)
+            rows.push({ entity: e.entityId, status: "Только в B", domainA: result.domainA.domainId, domainB: result.domainB.domainId, details: `${e.attributes.length} атр.` });
+        for (const s of sharedWithDiff) {
+            const details: string[] = [];
+            if (s.nameChanged) details.push("name изменилось");
+            if (s.inheritsChanged) details.push(`inherits: ${s.entityA.inherits || "—"} → ${s.entityB.inherits || "—"}`);
+            if (s.attrsOnlyInA.length) details.push(`только в A: ${s.attrsOnlyInA.join(", ")}`);
+            if (s.attrsOnlyInB.length) details.push(`только в B: ${s.attrsOnlyInB.join(", ")}`);
+            if (s.attrsDifferentType.length) details.push(`разные типы: ${s.attrsDifferentType.map((d) => `${d.id} (${d.typeA}→${d.typeB})`).join(", ")}`);
+            rows.push({ entity: s.entityA.entityId, status: "Различия", domainA: result.domainA.domainId, domainB: result.domainB.domainId, details: details.join("; ") });
+        }
+        for (const sec of result.sections) {
+            if (sec.onlyInA.length === 0 && sec.onlyInB.length === 0) continue;
+            rows.push({
+                entity: `[${sec.label}]`,
+                status: "Секция",
+                domainA: result.domainA.domainId,
+                domainB: result.domainB.domainId,
+                details: [
+                    sec.onlyInA.length ? `только в A: ${sec.onlyInA.join(", ")}` : "",
+                    sec.onlyInB.length ? `только в B: ${sec.onlyInB.join(", ")}` : "",
+                    `общих: ${sec.common}`,
+                ].filter(Boolean).join("; "),
+            });
+        }
+        return rows;
+    }, [result, sharedWithDiff]);
 
     const openEntity = (fqid: string) => {
         const st = useGraphStore.getState();
@@ -74,6 +124,12 @@ export function DomainCompareModal() {
                     </div>
                 )}
 
+                {error && (
+                    <div className="help-modal__body">
+                        <div style={{ color: 'var(--danger)' }}>Ошибка: {error}</div>
+                    </div>
+                )}
+
                 {index && (
                     <div className="help-modal__body help-modal__body--flush">
                         {/* Выбор доменов */}
@@ -87,9 +143,15 @@ export function DomainCompareModal() {
                                     placeholder="Выберите домен A..."
                                 />
                             </div>
-                            <div className="compare-selector__swap">
+                            <button
+                                type="button"
+                                className="compare-selector__swap"
+                                onClick={swapDomains}
+                                title="Поменять домены местами"
+                                disabled={!domainA && !domainB}
+                            >
                                 <MIcon name="compare_arrows" />
-                            </div>
+                            </button>
                             <div className="compare-selector">
                                 <div className="compare-selector__label">Домен B</div>
                                 <DomainCombobox
@@ -100,6 +162,23 @@ export function DomainCompareModal() {
                                 />
                             </div>
                         </div>
+
+                        {result && (
+                            <div className="analysis-toolbar-row">
+                                <ExportMenu
+                                    rows={exportRows}
+                                    columns={[
+                                        { key: "entity", label: "Сущность" },
+                                        { key: "status", label: "Статус" },
+                                        { key: "domainA", label: "Домен A" },
+                                        { key: "domainB", label: "Домен B" },
+                                        { key: "details", label: "Различия" },
+                                    ]}
+                                    filename="domain-compare"
+                                    title={`Сравнение: ${result.domainA.domainId} ↔ ${result.domainB.domainId}`}
+                                />
+                            </div>
+                        )}
 
                         {!domainA || !domainB ? (
                             <div className="compare-empty">Выберите два домена</div>
@@ -174,37 +253,12 @@ export function DomainCompareModal() {
                                 )}
 
                                 {/* Общие сущности с различиями */}
-                                {result.entities.shared.filter(
-                                    (s) =>
-                                        s.attrsOnlyInA.length > 0 ||
-                                        s.attrsOnlyInB.length > 0 ||
-                                        s.attrsDifferentType.length > 0 ||
-                                        s.inheritsChanged ||
-                                        s.nameChanged
-                                ).length > 0 && (
+                                {sharedWithDiff.length > 0 && (
                                         <div className="compare-section compare-section--shared">
                                             <div className="compare-section__title">
-                                                Общие сущности с различиями (
-                                                {result.entities.shared.filter(
-                                                    (s) =>
-                                                        s.attrsOnlyInA.length > 0 ||
-                                                        s.attrsOnlyInB.length > 0 ||
-                                                        s.attrsDifferentType.length > 0 ||
-                                                        s.inheritsChanged ||
-                                                        s.nameChanged
-                                                ).length}
-                                                )
+                                                Общие сущности с различиями ({sharedWithDiff.length})
                                             </div>
-                                            {result.entities.shared
-                                                .filter(
-                                                    (s) =>
-                                                        s.attrsOnlyInA.length > 0 ||
-                                                        s.attrsOnlyInB.length > 0 ||
-                                                        s.attrsDifferentType.length > 0 ||
-                                                        s.inheritsChanged ||
-                                                        s.nameChanged
-                                                )
-                                                .map((s) => (
+                                            {sharedWithDiff.map((s) => (
                                                     <div key={s.entityA.entityId} className="compare-shared-item">
                                                         <div className="compare-shared-item__head">
                                                             <code>{s.entityA.entityId}</code>
@@ -251,6 +305,43 @@ export function DomainCompareModal() {
                                         </div>
                                     )}
 
+                                {/* M21: прочие секции (связи, типы, правила, views…) */}
+                                {result.sections.length > 0 && (
+                                    <div className="compare-section">
+                                        <div className="compare-section__title">Прочие секции</div>
+                                        {result.sections.map((sec) => (
+                                            <div key={sec.section} className="compare-shared-item">
+                                                <div className="compare-shared-item__head">
+                                                    <code>{sec.label}</code>
+                                                    <span className="compare-change-badge">общих: {sec.common}</span>
+                                                    {sec.onlyInA.length > 0 && (
+                                                        <span className="compare-change-badge">только в A: {sec.onlyInA.length}</span>
+                                                    )}
+                                                    {sec.onlyInB.length > 0 && (
+                                                        <span className="compare-change-badge">только в B: {sec.onlyInB.length}</span>
+                                                    )}
+                                                </div>
+                                                {sec.onlyInA.length > 0 && (
+                                                    <div className="compare-attrs">
+                                                        <span className="compare-attrs__label">Только в A:</span>
+                                                        {sec.onlyInA.map((id) => (
+                                                            <code key={id} className="compare-attr compare-attr--a">{id}</code>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                                {sec.onlyInB.length > 0 && (
+                                                    <div className="compare-attrs">
+                                                        <span className="compare-attrs__label">Только в B:</span>
+                                                        {sec.onlyInB.map((id) => (
+                                                            <code key={id} className="compare-attr compare-attr--b">{id}</code>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
                                 {/* Если всё одинаково */}
                                 {result.entities.onlyInA.length === 0 &&
                                     result.entities.onlyInB.length === 0 &&
@@ -261,10 +352,13 @@ export function DomainCompareModal() {
                                             s.attrsDifferentType.length === 0 &&
                                             !s.inheritsChanged &&
                                             !s.nameChanged
+                                    ) &&
+                                    result.sections.every(
+                                        (s) => s.onlyInA.length === 0 && s.onlyInB.length === 0
                                     ) && (
                                         <div className="compare-empty">
                                             <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
-                                            Домены идентичны по структуре сущностей и атрибутов
+                                            Домены идентичны по структуре сущностей, атрибутов и секций
                                         </div>
                                     )}
                             </>

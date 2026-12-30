@@ -1,21 +1,27 @@
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { MIcon } from "../common/MIcon";
 import { buildCleanupReport, type CleanupItem } from "../../lib/model/model-cleanup";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
+import { openFileInEditor, captureModalReturn } from "../../lib/open-file";
 import {
     AnalysisShell, FilterGroup, useCollapsedGroups, Flag,
     SearchInput, DomainInput, EmptyState, MoreButton, useOpenYaml, copyToClipboard,
+    ExportMenu,
 } from "./analysis-ui";
 
-/** Извлечь цель перехода из строки сводки (FQID или домен). */
-function cleanupJump(detail: string): { fqid: string; domainId: string } | null {
-    const fq = detail.match(/[a-z0-9.-]+\/[A-Za-z0-9_-]+/i);
-    if (fq) return { fqid: fq[0], domainId: fq[0].split("/")[0] };
-    const dm = detail.match(/^[a-z0-9.-]+\.[a-z]{2,}/i);
-    if (dm) return { fqid: dm[0], domainId: dm[0] };
-    return null;
-}
+const PREFS_KEY = "dg-model-cleanup-prefs";
+
+/** M22: секция отчёта → таб конструктора и префикс ключа выделения. */
+const CONSTRUCTOR_MAP: Record<string, { tab: string; prefix: string }> = {
+    dataTypes: { tab: "dataTypes", prefix: "dataType:" },
+    sequences: { tab: "sequences", prefix: "sequence:" },
+    views: { tab: "views", prefix: "view:" },
+    actions: { tab: "actions", prefix: "action:" },
+    linkages: { tab: "linkages", prefix: "linkage:" },
+    uiPresets: { tab: "uiPresets", prefix: "uiPreset:" },
+};
 
 export function ModelCleanupModal() {
     const { index, loading, error } = useModelIndex();
@@ -24,14 +30,48 @@ export function ModelCleanupModal() {
     const close = () => setOpen(false);
     const openYaml = useOpenYaml(close);
 
+    // M22: открыть неиспользуемый элемент в конструкторе.
+    const openInConstructor = (it: CleanupItem) => {
+        const map = CONSTRUCTOR_MAP[it.section];
+        if (!map) return;
+        const st = useGraphStore.getState();
+        const node = st.nodes.find(
+            (n) => (n.data.domainId || "").toLowerCase() === it.domainId.toLowerCase(),
+        );
+        if (!node?.data.filePath) {
+            st.showSnackbar("Файл схемы не найден");
+            return;
+        }
+        captureModalReturn();
+        close();
+        st.setYamlViewerPendingConstructor({ tab: map.tab, key: `${map.prefix}${it.id}` });
+        openFileInEditor(node.data.filePath, it.fqid, it.domainId);
+    };
+
+    const prefs = useMemo(
+        () => loadModalPrefs(PREFS_KEY, {
+            domainQuery: "",
+            sections: [] as string[],
+            showIssues: true,
+        }),
+        [],
+    );
     const [query, setQuery] = useState("");
     const deferredQuery = useDeferredValue(query);
-    const [domainQuery, setDomainQuery] = useState("");
+    const [domainQuery, setDomainQuery] = useState(prefs.domainQuery);
     const deferredDomain = useDeferredValue(domainQuery);
-    const [sections, setSections] = useState<Set<string>>(new Set());
+    const [sections, setSections] = useState<Set<string>>(new Set(prefs.sections));
     const [limit, setLimit] = useState(300);
-    const [showIssues, setShowIssues] = useState(true);
+    const [showIssues, setShowIssues] = useState(prefs.showIssues);
     const { collapsed, toggle } = useCollapsedGroups();
+
+    useEffect(() => {
+        saveModalPrefs(PREFS_KEY, {
+            domainQuery,
+            sections: Array.from(sections),
+            showIssues,
+        });
+    }, [domainQuery, sections, showIssues]);
 
     const report = useMemo(() => (index ? buildCleanupReport(index) : null), [index]);
 
@@ -136,6 +176,25 @@ export function ModelCleanupModal() {
                                 >
                                     <MIcon name="description" size="sm" /> Markdown
                                 </button>
+                                <ExportMenu
+                                    rows={items.map((it) => ({
+                                        section: sectionLabel(it.section),
+                                        fqid: it.fqid,
+                                        id: it.id,
+                                        name: it.name || "",
+                                        domainId: it.domainId,
+                                        hint: it.hint,
+                                    }))}
+                                    columns={[
+                                        { key: "section", label: "Секция" },
+                                        { key: "fqid", label: "FQID" },
+                                        { key: "name", label: "Имя" },
+                                        { key: "domainId", label: "Домен" },
+                                        { key: "hint", label: "Подсказка" },
+                                    ]}
+                                    filename="model-cleanup"
+                                    title="Чистка модели — неиспользуемые элементы"
+                                />
                             </div>
                         </div>
                         <div className="attribute-hits">
@@ -149,22 +208,21 @@ export function ModelCleanupModal() {
                                                 <span className="help-modal__badge">{i.count}</span>
                                             </summary>
                                             <div className="cleanup-issue-card__body">
-                                                {i.details.slice(0, 50).map((d, k) => {
-                                                    const jump = cleanupJump(d);
-                                                    return jump ? (
+                                                {i.targets.slice(0, 50).map((t, k) =>
+                                                    t.fqid || t.domainId ? (
                                                         <button
                                                             key={k}
                                                             className="cleanup-issue-card__line cleanup-issue-card__line--link"
-                                                            title="Открыть в YAML"
-                                                            onClick={() => openYaml(jump.fqid, jump.domainId)}
+                                                            title={t.fqid ? `Открыть ${t.fqid} в YAML` : `Открыть схему ${t.domainId}`}
+                                                            onClick={() => openYaml(t.fqid || t.domainId!, t.domainId)}
                                                         >
-                                                            {d}
+                                                            {t.text}
                                                         </button>
                                                     ) : (
-                                                        <div key={k} className="cleanup-issue-card__line">{d}</div>
-                                                    );
-                                                })}
-                                                {i.details.length > 50 && <div className="cleanup-issue-card__line">…и ещё {i.details.length - 50}</div>}
+                                                        <div key={k} className="cleanup-issue-card__line">{t.text}</div>
+                                                    ),
+                                                )}
+                                                {i.targets.length > 50 && <div className="cleanup-issue-card__line">…и ещё {i.targets.length - 50}</div>}
                                             </div>
                                         </details>
                                     ))}
@@ -187,6 +245,9 @@ export function ModelCleanupModal() {
                                         <div className="lf-card__actions">
                                             <button className="btn btn--icon btn--small" title="Копировать FQID" onClick={() => copyToClipboard(it.fqid)}><MIcon name="content_copy" size="sm" /></button>
                                             <button className="btn btn--icon btn--small" title="Открыть в YAML" onClick={() => openYaml(it.fqid, it.domainId)}><MIcon name="code" size="sm" /></button>
+                                            {CONSTRUCTOR_MAP[it.section] && (
+                                                <button className="btn btn--icon btn--small" title="Открыть в конструкторе" onClick={() => openInConstructor(it)}><MIcon name="construction" size="sm" /></button>
+                                            )}
                                         </div>
                                     </div>
                                 </div>

@@ -13,6 +13,8 @@ export interface LineContext {
   entityId: string | null;
   /** Полная цепочка вложенности для хлебных крошек */
   breadcrumbs: BreadcrumbItem[];
+  /** Ключи контейнеров (секция + `key:` без значения) — путь для completion. */
+  containerPath: string[];
 }
 
 /** Тип `- id:` определяется по имени родительского ключа-контейнера */
@@ -83,9 +85,14 @@ export function buildLineContexts(text: string): Map<number, LineContext> {
 
     const save = () => {
       const breadcrumbs: BreadcrumbItem[] = [];
+      const containerPath: string[] = [];
       let entityId: string | null = null;
       for (const s of stack) {
-        if (s.type === "container") continue; // контейнеры не показываем в крошках
+        if (s.type === "container") {
+          containerPath.push(s.key);
+          continue; // контейнеры не показываем в крошках
+        }
+        if (s.type === "section") containerPath.push(s.key);
         breadcrumbs.push({ type: s.type, id: s.id, line: s.line });
         if (s.type === "entity" && entityId === null) entityId = s.id;
       }
@@ -95,7 +102,7 @@ export function buildLineContexts(text: string): Map<number, LineContext> {
       ) {
         entityId = ruleEntity;
       }
-      result.set(lineNum, { section, entityId, breadcrumbs });
+      result.set(lineNum, { section, entityId, breadcrumbs, containerPath });
     };
 
     if (!trimmed || trimmed.startsWith("#")) {

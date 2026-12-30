@@ -1,4 +1,6 @@
-import type { YamlDocument } from "../../yaml/document";
+import { isSeq } from "yaml";
+import { deleteSeqItem, type YamlDocument } from "../../yaml/document";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import { ANY, arr, itemIdError, str, uniqueId, type DtKind } from "./dt-model";
 
 /**
@@ -53,6 +55,45 @@ function put(doc: YamlDocument, path: Path, value: unknown): void {
   } else doc.set(path, value);
 }
 
+/** Перестановка узлов seq без потери комментариев; конвенция drag: to>from → to−1. */
+function moveNode(
+  doc: YamlDocument,
+  path: Path,
+  from: number,
+  to: number,
+): void {
+  const node = doc.getNode(path);
+  if (!isSeq(node)) return;
+  const len = node.items.length;
+  if (from < 0 || from >= len) return;
+  const [item] = node.items.splice(from, 1);
+  node.items.splice(
+    Math.max(0, Math.min(to > from ? to - 1 : to, node.items.length)),
+    0,
+    item,
+  );
+  noteStructuralMutation(doc, path);
+}
+
+/** Удаление элементов списка, не прошедших keep, с сохранением комментариев остальных. */
+function pruneList(
+  doc: YamlDocument,
+  path: Path,
+  keep: (item: any, index: number) => boolean,
+): void {
+  const list = arr(doc.get(path));
+  const kill: number[] = [];
+  list.forEach((x: any, i: number) => {
+    if (!keep(x, i)) kill.push(i);
+  });
+  if (!kill.length) return;
+  if (kill.length === list.length) {
+    put(doc, path, []);
+    return;
+  }
+  for (const i of kill.sort((a, b) => b - a)) deleteSeqItem(doc, path, i);
+}
+
 const fieldOf = (k: DtKind): string =>
   k === "Enum" ? "values" : k === "Workflow" ? "statuses" : "attributes";
 const listOf = (doc: YamlDocument, b: Path, f: string): any[] =>
@@ -74,57 +115,37 @@ function settle(doc: YamlDocument, b: Path): void {
     const known = new Set(ids);
     const initial = str(doc.get([...b, "initial"]));
     if (!initial || !known.has(initial)) put(doc, [...b, "initial"], ids[0]);
-    const finals = listOf(doc, b, "finals").map(str).filter(Boolean);
-    put(
-      doc,
-      [...b, "finals"],
-      [...new Set(finals.filter((f) => known.has(f)))],
-    );
-    const tr = listOf(doc, b, "transitions");
-    put(
-      doc,
-      [...b, "transitions"],
-      tr.filter((t: any) => {
-        const from = str(t?.from);
-        const to = str(t?.to);
-        return (
-          (from === ANY || known.has(from)) && (to === ANY || known.has(to))
-        );
-      }),
-    );
-    put(
-      doc,
-      [...b, "view"],
-      listOf(doc, b, "view").filter((v: any) => known.has(str(v?.status))),
-    );
+    const seenF = new Set<string>();
+    pruneList(doc, [...b, "finals"], (f) => {
+      const id = str(f);
+      if (!id || !known.has(id) || seenF.has(id)) return false;
+      seenF.add(id);
+      return true;
+    });
+    pruneList(doc, [...b, "transitions"], (t: any) => {
+      const from = str(t?.from);
+      const to = str(t?.to);
+      return (
+        (from === ANY || known.has(from)) && (to === ANY || known.has(to))
+      );
+    });
+    pruneList(doc, [...b, "view"], (v: any) => known.has(str(v?.status)));
     return;
   }
 
   if (kind === "Enum") {
     const ids = new Set(idsOf(doc, b, "values"));
-    put(
-      doc,
-      [...b, "view"],
-      listOf(doc, b, "view").filter((v: any) => ids.has(str(v?.value))),
-    );
+    pruneList(doc, [...b, "view"], (v: any) => ids.has(str(v?.value)));
     return;
   }
 
   const ids = new Set(idsOf(doc, b, "attributes"));
-  const cols = arr(doc.get([...b, "view", "columns"]));
-  if (cols.length)
-    put(
-      doc,
-      [...b, "view", "columns"],
-      cols.filter((c: any) => ids.has(str(c?.attribute))),
-    );
-  const sorting = arr(doc.get([...b, "view", "sortingBy", "columns"]));
-  if (sorting.length)
-    put(
-      doc,
-      [...b, "view", "sortingBy", "columns"],
-      sorting.filter((c: any) => ids.has(str(c?.column))),
-    );
+  pruneList(doc, [...b, "view", "columns"], (c: any) =>
+    ids.has(str(c?.attribute)),
+  );
+  pruneList(doc, [...b, "view", "sortingBy", "columns"], (c: any) =>
+    ids.has(str(c?.column)),
+  );
   const def = doc.get([...b, "view", "sortingBy", "default"]);
   if (def && typeof def === "object" && !ids.has(str((def as any).column))) {
     put(doc, [...b, "view", "sortingBy", "default"], undefined);
@@ -237,17 +258,17 @@ export function addType(
   for (const [k, v] of Object.entries(data.extra ?? {})) {
     if (v !== undefined) node[k] = v;
   }
-  doc.set(["dataTypes"], [...list, node]);
-  settle(doc, ["dataTypes", list.length]);
+  const at = doc.appendToArray(["dataTypes"], node);
+  settle(doc, ["dataTypes", at]);
   return id;
 }
 
 export function removeType(doc: YamlDocument, dtId: string): void {
-  const list = arr(doc.get(["dataTypes"]));
-  const next = list.filter((d: any) => str(d?.id) !== dtId);
-  if (next.length === list.length) return;
-  if (next.length) doc.set(["dataTypes"], next);
-  else (doc.doc as any).deleteIn(["dataTypes"] as any);
+  const i = typeIndex(doc, dtId);
+  if (i < 0) return;
+  const len = arr(doc.get(["dataTypes"])).length;
+  if (len <= 1) (doc.doc as any).deleteIn(["dataTypes"] as any);
+  else (doc.doc as any).deleteIn(["dataTypes", i] as any);
 }
 
 export function duplicateType(doc: YamlDocument, dtId: string): string | null {
@@ -256,17 +277,11 @@ export function duplicateType(doc: YamlDocument, dtId: string): string | null {
   if (!src) return null;
   const used = new Set(list.map((d: any) => str(d?.id)).filter(Boolean));
   const id = uniqueId(`${dtId}Copy`, used, true, 63);
-  doc.set(
-    ["dataTypes"],
-    [
-      ...list,
-      {
-        ...JSON.parse(JSON.stringify(src)),
-        id,
-        name: `${str(src.name) || dtId} (копия)`,
-      },
-    ],
-  );
+  doc.appendToArray(["dataTypes"], {
+    ...JSON.parse(JSON.stringify(src)),
+    id,
+    name: `${str(src.name) || dtId} (копия)`,
+  });
   return id;
 }
 
@@ -320,11 +335,9 @@ export function importType(
   const list = arr(doc.get(["dataTypes"]));
   const at = list.findIndex((d: any) => str(d?.id) === id);
   if (at >= 0 && !overwrite) throw new Error(`Тип «${id}» уже существует`);
-  const next = list.slice();
-  if (at >= 0) next[at] = obj;
-  else next.push(obj);
-  doc.set(["dataTypes"], next);
-  settle(doc, ["dataTypes", at >= 0 ? at : next.length - 1]);
+  const pos = at >= 0 ? at : doc.appendToArray(["dataTypes"], obj);
+  if (at >= 0) doc.set(["dataTypes", at], obj);
+  settle(doc, ["dataTypes", pos]);
   return id;
 }
 
@@ -355,14 +368,12 @@ export function addItem(
   if (kind === "Table") node.dataType = "String";
   const label = str(name).trim();
   if (label && label !== newId) node.name = label;
-  put(doc, p, [...list, node]);
+  doc.appendToArray(p, node);
   if (kind === "Table") {
-    const cols = arr(doc.get([...b, "view", "columns"]));
-    put(
-      doc,
-      [...b, "view", "columns"],
-      [...cols, { attribute: newId, label: label || newId }],
-    );
+    doc.appendToArray([...b, "view", "columns"], {
+      attribute: newId,
+      label: label || newId,
+    });
   }
   settle(doc, b);
   return newId;
@@ -392,25 +403,26 @@ export function setItemField(
   const p: Path = [...b, fieldOf(kind)];
   const list = arr(doc.get(p));
   if (index < 0 || index >= list.length) return;
-  const node = { ...list[index] };
+  const ip: Path = [...p, index];
 
   if (kind === "Table" && field === "required") {
-    const cons = arr(node.constraints).filter(
-      (c: any) => str(c?.kind) !== "required",
-    );
-    if (value === true) cons.push({ kind: "required" });
-    if (cons.length) node.constraints = cons;
-    else delete node.constraints;
-  } else if (value === undefined || value === "" || value === false)
-    delete node[field];
-  else node[field] = value;
+    const cons = arr(doc.get([...ip, "constraints"]));
+    const at = cons.findIndex((c: any) => str(c?.kind) === "required");
+    if (value === true) {
+      if (at < 0) doc.appendToArray([...ip, "constraints"], { kind: "required" });
+    } else if (at >= 0) {
+      if (cons.length <= 1) (doc.doc as any).deleteIn([...ip, "constraints"] as any);
+      else (doc.doc as any).deleteIn([...ip, "constraints", at] as any);
+    }
+    return;
+  }
+
+  if (value === undefined || value === "" || value === false)
+    (doc.doc as any).deleteIn([...ip, field] as any);
+  else doc.set([...ip, field], value);
 
   if (kind === "Table" && field === "dataType" && str(value) !== "Reference")
-    delete node.entity;
-
-  const next = list.slice();
-  next[index] = node;
-  put(doc, p, next);
+    (doc.doc as any).deleteIn([...ip, "entity"] as any);
 }
 
 export function removeItem(
@@ -425,11 +437,7 @@ export function removeItem(
   const p: Path = [...b, fieldOf(kind)];
   const list = arr(doc.get(p));
   if (index < 0 || index >= list.length || list.length <= 1) return false;
-  put(
-    doc,
-    p,
-    list.filter((_: any, i: number) => i !== index),
-  );
+  deleteSeqItem(doc, p, index);
   settle(doc, b);
   return true;
 }
@@ -445,15 +453,7 @@ export function moveItem(
   const kind = kindAt(doc, b);
   if (!kind) return;
   const p: Path = [...b, fieldOf(kind)];
-  const list = arr(doc.get(p)).slice();
-  if (from < 0 || from >= list.length) return;
-  const [node] = list.splice(from, 1);
-  list.splice(
-    Math.max(0, Math.min(to > from ? to - 1 : to, list.length)),
-    0,
-    node,
-  );
-  put(doc, p, list);
+  moveNode(doc, p, from, to);
 }
 
 export function renameItem(
@@ -475,77 +475,42 @@ export function renameItem(
   if (list.some((x: any, i: number) => i !== index && str(x?.id) === wanted))
     return false;
 
-  const next = list.slice();
-  next[index] = { ...next[index], id: wanted };
-  put(doc, p, next);
+  // Точечная запись id и ссылок — комментарии элементов и списков целы.
+  doc.set([...p, index, "id"], wanted);
 
   if (kind === "Workflow") {
     if (str(doc.get([...b, "initial"])) === oldId)
       put(doc, [...b, "initial"], wanted);
-    const finals = listOf(doc, b, "finals").map(str);
-    if (finals.includes(oldId))
-      put(
-        doc,
-        [...b, "finals"],
-        finals.map((f) => (f === oldId ? wanted : f)),
-      );
-    const tr = listOf(doc, b, "transitions");
-    if (tr.length)
-      put(
-        doc,
-        [...b, "transitions"],
-        tr.map((t: any) => ({
-          ...t,
-          from: str(t?.from) === oldId ? wanted : str(t?.from),
-          to: str(t?.to) === oldId ? wanted : str(t?.to),
-        })),
-      );
-    const view = listOf(doc, b, "view");
-    if (view.length)
-      put(
-        doc,
-        [...b, "view"],
-        view.map((v: any) =>
-          str(v?.status) === oldId ? { ...v, status: wanted } : v,
-        ),
-      );
+    listOf(doc, b, "finals").forEach((f, k) => {
+      if (str(f) === oldId) doc.set([...b, "finals", k], wanted);
+    });
+    listOf(doc, b, "transitions").forEach((t: any, k: number) => {
+      if (str(t?.from) === oldId) doc.set([...b, "transitions", k, "from"], wanted);
+      if (str(t?.to) === oldId) doc.set([...b, "transitions", k, "to"], wanted);
+    });
+    listOf(doc, b, "view").forEach((v: any, k: number) => {
+      if (str(v?.status) === oldId) doc.set([...b, "view", k, "status"], wanted);
+    });
   }
   if (kind === "Enum") {
-    const view = listOf(doc, b, "view");
-    if (view.length)
-      put(
-        doc,
-        [...b, "view"],
-        view.map((v: any) =>
-          str(v?.value) === oldId ? { ...v, value: wanted } : v,
-        ),
-      );
+    listOf(doc, b, "view").forEach((v: any, k: number) => {
+      if (str(v?.value) === oldId) doc.set([...b, "view", k, "value"], wanted);
+    });
   }
   if (kind === "Table") {
-    const cols = arr(doc.get([...b, "view", "columns"]));
-    if (cols.length)
-      put(
-        doc,
-        [...b, "view", "columns"],
-        cols.map((c: any) =>
-          str(c?.attribute) === oldId ? { ...c, attribute: wanted } : c,
-        ),
-      );
-    const sorting = arr(doc.get([...b, "view", "sortingBy", "columns"]));
-    if (sorting.length)
-      put(
-        doc,
-        [...b, "view", "sortingBy", "columns"],
-        sorting.map((c: any) =>
-          str(c?.column) === oldId ? { ...c, column: wanted } : c,
-        ),
-      );
+    arr(doc.get([...b, "view", "columns"])).forEach((c: any, k: number) => {
+      if (str(c?.attribute) === oldId)
+        doc.set([...b, "view", "columns", k, "attribute"], wanted);
+    });
+    arr(doc.get([...b, "view", "sortingBy", "columns"])).forEach(
+      (c: any, k: number) => {
+        if (str(c?.column) === oldId)
+          doc.set([...b, "view", "sortingBy", "columns", k, "column"], wanted);
+      },
+    );
     const def = doc.get([...b, "view", "sortingBy", "default"]);
     if (def && typeof def === "object" && str((def as any).column) === oldId) {
-      put(doc, [...b, "view", "sortingBy", "default"], {
-        ...(def as any),
-        column: wanted,
-      });
+      doc.set([...b, "view", "sortingBy", "default", "column"], wanted);
     }
   }
   settle(doc, b);
@@ -603,13 +568,14 @@ export function toggleFinal(
   if (!b || kindAt(doc, b) !== "Workflow") return;
   if (!idsOf(doc, b, "statuses").includes(statusId)) return;
   const cur = listOf(doc, b, "finals").map(str).filter(Boolean);
-  put(
-    doc,
-    [...b, "finals"],
-    cur.includes(statusId)
-      ? cur.filter((x) => x !== statusId)
-      : [...cur, statusId],
-  );
+  const at = cur.indexOf(statusId);
+  if (at >= 0) {
+    const p: Path = [...b, "finals"];
+    if (cur.length <= 1) put(doc, p, []);
+    else deleteSeqItem(doc, p, at);
+  } else {
+    doc.appendToArray([...b, "finals"], statusId);
+  }
   settle(doc, b);
 }
 
@@ -633,13 +599,10 @@ export function toggleTransition(
   const at = list.findIndex(
     (t: any) => str(t?.from) === from && str(t?.to) === to,
   );
-  if (at >= 0)
-    put(
-      doc,
-      p,
-      list.filter((_: any, i: number) => i !== at),
-    );
-  else put(doc, p, [...list, { from, to }]);
+  if (at >= 0) {
+    if (list.length <= 1) put(doc, p, []);
+    else deleteSeqItem(doc, p, at);
+  } else doc.appendToArray(p, { from, to });
 }
 
 export function setTargets(
@@ -653,11 +616,19 @@ export function setTargets(
   const ids = idsOf(doc, b, "statuses");
   if (from !== ANY && !ids.includes(from)) return;
   const p: Path = [...b, "transitions"];
-  const kept = arr(doc.get(p)).filter((t: any) => str(t?.from) !== from);
+  const list = arr(doc.get(p));
+  const kill = list
+    .map((t: any, i: number) => (str(t?.from) === from ? i : -1))
+    .filter((i: number) => i >= 0);
   const added = [...new Set(targets)]
     .filter((to) => to !== from && (to === ANY || ids.includes(to)))
     .map((to) => ({ from, to }));
-  put(doc, p, [...kept, ...added]);
+  if (kill.length === list.length && !added.length) {
+    put(doc, p, []);
+    return;
+  }
+  for (const i of kill.sort((a, b) => b - a)) deleteSeqItem(doc, p, i);
+  for (const t of added) doc.appendToArray(p, t);
 }
 
 export function clearTransitions(doc: YamlDocument, dtId: string): void {
@@ -706,7 +677,7 @@ export function applyPreset(
   if (mode === "backToInitial") for (const id of ids) push(id, initial);
   if (mode === "toFinals")
     for (const id of ids) for (const f of finals) push(id, f);
-  if (add.length) put(doc, p, [...list, ...add]);
+  for (const t of add) doc.appendToArray(p, t);
   settle(doc, b);
   return add.length;
 }
@@ -726,14 +697,13 @@ export function setViewColumn(
   const p: Path = [...b, "view", "columns"];
   const list = arr(doc.get(p));
   const at = list.findIndex((c: any) => str(c?.attribute) === attrId);
-  const node = at >= 0 ? { ...list[at] } : { attribute: attrId };
-  if (value === undefined || value === "" || value === false)
-    delete node[field];
-  else node[field] = value;
-  const next = list.slice();
-  if (at >= 0) next[at] = node;
-  else next.push(node);
-  put(doc, p, next);
+  const clear = value === undefined || value === "" || value === false;
+  if (at < 0) {
+    if (!clear) doc.appendToArray(p, { attribute: attrId, [field]: value });
+    return;
+  }
+  if (clear) (doc.doc as any).deleteIn([...p, at, field] as any);
+  else doc.set([...p, at, field], value);
 }
 
 export function setColumnWidth(
@@ -779,13 +749,10 @@ export function toggleSorting(
   const p: Path = [...b, "view", "sortingBy", "columns"];
   const list = arr(doc.get(p));
   const at = list.findIndex((c: any) => str(c?.column) === attrId);
-  if (at >= 0)
-    put(
-      doc,
-      p,
-      list.filter((_: any, i: number) => i !== at),
-    );
-  else put(doc, p, [...list, { column: attrId, direction: "asc" }]);
+  if (at >= 0) {
+    if (list.length <= 1) put(doc, p, []);
+    else deleteSeqItem(doc, p, at);
+  } else doc.appendToArray(p, { column: attrId, direction: "asc" });
 }
 
 export function setSortDirection(
@@ -800,9 +767,7 @@ export function setSortDirection(
   const list = arr(doc.get(p));
   const at = list.findIndex((c: any) => str(c?.column) === attrId);
   if (at < 0) return;
-  const next = list.slice();
-  next[at] = { ...next[at], direction };
-  put(doc, p, next);
+  doc.set([...p, at, "direction"], direction);
 }
 
 /* ═══════════ цвета ═══════════ */
@@ -924,17 +889,13 @@ export function setColor(
   const list = arr(doc.get(p));
   const at = list.findIndex((v: any) => str(v?.[key]) === itemId);
   if (!color) {
-    put(
-      doc,
-      p,
-      list.filter((_: any, i: number) => i !== at),
-    );
+    if (at < 0) return;
+    if (list.length <= 1) put(doc, p, []);
+    else deleteSeqItem(doc, p, at);
     return;
   }
-  const next = list.slice();
-  if (at >= 0) next[at] = { ...next[at], [key]: itemId, color };
-  else next.push({ [key]: itemId, color });
-  put(doc, p, next);
+  if (at >= 0) doc.set([...p, at, "color"], color);
+  else doc.appendToArray(p, { [key]: itemId, color });
 }
 
 export function autoColor(
@@ -949,14 +910,17 @@ export function autoColor(
   const key = kind === "Enum" ? "value" : "status";
   const ids = idsOf(doc, b, fieldOf(kind));
   if (!ids.length) return 0;
-  put(
-    doc,
-    [...b, "view"],
-    ids.map((id, i) => ({
-      [key]: id,
-      color: ramp(scheme, ids.length === 1 ? 0 : i / (ids.length - 1)),
-    })),
-  );
+  const p: Path = [...b, "view"];
+  const list = arr(doc.get(p));
+  ids.forEach((id, i) => {
+    const color = ramp(scheme, ids.length === 1 ? 0 : i / (ids.length - 1));
+    const at = list.findIndex((v: any) => str(v?.[key]) === id);
+    if (at >= 0) doc.set([...p, at, "color"], color);
+    else doc.appendToArray(p, { [key]: id, color });
+  });
+  // Висячие строки (элементы удалены) — убираем, как делала полная перезапись.
+  const known = new Set(ids);
+  pruneList(doc, p, (v: any) => known.has(str(v?.[key])));
   return ids.length;
 }
 

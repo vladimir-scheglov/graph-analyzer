@@ -25,6 +25,9 @@ import {
 } from "../common/ModalHelp";
 import { useHelpEscape } from "../../hooks/useHelpEscape";
 import { alertDialog } from "../../lib/dialogs";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
+
+const TOPO_PREFS_KEY = "dg-topo-prefs";
 
 // ============ Types ============
 
@@ -106,14 +109,31 @@ export function TopoSortModal(props: TopoSortModalProps) {
     const [showHelp, setShowHelp] = useState(false);
     useHelpEscape(open, showHelp, setShowHelp);
 
-    // ── Параметры ──
-    const [scope, setScope] = useState<Scope>("all");
-    const [includeFqid, setIncludeFqid] = useState(true);
-    const [includeLinkage, setIncludeLinkage] = useState(true);
-    const [missingAsSatisfied, setMissingAsSatisfied] = useState(true);
-    const [excludePattern, setExcludePattern] = useState("");
-    const [autoBreak, setAutoBreak] = useState(false);
+    // ── Параметры (персист M2) ──
+    const prefs = useMemo(
+        () => loadModalPrefs(TOPO_PREFS_KEY, {
+            scope: "all" as Scope,
+            includeFqid: true,
+            includeLinkage: true,
+            missingAsSatisfied: true,
+            excludePattern: "",
+            autoBreak: false,
+        }),
+        [],
+    );
+    const [scope, setScope] = useState<Scope>(prefs.scope);
+    const [includeFqid, setIncludeFqid] = useState(prefs.includeFqid);
+    const [includeLinkage, setIncludeLinkage] = useState(prefs.includeLinkage);
+    const [missingAsSatisfied, setMissingAsSatisfied] = useState(prefs.missingAsSatisfied);
+    const [excludePattern, setExcludePattern] = useState(prefs.excludePattern);
+    const [autoBreak, setAutoBreak] = useState(prefs.autoBreak);
     const [filtersOpen, setFiltersOpen] = useState(true);
+
+    useEffect(() => {
+        saveModalPrefs(TOPO_PREFS_KEY, {
+            scope, includeFqid, includeLinkage, missingAsSatisfied, excludePattern, autoBreak,
+        });
+    }, [scope, includeFqid, includeLinkage, missingAsSatisfied, excludePattern, autoBreak]);
 
     // ── Результаты ──
     const [result, setResult] = useState<TopoResult | null>(null);

@@ -44,44 +44,8 @@ import { openFileInEditor } from "../../lib/open-file";
 
 // ============ Вспомогательные компоненты ============
 
-function Group({
-    id,
-    icon,
-    title,
-    activeCount,
-    collapsed,
-    onToggle,
-    children,
-}: {
-    id: string;
-    icon: string;
-    title: string;
-    activeCount?: number;
-    collapsed: boolean;
-    onToggle: (id: string) => void;
-    children: React.ReactNode;
-}) {
-    return (
-        <div className="entity-catalog-group entity-catalog-group--collapsible">
-            <button
-                type="button"
-                className="entity-catalog-group__header"
-                onClick={() => onToggle(id)}
-                aria-expanded={!collapsed}
-            >
-                <span className="material-symbols-outlined mi-sm entity-catalog-group__chevron">
-                    chevron_right
-                </span>
-                <span className="material-symbols-outlined mi-sm">{icon}</span>
-                <span className="entity-catalog-group__title-text">{title}</span>
-                {!!activeCount && (
-                    <span className="entity-catalog-group__active-badge">{activeCount}</span>
-                )}
-            </button>
-            {!collapsed && <div className="entity-catalog-group__body">{children}</div>}
-        </div>
-    );
-}
+// M5: каркасные примитивы вместо локальных копий.
+import { FilterGroup as Group, Flag as FlagToggle } from "./analysis-ui";
 
 /** Поиск сущности по всей модели: id / name / домен, с ранжированием. */
 function rankEntity(e: EntityRecord, ql: string): number {
@@ -322,28 +286,6 @@ function EntityCombo({
     );
 }
 
-function FlagToggle({
-    checked,
-    onChange,
-    label,
-    count,
-}: {
-    checked: boolean;
-    onChange: () => void;
-    label: string;
-    count?: number;
-}) {
-    return (
-        <label className="attribute-finder-toggle lf-flag">
-            <input type="checkbox" checked={checked} onChange={onChange} />
-            <span>{label}</span>
-            {count !== undefined && (
-                <span className="attribute-finder-flag-count">{count}</span>
-            )}
-        </label>
-    );
-}
-
 const localId = (fqid: string): string => {
     const slash = fqid.lastIndexOf("/");
     return slash >= 0 ? fqid.slice(slash + 1) : fqid;
@@ -540,17 +482,44 @@ export function LinkageFinderModal() {
     }, [result, copyText]);
 
     const exportMd = useCallback(() => {
-        if (!result) return;
+        if (!index) return;
+        // M3: экспорт полного результата, не видимого limit.
+        const full = searchLinkages(index, effectiveFilters, { limit: Number.MAX_SAFE_INTEGER, sortBy, usageIndex });
         const lines = [
             "| Связь | Тип | Домен | Сторона 1 | Сторона 2 |",
             "|---|---|---|---|---|",
-            ...result.hits.map(
+            ...full.hits.map(
                 (h) =>
                     `| \`${h.linkage.id}\` | ${h.linkage.type} | ${h.linkage.domainId} | ${h.linkage.side1Fqid} | ${h.linkage.side2Fqid} |`,
             ),
         ];
         copyText(lines.join("\n"), "Markdown скопирован в буфер");
-    }, [result, copyText]);
+    }, [index, effectiveFilters, sortBy, usageIndex, copyText]);
+
+    // M8: CSV-экспорт полного результата.
+    const exportCsv = useCallback(() => {
+        if (!index) return;
+        const full = searchLinkages(index, effectiveFilters, { limit: Number.MAX_SAFE_INTEGER, sortBy, usageIndex });
+        const header = ["id", "type", "domain", "side1", "side2", "attributes", "symmetric", "undirected"];
+        const esc = (v: string) => /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+        const lines = [header.join(",")];
+        for (const h of full.hits) {
+            const l = h.linkage;
+            lines.push([
+                l.id, l.type, l.domainId, l.side1Fqid, l.side2Fqid,
+                String(l.attributes?.length || 0),
+                l.symmetric ? "true" : "",
+                l.undirected ? "true" : "",
+            ].map(esc).join(","));
+        }
+        const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `linkages-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }, [index, effectiveFilters, sortBy, usageIndex]);
 
     const toggleExpanded = useCallback((key: string) => {
         setExpandedKeys((prev) => {
@@ -920,9 +889,17 @@ export function LinkageFinderModal() {
                                         className="btn btn--icon btn--small"
                                         onClick={exportMd}
                                         disabled={result.hits.length === 0}
-                                        title="Экспорт в Markdown"
+                                        title="Экспорт в Markdown (все результаты)"
                                     >
                                         <MIcon name="description" size="sm" />
+                                    </button>
+                                    <button
+                                        className="btn btn--icon btn--small"
+                                        onClick={exportCsv}
+                                        disabled={result.hits.length === 0}
+                                        title="Экспорт в CSV (все результаты)"
+                                    >
+                                        <MIcon name="table_view" size="sm" />
                                     </button>
                                 </div>
                             </div>

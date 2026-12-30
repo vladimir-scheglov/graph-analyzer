@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useIdleMemo } from "../../perf/use-idle-memo";
 import { useEditorStore } from "../../store/editor-store";
 import { toast } from "../../ui/toast";
 import { copyText } from "../../ui/text-io";
@@ -69,7 +70,8 @@ const Body: FC<{ dtId: string }> = ({ dtId }) => {
 
     const record: DtRecord | null = useMemo(() => readTypes(doc).find((r) => r.id === dtId) ?? null, [doc, schema, dtId]);
 
-    const validation = useMemo(() => validateAll(doc, modelIndex).get(dtId), [doc, schema, modelIndex, dtId]);
+    // P21: validateAll обходит все типы ради одного — в idle.
+    const validation = useIdleMemo(() => validateAll(doc, modelIndex).get(dtId) ?? null, [doc, schema, modelIndex, dtId]).value;
     const currentDomain = useMemo(() => str(doc.get(["id"])) || str((schema as any)?.metadata?.id), [doc, schema]);
     const snapshot = useMemo(() => readSnapshot(modelIndex, dtId, currentDomain), [modelIndex, dtId, currentDomain]);
     const report = useMemo(() => (record ? compareType(record, snapshot) : null), [record, snapshot]);

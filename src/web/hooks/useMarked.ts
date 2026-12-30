@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 let markedPromise: Promise<any> | null = null;
 
 /**
- * Ленивая загрузка marked@12 из esm.sh.
+ * Ленивая загрузка marked (вендорен в бандл, отдельный чанк — офлайн).
  * Возвращает функцию parse(markdown) → html.
  */
 export function useMarked(): {
@@ -15,7 +15,7 @@ export function useMarked(): {
   useEffect(() => {
     if (parse) return;
     if (!markedPromise) {
-      markedPromise = import("https://cdn.jsdelivr.net/npm/marked@12.0.2/+esm");
+      markedPromise = import("marked");
     }
     markedPromise
       .then((mod) => {

@@ -19,6 +19,9 @@ import { ModelIndex } from "../../shared/model-types";
 
 export type PanelTab = "details" | "file" | "edge" | "entities";
 export type HeatmapKey = "none" | "health" | "degree" | "entities" | "fqid";
+
+/** Режим линий связей на карте доменов (меню «Вид»). */
+export type EdgeLineMode = "smoothstep" | "bezier" | "straight";
 export type ThemeName = "dark" | "light";
 export type ViewMode = "list" | "graph";
 export type ListGrouping = "flat" | "namespace" | "folder";
@@ -165,6 +168,8 @@ export interface GraphState {
   setBidirectional: (v: boolean) => void;
   showEdgeLabels: boolean;
   setShowEdgeLabels: (v: boolean) => void;
+  edgeLineMode: EdgeLineMode;
+  setEdgeLineMode: (m: EdgeLineMode) => void;
   clusterDepth: number;
   setClusterDepth: (n: number) => void;
   heatmap: HeatmapKey;
@@ -280,6 +285,10 @@ export interface GraphState {
   pushRecentEntity: (fqid: string) => void;
   clearRecentEntities: () => void;
 
+  // Недавно открытые домены (LRU, max 12) — секция «Домены» в sidebar
+  recentDomains: Array<{ domainId: string; openedAt: number }>;
+  pushRecentDomain: (domainId: string) => void;
+
   // Избранные сущности (FQID)
   entityFavorites: Set<string>;
   toggleEntityFavorite: (fqid: string) => void;
@@ -368,8 +377,21 @@ export interface GraphState {
   setRqlMapOpen: (v: boolean) => void;
   rqlSandboxOpen: boolean;
   setRqlSandboxOpen: (v: boolean) => void;
+  /** M15/M16: префилл песочницы из карты RQL / правил данных. */
+  rqlSandboxPrefill: {
+    source: string;
+    domainId?: string;
+    entityFqid?: string | null;
+    linkageFqid?: string | null;
+    context?: "condition" | "constraint" | "expression" | "free";
+  } | null;
+  setRqlSandboxPrefill: (v: GraphState["rqlSandboxPrefill"]) => void;
   actionCatalogOpen: boolean;
   setActionCatalogOpen: (v: boolean) => void;
+  scenarioCatalogOpen: boolean;
+  setScenarioCatalogOpen: (v: boolean) => void;
+  securityAuditOpen: boolean;
+  setSecurityAuditOpen: (v: boolean) => void;
   mixinMapOpen: boolean;
   setMixinMapOpen: (v: boolean) => void;
   hierarchyAnalyzerOpen: boolean;
@@ -570,6 +592,12 @@ export interface GraphState {
     | { kind: "line"; line: number; column?: number }
     | null;
   setYamlViewerPendingGoto: (v: GraphState["yamlViewerPendingGoto"]) => void;
+  /** M4: модалка анализа, из которой прыгнули в YAML — чип «Назад к …». */
+  yamlViewerReturnTo: { label: string; open: string } | null;
+  setYamlViewerReturnTo: (v: GraphState["yamlViewerReturnTo"]) => void;
+  /** M7: отложенный переход в конструктор (когда редактор ещё не смонтирован). */
+  yamlViewerPendingConstructor: { tab: string; key: string | null } | null;
+  setYamlViewerPendingConstructor: (v: GraphState["yamlViewerPendingConstructor"]) => void;
   domainSchemaPrefillExpandItem: string | null;
   setDomainSchemaPrefillExpandItem: (v: string | null) => void;
 
@@ -606,6 +634,14 @@ export interface GraphState {
 
   hiddenSidebarSections: Set<string>;
   toggleHiddenSidebarSection: (id: string) => void;
+
+  /** Порядок секций sidebar (пресеты «Аналитик»/«Навигатор»/«Минимум»). */
+  sidebarSectionOrder: string[];
+  setSidebarSectionOrder: (ids: string[]) => void;
+
+  /** Фокус-режим: только поиск + проблемы + избранное. */
+  sidebarFocusMode: boolean;
+  setSidebarFocusMode: (v: boolean) => void;
 
   /** Сразу установить набор свёрнутых секций (для «Свернуть всё»). */
   setCollapsedSections: (ids: Set<string>) => void;
@@ -685,6 +721,20 @@ function readRecentEntities(): RecentEntity[] {
   }
 }
 
+/** Канонический порядок секций sidebar (id совпадают с Section id). */
+export const DEFAULT_SIDEBAR_ORDER = [
+  "domains",
+  "project-health",
+  "my-todos",
+  "problems",
+  "activity",
+  "ratings",
+  "clouds",
+  "favorites",
+  "news",
+  "legend",
+];
+
 // ============ Updater helper ============
 
 function applyUpdater<T>(prev: T, updater: T | ((p: T) => T)): T {
@@ -739,8 +789,14 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   setRqlMapOpen: (v) => set({ rqlMapOpen: v }),
   rqlSandboxOpen: false,
   setRqlSandboxOpen: (v) => set({ rqlSandboxOpen: v }),
+  rqlSandboxPrefill: null,
+  setRqlSandboxPrefill: (v) => set({ rqlSandboxPrefill: v }),
   actionCatalogOpen: false,
   setActionCatalogOpen: (v) => set({ actionCatalogOpen: v }),
+  scenarioCatalogOpen: false,
+  setScenarioCatalogOpen: (v) => set({ scenarioCatalogOpen: v }),
+  securityAuditOpen: false,
+  setSecurityAuditOpen: (v) => set({ securityAuditOpen: v }),
   mixinMapOpen: false,
   setMixinMapOpen: (v) => set({ mixinMapOpen: v }),
   hierarchyAnalyzerOpen: false,
@@ -882,6 +938,28 @@ export const useGraphStore = create<GraphState>((set, get) => ({
     set({ recentEntities: [] });
   },
 
+  // Недавние домены
+  recentDomains: readJSON<Array<{ domainId: string; openedAt: number }>>(
+    "dg-recent-domains",
+    [],
+  ).filter((x) => x && typeof x.domainId === "string"),
+  pushRecentDomain: (domainId) =>
+    set((s) => {
+      if (!domainId || typeof domainId !== "string") return s;
+      const normalized = domainId.toLowerCase();
+      const filtered = s.recentDomains.filter(
+        (r) => r.domainId.toLowerCase() !== normalized,
+      );
+      const next = [
+        { domainId: normalized, openedAt: Date.now() },
+        ...filtered,
+      ].slice(0, 12);
+      try {
+        localStorage.setItem("dg-recent-domains", JSON.stringify(next));
+      } catch {}
+      return { recentDomains: next };
+    }),
+
   // Избранные сущности
   entityFavorites: readSet("dg-entity-favorites"),
   toggleEntityFavorite: (fqid) =>
@@ -955,6 +1033,18 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   setBidirectional: (v) => set({ bidirectional: v }),
   showEdgeLabels: false,
   setShowEdgeLabels: (v) => set({ showEdgeLabels: v }),
+  edgeLineMode: ((): EdgeLineMode => {
+    const v = readString("dg-edge-line-mode", "smoothstep");
+    return v === "bezier" || v === "straight" ? v : "smoothstep";
+  })(),
+  setEdgeLineMode: (m) => {
+    try {
+      localStorage.setItem("dg-edge-line-mode", m);
+    } catch {
+      /* ignore */
+    }
+    set({ edgeLineMode: m });
+  },
   clusterDepth: 2,
   setClusterDepth: (n) => set({ clusterDepth: n }),
   heatmap: "none",
@@ -1009,11 +1099,10 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       "violations",
       "validation",
       "sonar",
-      "problems",
       "news",
+      "activity",
       "ratings",
       "clouds",
-      "favorites",
       "legend",
     ];
     try {
@@ -1400,6 +1489,10 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 
   yamlViewerPendingGoto: null,
   setYamlViewerPendingGoto: (v) => set({ yamlViewerPendingGoto: v }),
+  yamlViewerReturnTo: null,
+  setYamlViewerReturnTo: (v) => set({ yamlViewerReturnTo: v }),
+  yamlViewerPendingConstructor: null,
+  setYamlViewerPendingConstructor: (v) => set({ yamlViewerPendingConstructor: v }),
 
   viewGraphOpen: false,
   setViewGraphOpen: (v) => set({ viewGraphOpen: v }),
@@ -1450,6 +1543,32 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       }
       return { hiddenSidebarSections: next };
     }),
+
+  sidebarSectionOrder: (() => {
+    const saved = readJSON<string[]>("dg-sidebar-order", []);
+    const known = new Set(DEFAULT_SIDEBAR_ORDER);
+    const valid = Array.isArray(saved)
+      ? saved.filter((id) => known.has(id))
+      : [];
+    // Добавляем секции, которых не было в сохранённом порядке (новые).
+    for (const id of DEFAULT_SIDEBAR_ORDER)
+      if (!valid.includes(id)) valid.push(id);
+    return valid;
+  })(),
+  setSidebarSectionOrder: (ids) => {
+    try {
+      localStorage.setItem("dg-sidebar-order", JSON.stringify(ids));
+    } catch {}
+    set({ sidebarSectionOrder: ids });
+  },
+
+  sidebarFocusMode: readJSON<boolean>("dg-sidebar-focus", false),
+  setSidebarFocusMode: (v) => {
+    try {
+      localStorage.setItem("dg-sidebar-focus", JSON.stringify(v));
+    } catch {}
+    set({ sidebarFocusMode: v });
+  },
 
   freshnessMap: new Map<string, number>(),
   setFreshnessMap: (v) => set({ freshnessMap: v }),

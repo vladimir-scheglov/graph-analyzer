@@ -1,6 +1,7 @@
 import { Document } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
 import type { DomainSchema } from "../../types";
+import { rewriteKeyRefs } from "../rename-refs";
 
 export function findWidgetIndex(doc: YamlDocument, id: string): number {
   const arr = doc.get(["widgets"]);
@@ -52,9 +53,13 @@ export function duplicateWidget(doc: YamlDocument, id: string): string | null {
   if (!raw) return null;
   const arr = doc.get(["widgets"]) as any[];
   const ids = new Set(arr.map((w) => w?.id).filter(Boolean));
-  let nid = `${id}Copy`;
+  // DefinitionId: max 63 символа (zod) — обрезаем вместе с суффиксом.
+  let nid = `${id}Copy`.slice(0, 63);
   let n = 2;
-  while (ids.has(nid)) nid = `${id}Copy${n++}`;
+  while (ids.has(nid)) {
+    const suffix = `Copy${n++}`;
+    nid = id.slice(0, 63 - suffix.length) + suffix;
+  }
   const copy = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
   copy.id = nid;
   doc.set(["widgets", arr.length], copy);
@@ -77,9 +82,12 @@ function walkViewRefs(node: unknown, cb: (ref: string, kind: string) => void): v
 }
 
 export interface WidgetUsage {
+  /** ID элемента-владельца ссылки (представление / uiRule / примесь / действие). */
   viewId: string;
   viewName?: string;
   kind: string;
+  /** Секция владельца; по умолчанию views (обратная совместимость). */
+  section?: "views" | "uiRules" | "mixins" | "actions";
 }
 
 export function findWidgetUsages(schema: DomainSchema, id: string): WidgetUsage[] {
@@ -89,35 +97,82 @@ export function findWidgetUsages(schema: DomainSchema, id: string): WidgetUsage[
       if (ref === id) out.push({ viewId: v.id, viewName: (v as any).name, kind });
     });
   }
+  for (const r of (schema as any).uiRules ?? []) {
+    for (const w of r.widgets ?? []) {
+      if (w?.widget === id)
+        out.push({ viewId: r.id, viewName: r.name, kind: "widget", section: "uiRules" });
+    }
+  }
+  for (const m of (schema as any).mixins ?? []) {
+    walkViewRefs(m, (ref, kind) => {
+      if (ref === id)
+        out.push({ viewId: m.id, viewName: m.name, kind, section: "mixins" });
+    });
+  }
+  for (const a of (schema as any).actions ?? []) {
+    if ((a as any).params?.widget === id)
+      out.push({ viewId: a.id, viewName: a.name, kind: "params.widget", section: "actions" });
+  }
   return out;
 }
 
-/** Переименование с обновлением ссылок в представлениях. */
+/**
+ * Переименование с обновлением ссылок в представлениях (включая вложенные
+ * карточки), примеснях, uiRules (rule.widgets) и actions (params.widget).
+ */
 export function renameWidget(doc: YamlDocument, id: string, newId: string): number {
   const idx = findWidgetIndex(doc, id);
   if (idx < 0 || id === newId) return 0;
   doc.set(["widgets", idx, "id"], newId);
+  const fix = (v: string): string | null => (v === id ? newId : null);
   let updated = 0;
   const views = doc.get(["views"]);
-  if (!Array.isArray(views)) return updated;
-  const rewrite = (node: unknown, path: YamlPath): void => {
-    if (!node || typeof node !== "object") return;
-    if (Array.isArray(node)) {
-      node.forEach((n, i) => rewrite(n, [...path, i]));
-      return;
-    }
-    const o = node as Record<string, unknown>;
-    for (const key of ["widget", "card"]) {
-      if (o[key] === id) {
-        doc.set([...path, key], newId);
+  if (Array.isArray(views)) {
+    const rewrite = (node: unknown, path: YamlPath): void => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach((n, i) => rewrite(n, [...path, i]));
+        return;
+      }
+      const o = node as Record<string, unknown>;
+      for (const key of ["widget", "card"]) {
+        if (o[key] === id) {
+          doc.set([...path, key], newId);
+          updated++;
+        }
+      }
+      for (const [k, v] of Object.entries(o)) {
+        if (v && typeof v === "object") rewrite(v, [...path, k]);
+      }
+    };
+    views.forEach((v, i) => rewrite(v, ["views", i]));
+  }
+  // Примеси: widget/card в views/add/replace рекурсивно.
+  updated += rewriteKeyRefs(doc, ["mixins"], ["widget", "card"], fix);
+  // uiRules: rule.widgets[].widget
+  const rules = doc.get(["uiRules"]);
+  if (Array.isArray(rules)) {
+    rules.forEach((r: any, ri: number) => {
+      const ws = r?.rule?.widgets;
+      if (!Array.isArray(ws)) return;
+      ws.forEach((w: any, wi: number) => {
+        if (w?.widget === id) {
+          doc.set(["uiRules", ri, "rule", "widgets", wi, "widget"], newId);
+          updated++;
+        }
+      });
+    });
+  }
+  // actions: params.widget (open_external_widget_modal)
+  const acts = doc.get(["actions"]);
+  if (Array.isArray(acts)) {
+    acts.forEach((a: any, ai: number) => {
+      if (a?.params?.widget === id) {
+        doc.set(["actions", ai, "params", "widget"], newId);
         updated++;
       }
-    }
-    for (const [k, v] of Object.entries(o)) {
-      if (v && typeof v === "object") rewrite(v, [...path, k]);
-    }
-  };
-  views.forEach((v, i) => rewrite(v, ["views", i]));
+    });
+  }
   return updated;
 }
 

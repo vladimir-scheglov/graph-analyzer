@@ -304,7 +304,8 @@ export function EntitiesCatalogModal() {
         if (!open) return;
         if (!initialFqid) return;
         if (!index) return;
-        setFilters(EMPTY_FILTERS);
+        // M9: prefill не сбрасывает сохранённые фильтры пользователя —
+        // выделяем сущность (detail-панель покажет её даже вне списка).
         setLimit(PAGE_SIZE);
         setSelectedFqid(initialFqid);
         useGraphStore.getState().setEntityCatalogInitialFqid(null);
@@ -586,7 +587,44 @@ export function EntitiesCatalogModal() {
         return () => window.removeEventListener("keydown", onKey);
     }, [open, selectedFqid, flatRowFqids, activeRowIdx]);
 
-    // Скролл к активной строке
+    // ── M9: окно рендера плоского списка (виртуализация) ──
+    const ROW_H = dense ? 32 : 52;
+    const OVERSCAN = 15;
+    const virtualFlat = !groupByDomain && visibleRows.length > 150;
+    const [scrollTop, setScrollTop] = useState(0);
+    const [viewportH, setViewportH] = useState(600);
+    const scrollRaf = useRef(0);
+
+    useEffect(() => {
+        const el = tableRef.current;
+        if (!open || !el) return;
+        const onScroll = () => {
+            if (scrollRaf.current) return;
+            scrollRaf.current = requestAnimationFrame(() => {
+                scrollRaf.current = 0;
+                setScrollTop(el.scrollTop);
+            });
+        };
+        el.addEventListener("scroll", onScroll, { passive: true });
+        const ro = new ResizeObserver(() => setViewportH(el.clientHeight));
+        ro.observe(el);
+        setViewportH(el.clientHeight);
+        return () => {
+            el.removeEventListener("scroll", onScroll);
+            ro.disconnect();
+            if (scrollRaf.current) cancelAnimationFrame(scrollRaf.current);
+        };
+    }, [open]);
+
+    const winStart = virtualFlat
+        ? Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN)
+        : 0;
+    const winEnd = virtualFlat
+        ? Math.min(visibleRows.length, Math.ceil((scrollTop + viewportH) / ROW_H) + OVERSCAN)
+        : visibleRows.length;
+    const renderedRows = virtualFlat ? visibleRows.slice(winStart, winEnd) : visibleRows;
+
+    // Скролл к активной строке (с учётом окна рендера)
     useEffect(() => {
         if (activeRowIdx < 0 || !tableRef.current) return;
         const fqid = flatRowFqids[activeRowIdx];
@@ -594,8 +632,18 @@ export function EntitiesCatalogModal() {
         const el = tableRef.current.querySelector(
             `.entity-catalog-row[data-fqid="${CSS.escape(fqid)}"]`,
         ) as HTMLElement | null;
-        el?.scrollIntoView({ block: "nearest" });
-    }, [activeRowIdx, flatRowFqids]);
+        if (el) {
+            el.scrollIntoView({ block: "nearest" });
+            return;
+        }
+        // Строка вне окна — скроллим по индексу.
+        const top = activeRowIdx * ROW_H;
+        const vh = tableRef.current.clientHeight;
+        const st = tableRef.current.scrollTop;
+        if (top < st || top + ROW_H > st + vh) {
+            tableRef.current.scrollTo({ top: Math.max(0, top - vh / 2) });
+        }
+    }, [activeRowIdx, flatRowFqids, ROW_H]);
 
     if (!open) return null;
 
@@ -1110,27 +1158,41 @@ export function EntitiesCatalogModal() {
                                                             ))}
                                                         </React.Fragment>
                                                     ))
-                                                    : visibleRows.map((e) => (
-                                                        <EntityRow
-                                                            key={e.fqid}
-                                                            entity={e}
-                                                            index={index}
-                                                            dense={dense}
-                                                            isOrphan={orphanSet.has(e.fqid)}
-                                                            isFav={entityFavorites.has(e.fqid)}
-                                                            isActive={
-                                                                flatRowFqids[activeRowIdx] === e.fqid
-                                                            }
-                                                            pii={piiByFqid.get(e.fqid.toLowerCase())}
-                                                            issues={issuesByFqid.get(
-                                                                e.fqid.toLowerCase(),
+                                                    : (
+                                                        <>
+                                                            {virtualFlat && winStart > 0 && (
+                                                                <tr aria-hidden style={{ height: winStart * ROW_H }}>
+                                                                    <td colSpan={dense ? 10 : 12} style={{ padding: 0, border: "none" }} />
+                                                                </tr>
                                                             )}
-                                                            onSelect={handleSelectRow}
-                                                            onToggleFav={handleToggleFav}
-                                                            onOpenPii={handleOpenPii}
-                                                            onOpenLint={handleOpenLint}
-                                                        />
-                                                    ))}
+                                                            {renderedRows.map((e) => (
+                                                                <EntityRow
+                                                                    key={e.fqid}
+                                                                    entity={e}
+                                                                    index={index}
+                                                                    dense={dense}
+                                                                    isOrphan={orphanSet.has(e.fqid)}
+                                                                    isFav={entityFavorites.has(e.fqid)}
+                                                                    isActive={
+                                                                        flatRowFqids[activeRowIdx] === e.fqid
+                                                                    }
+                                                                    pii={piiByFqid.get(e.fqid.toLowerCase())}
+                                                                    issues={issuesByFqid.get(
+                                                                        e.fqid.toLowerCase(),
+                                                                    )}
+                                                                    onSelect={handleSelectRow}
+                                                                    onToggleFav={handleToggleFav}
+                                                                    onOpenPii={handleOpenPii}
+                                                                    onOpenLint={handleOpenLint}
+                                                                />
+                                                            ))}
+                                                            {virtualFlat && winEnd < visibleRows.length && (
+                                                                <tr aria-hidden style={{ height: (visibleRows.length - winEnd) * ROW_H }}>
+                                                                    <td colSpan={dense ? 10 : 12} style={{ padding: 0, border: "none" }} />
+                                                                </tr>
+                                                            )}
+                                                        </>
+                                                    )}
                                             </tbody>
                                         </table>
 

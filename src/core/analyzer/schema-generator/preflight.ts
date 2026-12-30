@@ -264,7 +264,10 @@ export function runPreflight(
     targetDomainId,
     applyBlocks,
   );
-  const afterIndex = buildModelIndex(mergedDomains);
+  // lintOnly: preflight читает только lintReport.issues целевого домена —
+  // sonar/martin/pii/usage/orphans не нужны (на сотнях доменов это была
+  // основная доля времени каждого батча).
+  const afterIndex = buildModelIndex(mergedDomains, { lintOnly: true });
 
   const beforeIssues = before.lint.lintReport.issues.filter(
     (i) => i.domainId === targetDomainId,

@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 
-const MONACO_VERSION = "0.52.2";
-
 let loadPromise: Promise<void> | null = null;
 let isLoaded = false;
 
@@ -30,7 +28,8 @@ export function preloadMonaco(): Promise<void> {
       try {
         w.require.config({
           paths: {
-            vs: `https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/${MONACO_VERSION}/min/vs`,
+            // Локальная копия monaco-editor (dist/monaco/vs) — офлайн.
+            vs: `/monaco/vs`,
           },
         });
       } catch {

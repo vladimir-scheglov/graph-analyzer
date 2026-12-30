@@ -18,7 +18,8 @@ import {
   applyTransitiveMarkers,
 } from "./monaco-providers";
 import { applySemanticValidators } from "./semantic-validator";
-import type { LineMap } from "../yaml/line-map";
+import { buildLineMap, type LineMap } from "../yaml/line-map";
+import { load as yamlLoad } from "js-yaml";
 
 const MarkerSeverity = { Hint: 1, Info: 2, Warning: 4, Error: 8 };
 
@@ -68,14 +69,43 @@ self.onmessage = (e: MessageEvent) => {
     cachedIndex = d.modelIndex;
     cachedIndexKey = d.indexKey ?? "";
   }
+
+  const text: string = d.text ?? "";
+
+  // P14: lineMap и синтакс-чек YAML считаем здесь, а не на main thread
+  // (buildLineMap ~10–100мс и yaml.load на 10k строк блокировали ввод).
+  const schema =
+    cachedIndex?.schemasByDomain?.[d.currentDomainId ?? ""] ?? null;
+  let lineMap: LineMap | null = null;
+  try {
+    lineMap = buildLineMap(text, schema);
+  } catch {
+    /* битый YAML — lineMap может быть неполным */
+  }
+
+  let syntax: { line: number; column: number; message: string } | null = null;
+  try {
+    yamlLoad(text.replace(/!rql/g, ""));
+  } catch (e: any) {
+    syntax = {
+      line: e?.mark?.line !== undefined ? e.mark.line + 1 : 1,
+      column: e?.mark?.column !== undefined ? e.mark.column + 1 : 1,
+      message:
+        e?.reason ||
+        String(e?.message ?? "").split("\n")[0] ||
+        "Ошибка синтаксиса YAML",
+    };
+  }
+
   const partial: any = {
     currentDomainId: d.currentDomainId ?? null,
-    lineMap: { lineContexts: new Map(d.lineContexts ?? []) } as LineMap,
+    lineMap:
+      lineMap ??
+      ({ lineContexts: new Map(d.lineContexts ?? []) } as LineMap),
   };
   if (cachedIndex) partial.modelIndex = cachedIndex;
   updateProviderContext(partial);
 
-  const text: string = d.text ?? "";
   const lines = text.split("\n");
   const model = new TextModelShim(lines, text, d.version ?? 0);
   const idx = cachedIndex;
@@ -112,5 +142,12 @@ self.onmessage = (e: MessageEvent) => {
     }
   }
 
-  (self as any).postMessage({ type: "markers", id: d.id, markers: collected });
+  // lineMap содержит Map'ы — structured clone postMessage их поддерживает.
+  (self as any).postMessage({
+    type: "markers",
+    id: d.id,
+    markers: collected,
+    syntax,
+    lineMap,
+  });
 };

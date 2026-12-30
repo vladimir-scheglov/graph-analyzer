@@ -32,6 +32,7 @@ import { readRemoteInfo } from '../../../state/initial';
 import { scanRqlInText } from '../../../lib/monaco/rql-check';
 import { SECTION_LABELS } from '../../../lib/consts';
 import { YamlSearchPanel, YamlSearchPanelHandle } from "./YamlSearchPanel";
+import { SnippetsPanel } from "./YamlViewerSnippets";
 import {
     SearchOptions,
     SearchMatch,
@@ -111,7 +112,7 @@ import { rqlExpectForField, type RqlContextInfo } from '../../domain-constructor
 import { buildDomainCatalog } from '../../domain-constructor/sections/dataRules/rql-scope';
 import { RQL_SANDBOX_EVENT, type RqlSandboxDetail } from '../../../lib/monaco/widgets/defs/rql-sandbox';
 
-type RightTab = 'issues' | 'refs' | 'backlinks' | 'server';
+type RightTab = 'issues' | 'refs' | 'backlinks' | 'snippets' | 'server';
 type NavTab = "navigation" | "search" | "bookmarks";
 type DiffAgainst = "previous" | "published" | "baseline" | null;
 const EMPTY_BOOKMARKS: number[] = [];
@@ -453,7 +454,9 @@ export function YamlViewerModal() {
     const setPendingBlock = useGraphStore((s) => s.setYamlViewerPendingBlock);
     const yamlQuickNavEnabled = useGraphStore((s) => s.yamlQuickNavEnabled);
     const setYamlQuickNavEnabled = useGraphStore((s) => s.setYamlQuickNavEnabled);
-    const [lastKnownMtime, setLastKnownMtime] = useState<number>(0);
+    // mtime последней известной версии файла — защита от перезаписи внешних
+    // правок. Ref, а не state: handleSave не должен зависеть от stale closure.
+    const lastKnownMtimeRef = useRef<number>(0);
     const lastEditAtRef = useRef<number | null>(null);
     const runAllMarkersRef = useRef<((force?: boolean) => void) | null>(null);
 
@@ -562,6 +565,47 @@ export function YamlViewerModal() {
     const [quickJumpOpen, setQuickJumpOpen] = useState(false);
     const [quickJumpInitialQuery, setQuickJumpInitialQuery] = useState<string | null>(null);
     const [editorMode, setEditorMode] = useState<"code" | "constructor" | "map">("code");
+    // Разворот редактора «Код» на весь экран (кнопка рядом с быстрым переходом).
+    const [editorFullscreen, setEditorFullscreen] = useState(false);
+    const editorFullscreenRef = useRef(false);
+    useEffect(() => {
+        editorFullscreenRef.current = editorFullscreen;
+    }, [editorFullscreen]);
+    // Вне режима «Код» и при закрытии модалки разворот сбрасывается.
+    useEffect(() => {
+        if (editorMode !== "code" || !open) setEditorFullscreen(false);
+    }, [editorMode, open]);
+    // .help-modal навсегда сохраняет transform из entrance-анимации — он стал
+    // бы containing block для fixed-панели и обрезал бы её (как в конструкторе).
+    useEffect(() => {
+        const on = editorFullscreen && editorMode === "code";
+        document.body.classList.toggle("yaml-viewer-fullscreen", on);
+        if (on) {
+            requestAnimationFrame(() => {
+                try { editorRef.current?.layout(); } catch { /* ignore */ }
+            });
+        }
+        return () => document.body.classList.remove("yaml-viewer-fullscreen");
+    }, [editorFullscreen, editorMode]);
+    // Esc — выход из разворота (не перехватываем Esc оверлеев/подсказок Monaco).
+    useEffect(() => {
+        if (!editorFullscreen) return;
+        const h = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            if (quickJumpOpenRef.current) return;
+            if (document.querySelector(".ent-modal-backdrop")) return;
+            if (document.querySelector(".suggest-widget.visible, .parameter-hints-widget.visible")) return;
+            setEditorFullscreen(false);
+        };
+        window.addEventListener("keydown", h);
+        return () => window.removeEventListener("keydown", h);
+    }, [editorFullscreen]);
+
+    // M4: источник возврата — модалка анализа, из которой прыгнули в YAML.
+    const returnTo = useGraphStore((s) => s.yamlViewerReturnTo);
+    useEffect(() => {
+        if (!open) useGraphStore.getState().setYamlViewerReturnTo(null);
+    }, [open]);
     const [editorSettings, setEditorSettings] = useState<EditorSettings>(() => loadEditorSettings());
     const updateEditorSettings = useCallback((patch: Partial<EditorSettings>) => {
         setEditorSettings((prev) => {
@@ -842,6 +886,23 @@ export function YamlViewerModal() {
         return () => window.removeEventListener(CODELENS_CONSTRUCTOR_EVENT, h);
     }, []);
 
+    // M7: отложенный переход в конструктор (каталог действий, когда редактор
+    // ещё не был смонтирован — событие CodeLens было бы потеряно).
+    const pendingConstructor = useGraphStore((s) => s.yamlViewerPendingConstructor);
+    useEffect(() => {
+        if (!open || !pendingConstructor) return;
+        setEditorMode("constructor");
+        const t = setTimeout(() => {
+            try {
+                useEditorStore.getState().setActiveTab(pendingConstructor.tab);
+                if (pendingConstructor.key)
+                    useEditorStore.getState().select(pendingConstructor.key as any);
+            } catch { /* ignore */ }
+            useGraphStore.getState().setYamlViewerPendingConstructor(null);
+        }, 250);
+        return () => clearTimeout(t);
+    }, [open, pendingConstructor]);
+
     // Применение настроек редактора (перенос, шрифт, sticky scroll, minimap, inlay, codelens)
     useEffect(() => {
         const ed = editorRef.current;
@@ -864,10 +925,28 @@ export function YamlViewerModal() {
         if (editorMode !== "code") return;
         if (!editorCreated || !editorRef.current) return;
         const ed = editorRef.current;
+        const ext = externalContentRef.current;
+        // content пришёл из debounce самого редактора — не синхронизируем
+        // обратно: это откатало бы свежие правки и убивало undo.
+        if (!ext || ext.text !== content) return;
+        externalContentRef.current = null;
         if (ed.getValue() === content) return;
         isProgrammaticChange.current = true;
         try {
-            ed.setValue(content);
+            if (ext.replace) {
+                ed.setValue(content);
+            } else {
+                const model = ed.getModel();
+                if (model) {
+                    // executeEdits сохраняет undo-стек (setValue — очищает).
+                    ed.executeEdits("external-content", [{
+                        range: model.getFullModelRange(),
+                        text: content,
+                        forceMoveMarkers: true,
+                    }]);
+                    ed.pushUndoStop();
+                }
+            }
         } finally {
             isProgrammaticChange.current = false;
         }
@@ -898,46 +977,11 @@ export function YamlViewerModal() {
         };
     }, []);
 
+    // P14: синтакс-чек YAML выполняет воркер маркеров (yaml.load на 10k строк
+    // блокировал main thread). Здесь — только сброс при выключенных проверках.
     useEffect(() => {
-        if (!checksEnabled) {
-            setYamlSyntaxIssue(null);
-            return;
-        }
-        if (!deferredContent) {
-            setYamlSyntaxIssue(null);
-            return;
-        }
-        const t = setTimeout(() => {
-            try {
-                const textToValidate = deferredContent.replace(/!rql/g, "");
-                yaml.load(textToValidate);
-                startTransition(() => setYamlSyntaxIssue(null));
-            } catch (e: any) {
-                const errLine =
-                    e.mark?.line !== undefined ? e.mark.line + 1 : 1;
-                const errCol =
-                    e.mark?.column !== undefined ? e.mark.column + 1 : 1;
-                const errMsg =
-                    e.reason ||
-                    e.message.split("\n")[0] ||
-                    "Ошибка синтаксиса YAML";
-                setYamlSyntaxIssue({
-                    ruleId: "yaml-syntax",
-                    rule: "Синтаксис YAML",
-                    severity: "error" as const,
-                    category: "validation",
-                    message: errMsg,
-                    domainId,
-                    line: errLine,
-                    column: errCol,
-                    propertyPath: "",
-                    __clientOnly: true,
-                    __key: "yaml-syntax",
-                });
-            }
-        }, 1000);
-        return () => clearTimeout(t);
-    }, [deferredContent, domainId, checksEnabled]);
+        if (!checksEnabled || !deferredContent) setYamlSyntaxIssue(null);
+    }, [checksEnabled, deferredContent]);
 
     // ============ Эффект A: резолв бэкапа ============
     useEffect(() => {
@@ -1023,6 +1067,22 @@ export function YamlViewerModal() {
     useEffect(() => {
         savedContentRef.current = savedContent;
     }, [savedContent]);
+
+    // Внешние обновления content (загрузка файла, история, конструктор,
+    // read-back). content из debounce самого редактора сюда НЕ попадает:
+    // синхронизация обратно через setValue откатывала бы текст, набранный
+    // между снапшотом и рендером, и очищала undo-стек.
+    // replace=true — загрузка файла: setValue сбрасывает undo под новый файл.
+    const externalContentRef = useRef<{ text: string; replace: boolean } | null>(null);
+    const setContentExternal = useCallback((text: string, replace = false) => {
+        externalContentRef.current = { text, replace };
+        setContent(text);
+    }, []);
+
+    const editorModeRef = useRef(editorMode);
+    useEffect(() => {
+        editorModeRef.current = editorMode;
+    }, [editorMode]);
 
     // счетчик строк в регионе
     useEffect(() => {
@@ -1378,6 +1438,7 @@ export function YamlViewerModal() {
 
     // ============ UI state ============
     const [rightTab, setRightTab] = useState<RightTab>('issues');
+    const [snippetsCount, setSnippetsCount] = useState(0);
     const [showHelp, setShowHelp] = useState(false);
     const [isLocked, setIsLocked] = useState(true);
     const [onlyProblematic, setOnlyProblematic] = useState(false);
@@ -1603,6 +1664,10 @@ export function YamlViewerModal() {
         // 3. Отдать как есть — buildLineMap теперь умеет жить без schema
         return domainId;
     }, [domainId, filePath, index]);
+    // Актуальный домен для отложенных обработчиков (fix-all retry не должен
+    // сравнивать с устаревшим значением из замкнутого эффекта).
+    const effectiveDomainIdRef = useRef(effectiveDomainId);
+    effectiveDomainIdRef.current = effectiveDomainId;
 
     const schema = useMemo(() => {
         if (!index || !effectiveDomainId) return null;
@@ -1616,15 +1681,19 @@ export function YamlViewerModal() {
             : null;
     const publishedVersion = yamlMeta?.publishedVersion || null;
 
-    // lineMap — дорогая операция (buildLineMap ~10–100ms на больших файлах).
-    // Зависит от deferredContent, чтобы не блокировать keystroke'и.
-    // Жертвуем микро-рассинхронизацией (lineMap может отставать от content
-    // на 1–2 рендера при очень быстром наборе) — но это невидимо в UI,
-    // т.к. currentContext gracefully handles «строка не найдена».
-    const lineMap = useMemo(() => {
-        if (!idleContent) return null;
-        return buildLineMap(idleContent, schema);
-    }, [idleContent, schema]);
+    // P14: lineMap строится в воркере маркеров (вместе с синтакс-чеком YAML) —
+    // buildLineMap ~10–100ms на 10k строк больше не блокирует main thread.
+    // Микро-рассинхронизация допустима: currentContext gracefully handles
+    // «строка не найдена». Fallback — когда проверки выключены (воркер не идёт).
+    const [lineMap, setLineMap] = useState<LineMap | null>(null);
+    useEffect(() => {
+        if (checksEnabled) return;
+        if (!idleContent) {
+            setLineMap(null);
+            return;
+        }
+        setLineMap(buildLineMap(idleContent, schema));
+    }, [checksEnabled, idleContent, schema]);
 
     const lineMapRef = useRef<LineMap | null>(null);
     useEffect(() => {
@@ -3299,24 +3368,77 @@ export function YamlViewerModal() {
         return () => window.removeEventListener("keydown", handler, true);
     }, [open]);
 
-    // Ctrl+←/→ — боковые панели, Ctrl+↑ — табы и статистика.
-    // Capture: true — иначе Monaco перехватывает стрелки (навигация по словам).
+    // Ctrl+←← / Ctrl+→→ / Ctrl+↑↑ (двойное нажатие) — боковые панели и табы.
+    // Одиночное нажатие отдаём Monaco (переход по словам/строкам). При
+    // двойном — откатываем эффект первого нажатия (снимок курсора/скролла,
+    // сделанный ДО его стандартного действия), чтобы остался только toggle.
+    // Capture: true — иначе Monaco перехватывает стрелки.
     useEffect(() => {
         if (!open) return;
 
+        const DOUBLE_MS = 400;
+        let lastKey = "";
+        let lastTime = 0;
+        let snapshot: {
+            version: number;
+            selections: any[];
+            scrollTop: number;
+            scrollLeft: number;
+        } | null = null;
+
         const handler = (e: KeyboardEvent) => {
+            // В fullscreen стрелки отдаём Monaco (навигация по словам и т.п.).
+            if (editorFullscreenRef.current) return;
             if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp") return;
+            // Удержание клавиши (автоповтор) не считается вторым нажатием.
+            if (e.repeat) return;
+
+            const now = Date.now();
+            const isDouble = e.key === lastKey && now - lastTime <= DOUBLE_MS;
+            if (!isDouble) {
+                lastKey = e.key;
+                lastTime = now;
+                // Снимок ДО стандартного действия первого нажатия.
+                const ed = editorRef.current;
+                snapshot =
+                    ed && ed.hasTextFocus?.() && ed.getModel()
+                        ? {
+                            version: ed.getModel().getAlternativeVersionId?.() ?? 0,
+                            selections: ed.getSelections() ?? [],
+                            scrollTop: ed.getScrollTop?.() ?? 0,
+                            scrollLeft: ed.getScrollLeft?.() ?? 0,
+                        }
+                        : null;
+                return;
+            }
+            lastKey = "";
+            lastTime = 0;
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            // Откат первого нажатия: курсор/выделение/скролл как до него.
+            const ed = editorRef.current;
+            if (
+                snapshot && ed && ed.hasTextFocus?.() &&
+                ed.getModel()?.getAlternativeVersionId?.() === snapshot.version
+            ) {
+                try {
+                    if (snapshot.selections.length) ed.setSelections(snapshot.selections);
+                    ed.setScrollPosition({
+                        scrollTop: snapshot.scrollTop,
+                        scrollLeft: snapshot.scrollLeft,
+                    });
+                } catch { }
+            }
+            snapshot = null;
+
             if (e.key === "ArrowLeft") {
-                e.preventDefault();
-                e.stopPropagation();
                 setLeftCollapsed((v) => !v);
             } else if (e.key === "ArrowRight") {
-                e.preventDefault();
-                e.stopPropagation();
                 setRightCollapsed((v) => !v);
             } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                e.stopPropagation();
                 setTopBarCollapsed((v) => !v);
             }
         };
@@ -3729,7 +3851,32 @@ export function YamlViewerModal() {
             }
         };
 
-        const applyFromWorker = (markers: Record<string, any[]>, version: string) => {
+        const applySyntax = (syntax: { line: number; column: number; message: string } | null) => {
+            if (!syntax) {
+                setYamlSyntaxIssue(null);
+                return;
+            }
+            setYamlSyntaxIssue({
+                ruleId: "yaml-syntax",
+                rule: "Синтаксис YAML",
+                severity: "error" as const,
+                category: "validation",
+                message: syntax.message,
+                domainId,
+                line: syntax.line,
+                column: syntax.column,
+                propertyPath: "",
+                __clientOnly: true,
+                __key: "yaml-syntax",
+            });
+        };
+
+        const applyFromWorker = (
+            markers: Record<string, any[]>,
+            version: string,
+            syntax: { line: number; column: number; message: string } | null,
+            lm: LineMap | null,
+        ) => {
             const model = editorRef.current?.getModel();
             if (!model) return;
             // Текст уже изменился, пока воркер считал — результат устарел;
@@ -3741,6 +3888,9 @@ export function YamlViewerModal() {
             for (const [owner, list] of Object.entries(markers)) {
                 try { m.editor.setModelMarkers(model, owner, list); } catch { /* ignore */ }
             }
+            // P14: lineMap и синтакс-чек приходят из воркера.
+            setLineMap(lm);
+            applySyntax(syntax);
             finishMarkers();
         };
 
@@ -3760,6 +3910,18 @@ export function YamlViewerModal() {
             try { applySemanticValidators(m, model, lines, index, domainId); } catch (err) {
                 console.warn("[semantic-validator]", err);
             }
+            // Fallback без воркера: lineMap и синтакс-чек на main thread.
+            try { setLineMap(buildLineMap(model.getValue(), schema)); } catch { /* ignore */ }
+            try {
+                yaml.load(model.getValue().replace(/!rql/g, ""));
+                applySyntax(null);
+            } catch (e: any) {
+                applySyntax({
+                    line: e?.mark?.line !== undefined ? e.mark.line + 1 : 1,
+                    column: e?.mark?.column !== undefined ? e.mark.column + 1 : 1,
+                    message: e?.reason || String(e?.message ?? "").split("\n")[0] || "Ошибка синтаксиса YAML",
+                });
+            }
             finishMarkers();
         };
 
@@ -3771,7 +3933,7 @@ export function YamlViewerModal() {
                 const version = pendingVersions.get(d.id);
                 pendingVersions.delete(d.id);
                 if (version == null) return;
-                applyFromWorker(d.markers ?? {}, version);
+                applyFromWorker(d.markers ?? {}, version, d.syntax ?? null, d.lineMap ?? null);
             };
             worker.onerror = () => {
                 workerBroken = true;
@@ -3780,7 +3942,6 @@ export function YamlViewerModal() {
             workerBroken = true;
         }
 
-        let lastSentLineMap: any = null;
         const runAll = (force = false) => {
             if (!editorRef.current) return;
             const model = editorRef.current.getModel();
@@ -3789,13 +3950,11 @@ export function YamlViewerModal() {
             // Пропускаем повторный прогон, если содержимое не менялось.
             // alternativeVersionId растёт на КАЖДУЮ правку — в отличие от
             // длины+краёв текста, не пропускает правки в середине файла.
-            // lineMap строится с задержкой: при его появлении нужен пересчёт
-            // (view-ref/RQL-маркеры зависят от lineContexts), даже без правок.
+            // lineMap воркер строит сам (P14) — пересчёт «по появлении lineMap»
+            // больше не нужен.
             const runKey = String(model.getAlternativeVersionId());
-            const lm = lineMapRef.current;
-            if (!force && runKey === lastRunKey && lm === lastSentLineMap) return;
+            if (!force && runKey === lastRunKey) return;
             lastRunKey = runKey;
-            lastSentLineMap = lm;
 
             const currentText = model.getValue();
             const lines = currentText.split("\n");
@@ -3816,7 +3975,6 @@ export function YamlViewerModal() {
                     version: runKey,
                     currentDomainId: domainId,
                     indexKey,
-                    lineContexts: Array.from(lineMapRef.current?.lineContexts ?? []),
                     disabledCodes: [...getDisabledChecks()],
                 };
                 // modelIndex большой — шлём только при смене версии модели.
@@ -3855,12 +4013,9 @@ export function YamlViewerModal() {
         };
     }, [checksEnabled, monacoReady, editorCreated, index, domainId, severityFilter, scheduleLiveIndex, fetchLiveIndex]);
 
-    // lineMap появляется/обновляется с задержкой после загрузки/правки текста.
-    // Контекстные маркеры (view-ref, RQL) без него не строятся — пересчитываем.
-    useEffect(() => {
-        if (!checksEnabled || !lineMap) return;
-        try { runAllMarkersRef.current?.(true); } catch { /* ignore */ }
-    }, [lineMap, checksEnabled]);
+    // P14: воркер строит lineMap сам на каждый прогон — эффект «пересчитать
+    // маркеры по появлении lineMap» удалён (он зацикливался бы: lineMap из
+    // воркера → setLineMap → новый прогон → новый lineMap…).
 
     useEffect(() => {
         if (!monacoReady || !editorCreated || !editorRef.current) return;
@@ -4650,9 +4805,23 @@ export function YamlViewerModal() {
                 );
                 if (!ok) return;
                 if (editorRef.current) {
+                    const ed = editorRef.current;
+                    const model = ed.getModel();
                     isProgrammaticChange.current = true;
-                    editorRef.current.setValue(savedContent);
-                    isProgrammaticChange.current = false;
+                    try {
+                        if (model) {
+                            ed.executeEdits("lock-reset", [{
+                                range: model.getFullModelRange(),
+                                text: savedContent,
+                                forceMoveMarkers: true,
+                            }]);
+                            ed.pushUndoStop();
+                        } else {
+                            ed.setValue(savedContent);
+                        }
+                    } finally {
+                        isProgrammaticChange.current = false;
+                    }
                 }
                 setContent(savedContent);
                 if (filePath) {
@@ -4666,7 +4835,7 @@ export function YamlViewerModal() {
     /**
  * Заменяет содержимое редактора содержимым выбранной версии.
  *
- * - Использует executeEdits-совместимый setValue, обёрнутый в
+ * - executeEdits (НЕ setValue: тот очищает undo-стек Monaco), обёрнутый в
  *   isProgrammaticChange, чтобы не триггерить onChange-обработчик
  *   (иначе он сбросит backup и второй раз поставит content).
  * - pushUndoStop до и после — пользователь может откатить замену через Ctrl+Z.
@@ -4677,18 +4846,27 @@ export function YamlViewerModal() {
         (newContent: string) => {
             if (!editorRef.current) return;
             const ed = editorRef.current;
+            const model = ed.getModel();
             try { ed.pushUndoStop(); } catch { /* ignore */ }
 
             isProgrammaticChange.current = true;
             try {
-                ed.setValue(newContent);
+                if (model) {
+                    ed.executeEdits("apply-history", [{
+                        range: model.getFullModelRange(),
+                        text: newContent,
+                        forceMoveMarkers: true,
+                    }]);
+                } else {
+                    ed.setValue(newContent);
+                }
             } finally {
                 isProgrammaticChange.current = false;
             }
 
             try { ed.pushUndoStop(); } catch { /* ignore */ }
 
-            setContent(newContent);
+            setContentExternal(newContent);
             setLiveVersion((v) => v + 1);
 
             if (filePath) {
@@ -4704,7 +4882,7 @@ export function YamlViewerModal() {
                 .getState()
                 .showSnackbar("Содержимое заменено версией из истории");
         },
-        [filePath, savedContent],
+        [filePath, savedContent, setContentExternal],
     );
 
     const handleConstructorChange = useCallback(
@@ -4717,7 +4895,7 @@ export function YamlViewerModal() {
                 return;
             }
 
-            setContent(newYaml);
+            setContentExternal(newYaml);
             setLiveVersion((v) => v + 1);
 
             if (idleTimerRef.current) {
@@ -4728,10 +4906,19 @@ export function YamlViewerModal() {
 
             if (editorRef.current) {
                 const ed = editorRef.current;
+                const model = ed.getModel();
                 try { ed.pushUndoStop(); } catch { /* ignore */ }
                 isProgrammaticChange.current = true;
                 try {
-                    ed.setValue(newYaml);
+                    if (model) {
+                        ed.executeEdits("constructor-change", [{
+                            range: model.getFullModelRange(),
+                            text: newYaml,
+                            forceMoveMarkers: true,
+                        }]);
+                    } else {
+                        ed.setValue(newYaml);
+                    }
                 } finally {
                     isProgrammaticChange.current = false;
                 }
@@ -4749,7 +4936,7 @@ export function YamlViewerModal() {
 
             lastConstructorEmittedRef.current = newYaml;
         },
-        [filePath, savedContent, editorMode],
+        [filePath, savedContent, editorMode, setContentExternal],
     );
 
     useEffect(() => {
@@ -4767,7 +4954,9 @@ export function YamlViewerModal() {
     const handleSave = useCallback(async () => {
         if (isLocked || isSaving || !editorRef.current) return;
 
-        if (editorMode !== "code") {
+        // Refs вместо замыкания: handleSave вызывается через saveRef и не
+        // пересоздаётся при смене режима/индекса/mtime.
+        if (editorModeRef.current !== "code") {
             await dispatchConstructorFlush({ filePath, domainId: effectiveDomainId });
         }
 
@@ -4776,7 +4965,8 @@ export function YamlViewerModal() {
             const statRes = await fetch(`/file?path=${encodeURIComponent(filePath || "")}&stat=1`);
             if (statRes.ok) {
                 const { mtime } = await statRes.json();
-                if (lastKnownMtime > 0 && mtime > lastKnownMtime) {
+                const knownMtime = lastKnownMtimeRef.current;
+                if (knownMtime > 0 && mtime > knownMtime) {
                     const ok = await confirmDialog(
                         "Файл был изменён вне этого редактора",
                         {
@@ -4801,7 +4991,7 @@ export function YamlViewerModal() {
             effectiveDomainId!,
             savedContent,
             valueToSave,
-            index!,
+            indexRef.current!,
         );
         if (impact?.hasImpact) {
             const brokenRefsCount = impact.brokenRefs.length;
@@ -4886,6 +5076,9 @@ export function YamlViewerModal() {
                 path: filePath,
                 content: valueToSave,
                 action: "save",
+                // №52: оптимистичная блокировка — сервер отклонит (409),
+                // если файл изменён извне с момента последней известной версии.
+                baseMtime: lastKnownMtimeRef.current || undefined,
             };
             const pendingManifest =
                 useGraphStore.getState().yamlViewerPendingManifest;
@@ -4913,7 +5106,7 @@ export function YamlViewerModal() {
             // поэтому один fetch /api/model и один /api/graph дают свежие данные.
             const st = useGraphStore.getState();
             st.bumpModelVersion();
-            st.refreshGraphFromServer(index, true).catch((e: any) => {
+            st.refreshGraphFromServer(indexRef.current, true).catch((e: any) => {
                 console.warn("[yaml-save] refreshGraphFromServer failed:", e);
                 st.showSnackbar(
                     "Файл сохранён, но граф не обновился. Нажмите F5.",
@@ -4921,10 +5114,33 @@ export function YamlViewerModal() {
             });
 
             setSavedContent(valueToSave);
+            // content — без внешней синхронизации: если пользователь печатал
+            // во время save, редактор впереди снапшота, откатывать его нельзя.
             setContent(valueToSave);
             setLiveVersion((v) => v + 1);
-            void yamlBackups.delete(filePath!);
+            // Бэкап несохранённых правок: удаляем только если редактор не ушёл
+            // вперёд сохранённого снапшота (набранный во время save текст).
+            const editorNow = editorRef.current?.getValue();
+            if (editorNow === valueToSave) {
+                void yamlBackups.delete(filePath!);
+            } else if (filePath && typeof editorNow === "string") {
+                void yamlBackups.put({
+                    filePath,
+                    content: editorNow,
+                    savedContentHash: hashPayload(normalizeEol(valueToSave)),
+                    savedAt: Date.now(),
+                });
+            }
             refreshPreviousContent();
+
+            // Собственное сохранение меняет mtime — обновляем, чтобы следующий
+            // save не принял его за «внешнее изменение».
+            if (filePath) {
+                fetch(`/file?path=${encodeURIComponent(filePath)}&stat=1`)
+                    .then((r) => r.json())
+                    .then((d) => { lastKnownMtimeRef.current = d.mtime; })
+                    .catch(() => { /* ignore */ });
+            }
 
             if (pendingManifest) {
                 useGraphStore.getState().setYamlViewerPendingManifest(null);
@@ -4950,19 +5166,37 @@ export function YamlViewerModal() {
                 diskContent !== valueToSave &&
                 editorRef.current
             ) {
-                isProgrammaticChange.current = true;
-                try {
-                    editorRef.current.setValue(diskContent);
-                } finally {
-                    isProgrammaticChange.current = false;
-                }
+                const ed = editorRef.current;
                 setSavedContent(diskContent);
-                setContent(diskContent);
-                setLiveVersion((v) => v + 1);
                 hadError = true;
-                setSaveError(
-                    "На диске оказалось другое содержимое. Monaco синхронизирован.",
-                );
+                if (ed.getValue() === valueToSave) {
+                    const model = ed.getModel();
+                    isProgrammaticChange.current = true;
+                    try {
+                        if (model) {
+                            ed.executeEdits("save-readback", [{
+                                range: model.getFullModelRange(),
+                                text: diskContent,
+                                forceMoveMarkers: true,
+                            }]);
+                            ed.pushUndoStop();
+                        } else {
+                            ed.setValue(diskContent);
+                        }
+                    } finally {
+                        isProgrammaticChange.current = false;
+                    }
+                    setContent(diskContent);
+                    setLiveVersion((v) => v + 1);
+                    setSaveError(
+                        "На диске оказалось другое содержимое. Monaco синхронизирован.",
+                    );
+                } else {
+                    // Пользователь печатал во время save — свежие правки не затираем.
+                    setSaveError(
+                        "На диске оказалось другое содержимое. Ваши свежие правки сохранены в редакторе.",
+                    );
+                }
             }
 
             let draftInfo: any = null;
@@ -5006,7 +5240,8 @@ export function YamlViewerModal() {
             saveAbortRef.current = null;
             setIsSaving(false);
             setSaveStage("idle");
-            void yamlBackups.delete(filePath!);
+            // Бэкап НЕ удаляем при ошибке/abort: иначе краш вкладки после
+            // неудачного save уничтожает единственный шанс восстановить правки.
         }
     }, [isLocked, savedContent, filePath, mode, isSaving, effectiveDomainId]);
 
@@ -5114,7 +5349,7 @@ export function YamlViewerModal() {
 
     // ============ Close ============
     const handleClose = useCallback(async () => {
-        if (quickJumpOpenRef.current) return;
+        if (quickJumpOpenRef.current) return false;
 
         if (isSaving) {
             const ok = await confirmDialog(
@@ -5125,7 +5360,7 @@ export function YamlViewerModal() {
                     confirmLabel: "Прервать и закрыть",
                 },
             );
-            if (!ok) return;
+            if (!ok) return false;
             try { saveAbortRef.current?.abort(); } catch { /* ignore */ }
         } else if (isDirty && !isLocked) {
             const ok = await confirmDialog(
@@ -5136,14 +5371,27 @@ export function YamlViewerModal() {
                     confirmLabel: "Закрыть без сохранения",
                 },
             );
-            if (!ok) return;
+            if (!ok) return false;
             if (filePath) {
                 void yamlBackups.delete(filePath);
             }
         }
 
         useGraphStore.getState().setYamlViewerOpen(false);
+        return true;
     }, [isDirty, isLocked, isSaving, filePath]);
+
+    // M4: «Назад к …» — закрываем редактор (с dirty-check) и возвращаем модалку.
+    const handleReturnTo = useCallback(async () => {
+        const rt = useGraphStore.getState().yamlViewerReturnTo;
+        if (!rt) return;
+        const ok = await handleClose();
+        if (ok) {
+            const st = useGraphStore.getState() as any;
+            st[rt.open]?.(true);
+            st.setYamlViewerReturnTo(null);
+        }
+    }, [handleClose]);
 
     useEffect(() => {
         if (!open) return;
@@ -5159,7 +5407,19 @@ export function YamlViewerModal() {
                     setTimeout(() => runFixAll(domainId, attempt + 1, filter), 300);
                 return;
             }
-            if (domainId && domainId !== effectiveDomainId) return;
+            // Домен ещё не применён к редактору (эффект контента не отработал) —
+            // ждём, а не молча выходим: иначе fix-all теряется при быстром открытии.
+            if (domainId && domainId !== effectiveDomainIdRef.current) {
+                if (attempt < 20) {
+                    setTimeout(() => runFixAll(domainId, attempt + 1, filter), 300);
+                } else {
+                    (ed as any).__dgFixAllInProgress = false;
+                    useGraphStore
+                        .getState()
+                        .showSnackbar("Не удалось открыть домен для автоисправления");
+                }
+                return;
+            }
 
             const m = (window as any).monaco;
             const model = ed.getModel();
@@ -6353,7 +6613,9 @@ export function YamlViewerModal() {
         if (fetchedContent == null) return;
 
         const contentToSet = backupContent ?? fetchedContent;
-        setContent(contentToSet);
+        // replace=true: загрузка файла — единственный легальный setValue
+        // (сброс undo-стека под новый файл; модель Monaco общая на файлы).
+        setContentExternal(contentToSet, true);
         // Синхронизируем idleContent сразу — иначе lineMap и все панели
         // (nav / issues / minimap) покажут данные предыдущего файла 1.5с.
         if (idleTimerRef.current) {
@@ -6374,10 +6636,10 @@ export function YamlViewerModal() {
         if (filePath) {
             fetch(`/file?path=${encodeURIComponent(filePath)}&stat=1`)
                 .then((r) => r.json())
-                .then((d) => setLastKnownMtime(d.mtime))
+                .then((d) => { lastKnownMtimeRef.current = d.mtime; })
                 .catch(() => { /* ignore */ });
         }
-    }, [backupResolved, backupContent, loading, fetchedContent, filePath]);
+    }, [backupResolved, backupContent, loading, fetchedContent, filePath, setContentExternal]);
 
     const executePublish = useCallback(async (valueToSave: string) => {
         setIsSaving(true);
@@ -6393,6 +6655,7 @@ export function YamlViewerModal() {
                 path: filePath,
                 content: valueToSave,
                 action: "publish",
+                baseMtime: lastKnownMtimeRef.current || undefined,
             };
             const pendingManifest = useGraphStore.getState().yamlViewerPendingManifest;
             if (pendingManifest) body.generated = pendingManifest;
@@ -6422,15 +6685,34 @@ export function YamlViewerModal() {
 
             const st = useGraphStore.getState();
             st.bumpModelVersion();
-            st.refreshGraphFromServer(index, true).catch((e: any) => {
+            st.refreshGraphFromServer(indexRef.current, true).catch((e: any) => {
                 console.warn("[yaml-publish] refreshGraphFromServer failed:", e);
             });
 
             setSavedContent(valueToSave);
+            // Без внешней синхронизации: набранное во время publish не откатываем.
             setContent(valueToSave);
             setLiveVersion((v) => v + 1);
-            void yamlBackups.delete(filePath!);
+            const editorNow = editorRef.current?.getValue();
+            if (editorNow === valueToSave) {
+                void yamlBackups.delete(filePath!);
+            } else if (filePath && typeof editorNow === "string") {
+                void yamlBackups.put({
+                    filePath,
+                    content: editorNow,
+                    savedContentHash: hashPayload(normalizeEol(valueToSave)),
+                    savedAt: Date.now(),
+                });
+            }
             refreshPreviousContent();
+
+            // Собственная запись меняет mtime — обновляем защиту от конфликтов.
+            if (filePath) {
+                fetch(`/file?path=${encodeURIComponent(filePath)}&stat=1`)
+                    .then((r) => r.json())
+                    .then((d) => { lastKnownMtimeRef.current = d.mtime; })
+                    .catch(() => { /* ignore */ });
+            }
 
             if (pendingManifest) {
                 useGraphStore.getState().setYamlViewerPendingManifest(null);
@@ -6457,19 +6739,36 @@ export function YamlViewerModal() {
                 diskContent !== valueToSave &&
                 editorRef.current
             ) {
-                isProgrammaticChange.current = true;
-                try {
-                    editorRef.current.setValue(diskContent);
-                } finally {
-                    isProgrammaticChange.current = false;
-                }
+                const ed = editorRef.current;
                 setSavedContent(diskContent);
-                setContent(diskContent);
-                setLiveVersion((v) => v + 1);
                 hadError = true;
-                setSaveError(
-                    "На диске оказалось другое содержимое. Monaco синхронизирован.",
-                );
+                if (ed.getValue() === valueToSave) {
+                    const model = ed.getModel();
+                    isProgrammaticChange.current = true;
+                    try {
+                        if (model) {
+                            ed.executeEdits("publish-readback", [{
+                                range: model.getFullModelRange(),
+                                text: diskContent,
+                                forceMoveMarkers: true,
+                            }]);
+                            ed.pushUndoStop();
+                        } else {
+                            ed.setValue(diskContent);
+                        }
+                    } finally {
+                        isProgrammaticChange.current = false;
+                    }
+                    setContent(diskContent);
+                    setLiveVersion((v) => v + 1);
+                    setSaveError(
+                        "На диске оказалось другое содержимое. Monaco синхронизирован.",
+                    );
+                } else {
+                    setSaveError(
+                        "На диске оказалось другое содержимое. Ваши свежие правки сохранены в редакторе.",
+                    );
+                }
             }
 
             // Разбираем результат публикации из тела ответа.
@@ -6683,9 +6982,21 @@ export function YamlViewerModal() {
 
                         if (versionLineIdx < 0) {
                             // Fallback для нестандартного YAML: bump не найден в top-level.
-                            editorRef.current.setValue(
-                                replaceTopLevelVersion(currentText, targetVersion),
-                            );
+                            // executeEdits — чтобы bump оставался отменяемым через Ctrl+Z.
+                            const ed = editorRef.current;
+                            const model = ed.getModel();
+                            const bumped = replaceTopLevelVersion(currentText, targetVersion);
+                            if (model) {
+                                ed.pushUndoStop();
+                                ed.executeEdits("version-bump", [{
+                                    range: model.getFullModelRange(),
+                                    text: bumped,
+                                    forceMoveMarkers: true,
+                                }]);
+                                ed.pushUndoStop();
+                            } else {
+                                ed.setValue(bumped);
+                            }
                         } else {
                             // pushUndoStop до — «запечатать» предыдущую правку пользователя
                             // (удаление сущности), чтобы она осталась отдельным шагом undo.
@@ -7538,7 +7849,7 @@ export function YamlViewerModal() {
                                                 <span className="menu__text">
                                                     {leftCollapsed ? "Показать" : "Скрыть"} навигацию
                                                 </span>
-                                                <span className="menu__kbd">Ctrl+←</span>
+                                                <span className="menu__kbd">Ctrl+← ×2</span>
                                             </button>
 
                                             <button
@@ -7559,7 +7870,7 @@ export function YamlViewerModal() {
                                                 <span className="menu__text">
                                                     {rightCollapsed ? "Показать" : "Скрыть"} панель проблем
                                                 </span>
-                                                <span className="menu__kbd">Ctrl+→</span>
+                                                <span className="menu__kbd">Ctrl+→ ×2</span>
                                             </button>
 
                                             <button
@@ -7580,7 +7891,7 @@ export function YamlViewerModal() {
                                                 <span className="menu__text">
                                                     {topBarCollapsed ? "Показать" : "Скрыть"} табы и статистику
                                                 </span>
-                                                <span className="menu__kbd">Ctrl+↑</span>
+                                                <span className="menu__kbd">Ctrl+↑ ×2</span>
                                             </button>
 
                                             <button
@@ -8413,7 +8724,14 @@ export function YamlViewerModal() {
                             )}
 
                             {/* Editor */}
-                            <div className="yaml-viewer-editor">
+                            <div
+                                className={
+                                    "yaml-viewer-editor" +
+                                    (editorFullscreen && editorMode === "code"
+                                        ? " yaml-viewer-editor--fullscreen"
+                                        : "")
+                                }
+                            >
                                 {/* Новая панель: Breadcrumbs (слева) + Quick Jumps (справа) */}
                                 <div className="yaml-viewer-editor__toolbar">
                                     {/* Left: goto start/end */}
@@ -8425,6 +8743,18 @@ export function YamlViewerModal() {
                                             <MIcon name="vertical_align_bottom" size="sm" />
                                         </button>
                                     </div>
+
+                                    {returnTo && (
+                                        <button
+                                            type="button"
+                                            className="yaml-viewer-return-chip"
+                                            onClick={handleReturnTo}
+                                            title={`Закрыть редактор и вернуться: ${returnTo.label}`}
+                                        >
+                                            <MIcon name="arrow_back" size="sm" />
+                                            <span>К {returnTo.label.toLowerCase()}</span>
+                                        </button>
+                                    )}
 
                                     <div className="yaml-viewer-breadcrumbs">
                                         {currentContext && currentContext.breadcrumbs.length > 0 ? (
@@ -8530,6 +8860,25 @@ export function YamlViewerModal() {
                                                 <MIcon name="my_location" size="sm" />
                                             </button>
                                         </Hint>
+                                        <button
+                                            type="button"
+                                            className={
+                                                "yaml-viewer-fold-btn" +
+                                                (editorFullscreen ? " yaml-viewer-fold-btn--active" : "")
+                                            }
+                                            onClick={() => setEditorFullscreen((v) => !v)}
+                                            title={
+                                                editorFullscreen
+                                                    ? "Вернуть обычный размер (Esc)"
+                                                    : "Развернуть редактор на весь экран"
+                                            }
+                                            aria-pressed={editorFullscreen}
+                                        >
+                                            <MIcon
+                                                name={editorFullscreen ? "fullscreen_exit" : "fullscreen"}
+                                                size="sm"
+                                            />
+                                        </button>
                                         <div className="yaml-viewer-fold-controls">
                                             {([1, 2, 3, 4, 5] as const).map((lvl) => (
                                                 <Hint key={lvl} info={HINTS.fold}>
@@ -8913,6 +9262,17 @@ export function YamlViewerModal() {
                                             )}
                                         </button>
                                     </Hint>
+                                    <Hint className='yaml-viewer-tab' info={HINTS["tab-snippets"]} style={{ padding: 0 }}>
+                                        <button
+                                            className={"yaml-viewer-tab" + (rightTab === "snippets" ? " active" : "")}
+                                            onClick={() => setRightTab("snippets")}
+                                        >
+                                            <MIcon name="code_blocks" size="sm" />
+                                            {snippetsCount > 0 && (
+                                                <span className="yaml-viewer-tab__badge">{snippetsCount}</span>
+                                            )}
+                                        </button>
+                                    </Hint>
                                     {serverAvailable && (
                                         <Hint className='yaml-viewer-tab' info={HINTS["tab-server"]} style={{ padding: 0 }}>
                                             <button
@@ -8980,6 +9340,15 @@ export function YamlViewerModal() {
                                         onJump={jumpTo}
                                         currentDomain={domainId}
                                     />
+                                )}
+                                {/* Смонтирована всегда (скрыта вне таба) — счётчик на табе живой */}
+                                {editorCreated && (
+                                    <div className={"yaml-snips-wrap" + (rightTab === "snippets" ? "" : " yaml-snips-wrap--hidden")}>
+                                        <SnippetsPanel
+                                            editor={editorRef.current}
+                                            onCountChange={setSnippetsCount}
+                                        />
+                                    </div>
                                 )}
                                 {rightTab === "server" && (
                                     <div className="yaml-issues">

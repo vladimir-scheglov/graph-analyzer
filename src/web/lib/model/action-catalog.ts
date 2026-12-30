@@ -138,6 +138,7 @@ export function searchActions(
   filters: ActionFilterState,
   usageIndex: Map<string, ActionUsage[]>,
   limit = 300,
+  sortBy: "usage" | "id" | "name" | "type" = "usage",
 ): ActionSearchResult {
   const q = filters.query.trim().toLowerCase();
   const dq = filters.domainQuery.trim().toLowerCase();
@@ -175,7 +176,18 @@ export function searchActions(
     });
 
   const filtered = all.filter((h) => passes(h, ""));
-  filtered.sort((a, b) => b.usageCount - a.usageCount || a.record.id.localeCompare(b.record.id) || a.key.localeCompare(b.key));
+  filtered.sort((a, b) => {
+    switch (sortBy) {
+      case "id":
+        return a.record.id.localeCompare(b.record.id) || a.key.localeCompare(b.key);
+      case "name":
+        return (a.record.name || a.record.id).localeCompare(b.record.name || b.record.id) || a.key.localeCompare(b.key);
+      case "type":
+        return (a.record.type || "").localeCompare(b.record.type || "") || b.usageCount - a.usageCount || a.key.localeCompare(b.key);
+      default:
+        return b.usageCount - a.usageCount || a.record.id.localeCompare(b.record.id) || a.key.localeCompare(b.key);
+    }
+  });
 
   return {
     hits: filtered.slice(0, limit),

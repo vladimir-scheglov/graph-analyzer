@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGraphStore } from '../../state/useGraphStore';
 import { useSidebarStats } from '../../hooks/useSidebarStats';
+import { useModelIndex } from '../../hooks/useModelIndex';
+import { useNavigation } from '../../hooks/useNavigation';
+import { searchSidebarModel } from '../../lib/sidebar-search';
+import { annotationsStore } from '../../lib/storage/annotations';
 import { MIcon } from '../common/MIcon';
 import { Popover } from '../common/Popover';
 import { StickyKpiHeader } from './sections/StickyKpiHeader';
@@ -12,6 +16,7 @@ import { ProblemsSection } from './sections/ProblemsSection';
 import { ActivitySection } from './sections/ActivitySection';
 import { NewsSection } from './sections/NewsSection';
 import { LegendSection } from './sections/LegendSection';
+import { DomainNavSection } from './sections/DomainNavSection';
 import { SidebarMenu, type SidebarSection } from './SidebarMenu';
 import { AnnotationsPanel } from '../annotations/AnnotationsPanel';
 import { Section } from './Section';
@@ -23,6 +28,22 @@ export interface SidebarProps {
     onFitView: () => void;
     onExportStats: () => void;
 }
+
+/** Метаданные секций: заголовки/иконки для меню и поиска по секциям. */
+const SECTION_META: Record<string, { title: string; icon: string }> = {
+    domains: { title: 'Домены', icon: 'folder' },
+    'project-health': { title: 'Здоровье модели', icon: 'monitor_heart' },
+    'my-todos': { title: 'Мои TODO', icon: 'push_pin' },
+    problems: { title: 'Проблемы', icon: 'warning' },
+    activity: { title: 'Активность', icon: 'trending_up' },
+    ratings: { title: 'Требуют внимания', icon: 'priority_high' },
+    clouds: { title: 'Облака', icon: 'cloud' },
+    favorites: { title: 'Избранное', icon: 'star' },
+    news: { title: 'Что нового', icon: 'new_releases' },
+    legend: { title: 'Легенда', icon: 'palette' },
+};
+
+const FOCUS_SECTIONS = new Set(['problems', 'favorites']);
 
 export function Sidebar(props: SidebarProps) {
     const stats = useSidebarStats(props.healthMap);
@@ -36,27 +57,45 @@ export function Sidebar(props: SidebarProps) {
     const hidden = useGraphStore((s) => s.hiddenSidebarSections);
     const collapsedSections = useGraphStore((s) => s.collapsedSections);
     const setCollapsedSections = useGraphStore((s) => s.setCollapsedSections);
+    const sectionOrder = useGraphStore((s) => s.sidebarSectionOrder);
+    const focusMode = useGraphStore((s) => s.sidebarFocusMode);
+    const { index } = useModelIndex();
+    const { goto } = useNavigation();
 
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [searchMode, setSearchMode] = useState<'model' | 'sections'>('model');
     const [resizing, setResizing] = useState(false);
+    const [todoCount, setTodoCount] = useState(0);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const asideRef = useRef<HTMLElement>(null);
 
-    // ── Список всех секций для меню «скрыть» ──
+    // ── Счётчик TODO для бейджа свёрнутой секции ──
+    useEffect(() => {
+        let alive = true;
+        const load = () => {
+            annotationsStore
+                .list()
+                .then((a) => {
+                    if (alive) setTodoCount(a.length);
+                })
+                .catch(() => {});
+        };
+        load();
+        const unsub = annotationsStore.subscribe(load);
+        return () => {
+            alive = false;
+            unsub();
+        };
+    }, []);
+
+    // ── Список секций для меню «скрыть» (в текущем порядке) ──
     const allSections: SidebarSection[] = useMemo(
-        () => [
-            { id: 'project-health', title: 'Здоровье модели', icon: 'monitor_heart' },
-            { id: 'my-todos', title: 'Мои TODO', icon: 'push_pin' },
-            { id: 'problems', title: 'Проблемы', icon: 'warning' },
-            { id: 'activity', title: 'Активность', icon: 'trending_up' },
-            { id: 'ratings', title: 'Рейтинги', icon: 'bar_chart' },
-            { id: 'clouds', title: 'Облака', icon: 'cloud' },
-            { id: 'favorites', title: 'Избранное', icon: 'star' },
-            { id: 'news', title: 'Что нового', icon: 'new_releases' },
-            { id: 'legend', title: 'Легенда', icon: 'palette' },
-        ],
-        [],
+        () =>
+            sectionOrder
+                .filter((id) => SECTION_META[id])
+                .map((id) => ({ id, ...SECTION_META[id] })),
+        [sectionOrder],
     );
 
     // ── Problem domains / broken refs ──
@@ -99,23 +138,32 @@ export function Sidebar(props: SidebarProps) {
         [nodes],
     );
 
-    const hasProblems =
-        problemDomains.length > 0 ||
-        brokenRefsDomains.length > 0 ||
-        stats.isolatedCount > 0 ||
-        stats.counts.broken > 0 ||
-        props.cyclesCount > 0;
+    const schemaBrokenRefs = index?.stats.unknownReferences.length ?? 0;
 
     const totalProblems =
         stats.counts.missing +
         stats.counts.broken +
         problemDomains.length +
-        props.cyclesCount;
+        props.cyclesCount +
+        schemaBrokenRefs;
+
+    const hasProblems = totalProblems > 0 || stats.isolatedCount > 0;
 
     const hasNews = !!props.cacheDiff;
 
-    // ── Фильтр по поиску секций ──
+    // ── Поиск: по модели (домены/сущности/теги) или по заголовкам секций ──
     const q = searchQuery.trim().toLowerCase();
+    const modelSearchActive = searchOpen && !!q && searchMode === 'model';
+    const sectionSearchActive = searchOpen && !!q && searchMode === 'sections';
+
+    const hits = useMemo(
+        () =>
+            modelSearchActive
+                ? searchSidebarModel(searchQuery, nodes, index?.entitiesByFqid)
+                : null,
+        [modelSearchActive, searchQuery, nodes, index],
+    );
+
     const matches = useCallback(
         (title: string) => !q || title.toLowerCase().includes(q),
         [q],
@@ -129,6 +177,40 @@ export function Sidebar(props: SidebarProps) {
             setSearchQuery('');
         }
     }, [searchOpen]);
+
+    // ── Хоткей «/» — открыть поиск по модели ──
+    useEffect(() => {
+        const handler = (e: KeyboardEvent) => {
+            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+            const t = e.target as HTMLElement | null;
+            if (
+                t &&
+                (t.tagName === 'INPUT' ||
+                    t.tagName === 'TEXTAREA' ||
+                    t.isContentEditable ||
+                    t.closest('.monaco-editor'))
+            ) {
+                return;
+            }
+            e.preventDefault();
+            setSearchMode('model');
+            setSearchOpen(true);
+        };
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
+    }, []);
+
+    // ── Раскрыть секцию и проскроллить к ней (KPI-плитки) ──
+    const showSection = useCallback((id: string) => {
+        const st = useGraphStore.getState();
+        if (st.hiddenSidebarSections.has(id)) st.toggleHiddenSidebarSection(id);
+        if (st.collapsedSections.has(id)) st.toggleCollapsedSection(id, true);
+        requestAnimationFrame(() => {
+            asideRef.current
+                ?.querySelector(`[data-section="${id}"]`)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    }, []);
 
     // ── Resize ──
     const startResize = (e: React.MouseEvent) => {
@@ -159,6 +241,81 @@ export function Sidebar(props: SidebarProps) {
         setCollapsedSections(new Set());
     }, [setCollapsedSections]);
 
+    // ── Клик по тегу в результатах поиска — как в «Облаках» ──
+    const applyTag = useCallback(
+        (tag: string) => {
+            const st = useGraphStore.getState();
+            if (st.viewMode === 'list') {
+                st.setListSearchQuery(st.listSearchQuery === tag ? '' : tag);
+            } else {
+                st.toggleTagFilter(tag);
+            }
+        },
+        [],
+    );
+
+    const openEntity = useCallback((fqid: string) => {
+        const st = useGraphStore.getState();
+        st.setEntityCatalogInitialFqid(fqid);
+        st.setEntityCatalogOpen(true);
+    }, []);
+
+    // ── Рендер секции по id (порядок из store, контекст по viewMode) ──
+    const renderSection = (id: string): React.ReactNode => {
+        if (hidden.has(id)) return null;
+        if (focusMode && !FOCUS_SECTIONS.has(id)) return null;
+        if (sectionSearchActive && !matches(SECTION_META[id]?.title || ''))
+            return null;
+        switch (id) {
+            case 'domains':
+                return <DomainNavSection />;
+            case 'project-health':
+                return <ProjectHealthSection />;
+            case 'my-todos':
+                return (
+                    <Section id="my-todos" title="Мои TODO" icon="push_pin" badge={todoCount}>
+                        <AnnotationsPanel />
+                    </Section>
+                );
+            case 'problems':
+                return hasProblems ? (
+                    <ProblemsSection
+                        isolatedCount={stats.isolatedCount}
+                        cyclesCount={props.cyclesCount}
+                        problemDomains={problemDomains}
+                        brokenRefsDomains={brokenRefsDomains}
+                        totalProblems={totalProblems}
+                    />
+                ) : null;
+            case 'activity':
+                return <ActivitySection />;
+            case 'ratings':
+                return (
+                    <RatingsSection
+                        topConnected={stats.topConnected}
+                        worstHealth={stats.worstHealth}
+                        brokenRefsDomains={brokenRefsDomains}
+                        compact={sidebarCompact}
+                    />
+                );
+            case 'clouds':
+                return stats.namespaces.length > 0 || stats.tagCloud.length > 0 ? (
+                    <CloudsSection
+                        namespaces={stats.namespaces}
+                        tagCloud={stats.tagCloud}
+                    />
+                ) : null;
+            case 'favorites':
+                return <FavoritesSection />;
+            case 'news':
+                return hasNews ? <NewsSection cacheDiff={props.cacheDiff} /> : null;
+            case 'legend':
+                return viewMode === 'graph' ? <LegendSection /> : null;
+            default:
+                return null;
+        }
+    };
+
     // ── Свёрнутый режим ──
     if (sidebarCollapsed) {
         return (
@@ -176,7 +333,16 @@ export function Sidebar(props: SidebarProps) {
         );
     }
 
-    const anyVisibleProblem = totalProblems > 0;
+    const nothingFound =
+        modelSearchActive &&
+        hits &&
+        hits.domains.length === 0 &&
+        hits.entities.length === 0 &&
+        hits.tags.length === 0;
+
+    const sectionSearchEmpty =
+        sectionSearchActive &&
+        !allSections.some((s) => matches(s.title));
 
     return (
         <aside
@@ -184,7 +350,8 @@ export function Sidebar(props: SidebarProps) {
             className={
                 'sidebar' +
                 (sidebarCompact ? ' sidebar--compact' : '') +
-                (resizing ? ' sidebar--resizing' : '')
+                (resizing ? ' sidebar--resizing' : '') +
+                (focusMode ? ' sidebar--focus' : '')
             }
             style={{ width: sidebarWidth }}
         >
@@ -202,9 +369,24 @@ export function Sidebar(props: SidebarProps) {
                         'sidebar__icon-btn' + (searchOpen ? ' active' : '')
                     }
                     onClick={() => setSearchOpen(!searchOpen)}
-                    title={searchOpen ? 'Скрыть поиск' : 'Поиск по секциям'}
+                    title={searchOpen ? 'Скрыть поиск' : 'Поиск по модели (/)'}
                 >
                     <MIcon name={searchOpen ? 'close' : 'search'} size="sm" />
+                </button>
+                <button
+                    className={
+                        'sidebar__icon-btn' + (focusMode ? ' active' : '')
+                    }
+                    onClick={() =>
+                        useGraphStore.getState().setSidebarFocusMode(!focusMode)
+                    }
+                    title={
+                        focusMode
+                            ? 'Выключить фокус-режим'
+                            : 'Фокус-режим: только проблемы и избранное'
+                    }
+                >
+                    <MIcon name="center_focus_strong" size="sm" />
                 </button>
                 <Popover
                     width={260}
@@ -233,22 +415,6 @@ export function Sidebar(props: SidebarProps) {
                 <button
                     className="sidebar__icon-btn"
                     onClick={() =>
-                        useGraphStore
-                            .getState()
-                            .setSidebarCompact(!sidebarCompact)
-                    }
-                    title={
-                        sidebarCompact ? 'Полный режим' : 'Компактный режим'
-                    }
-                >
-                    <MIcon
-                        name={sidebarCompact ? 'view_sidebar' : 'view_compact'}
-                        size="sm"
-                    />
-                </button>
-                <button
-                    className="sidebar__icon-btn"
-                    onClick={() =>
                         useGraphStore.getState().setSidebarCollapsed(true)
                     }
                     title="Свернуть панель"
@@ -257,14 +423,18 @@ export function Sidebar(props: SidebarProps) {
                 </button>
             </div>
 
-            {/* ── Поиск по секциям ── */}
+            {/* ── Поиск ── */}
             {searchOpen && (
                 <div className="sidebar__search">
                     <MIcon name="search" size="sm" />
                     <input
                         ref={searchInputRef}
                         type="text"
-                        placeholder="Поиск по секциям…"
+                        placeholder={
+                            searchMode === 'model'
+                                ? 'Домены, сущности, теги…'
+                                : 'Поиск по секциям…'
+                        }
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         spellCheck={false}
@@ -278,99 +448,162 @@ export function Sidebar(props: SidebarProps) {
                             ✕
                         </button>
                     )}
+                    <button
+                        className="sidebar__search-mode"
+                        onClick={() =>
+                            setSearchMode((m) =>
+                                m === 'model' ? 'sections' : 'model',
+                            )
+                        }
+                        title={
+                            searchMode === 'model'
+                                ? 'Переключить на поиск по секциям'
+                                : 'Переключить на поиск по модели'
+                        }
+                    >
+                        <MIcon
+                            name={searchMode === 'model' ? 'hub' : 'view_list'}
+                            size="sm"
+                        />
+                    </button>
                 </div>
             )}
 
-            {/* ── KPI ── */}
-            {!q && (
+            {/* ── KPI (скрыты при поиске и в фокус-режиме) ── */}
+            {!modelSearchActive && !sectionSearchActive && !focusMode && (
                 <StickyKpiHeader
                     counts={stats.counts}
                     entitiesCount={totalEntities}
                     problemDomainsCount={problemDomains.length}
                     cyclesCount={props.cyclesCount}
-                    onFitView={props.onFitView}
+                    schemaBrokenRefsCount={schemaBrokenRefs}
+                    onShowProblems={() => showSection('problems')}
+                    onShowFavorites={() => showSection('favorites')}
                 />
             )}
 
             {/* ── Body ── */}
             <div className="sidebar__body">
-                {!hidden.has('project-health') && matches('Здоровье модели') && (
-                    <ProjectHealthSection />
+                {focusMode && (
+                    <div className="sidebar__focus-hint">
+                        <MIcon name="center_focus_strong" size="sm" />
+                        <span>Фокус: проблемы и избранное</span>
+                        <button
+                            onClick={() =>
+                                useGraphStore.getState().setSidebarFocusMode(false)
+                            }
+                        >
+                            Выключить
+                        </button>
+                    </div>
                 )}
 
-                {!hidden.has('my-todos') && matches('Мои TODO') && (
-                    <Section id="my-todos" title="Мои TODO" icon="push_pin">
-                        <AnnotationsPanel />
-                    </Section>
+                {/* ── Результаты умного поиска ── */}
+                {modelSearchActive && hits && (
+                    <div className="sidebar-results">
+                        {hits.domains.length > 0 && (
+                            <div className="sidebar-results__group">
+                                <div className="sidebar-results__title">
+                                    <MIcon name="folder" size="sm" /> Домены
+                                </div>
+                                {hits.domains.map((d) => (
+                                    <button
+                                        key={d.nodeId}
+                                        className="sidebar-results__item"
+                                        onClick={() => goto(d.domainId)}
+                                        title={d.name || d.domainId}
+                                    >
+                                        <span className="sidebar-results__label">
+                                            {d.domainId}
+                                        </span>
+                                        {d.name && (
+                                            <span className="sidebar-results__sub">
+                                                {d.name}
+                                            </span>
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        {hits.entities.length > 0 && (
+                            <div className="sidebar-results__group">
+                                <div className="sidebar-results__title">
+                                    <MIcon name="data_object" size="sm" /> Сущности
+                                </div>
+                                {hits.entities.map((e) => (
+                                    <button
+                                        key={e.fqid}
+                                        className="sidebar-results__item"
+                                        onClick={() => openEntity(e.fqid)}
+                                        title={e.fqid}
+                                    >
+                                        <span className="sidebar-results__label">
+                                            {e.entityId}
+                                        </span>
+                                        <span className="sidebar-results__sub">
+                                            {e.domainId}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        {hits.tags.length > 0 && (
+                            <div className="sidebar-results__group">
+                                <div className="sidebar-results__title">
+                                    <MIcon name="label" size="sm" /> Теги
+                                </div>
+                                <div className="tag-cloud">
+                                    {hits.tags.map((t) => (
+                                        <button
+                                            key={t.tag}
+                                            className="tag"
+                                            onClick={() => applyTag(t.tag)}
+                                            title="Применить фильтр по тегу"
+                                        >
+                                            {t.tag}
+                                            <span className="tag__count">{t.count}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        {nothingFound && (
+                            <div className="sidebar__empty-search">
+                                <MIcon name="search_off" size="lg" />
+                                <div>Ничего не найдено</div>
+                                <button
+                                    className="btn btn--small"
+                                    onClick={() => setSearchQuery('')}
+                                >
+                                    Сбросить поиск
+                                </button>
+                            </div>
+                        )}
+                    </div>
                 )}
 
+                {/* ── Секции в заданном порядке ── */}
+                {!modelSearchActive &&
+                    sectionOrder.map((id) => (
+                        <React.Fragment key={id}>{renderSection(id)}</React.Fragment>
+                    ))}
 
-                {!hidden.has('problems') &&
-                    hasProblems &&
-                    matches('Проблемы') && (
-                        <ProblemsSection
-                            isolatedCount={stats.isolatedCount}
-                            cyclesCount={props.cyclesCount}
-                            problemDomains={problemDomains}
-                            brokenRefsDomains={brokenRefsDomains}
-                            totalProblems={totalProblems}
-                        />
-                    )}
-
-                {!hidden.has('activity') && matches('Активность') && (
-                    <ActivitySection />
+                {/* ── Пусто, если поиск по секциям ничего не нашёл ── */}
+                {sectionSearchEmpty && (
+                    <div className="sidebar__empty-search">
+                        <MIcon name="search_off" size="lg" />
+                        <div>Ничего не найдено</div>
+                        <button
+                            className="btn btn--small"
+                            onClick={() => setSearchQuery('')}
+                        >
+                            Сбросить поиск
+                        </button>
+                    </div>
                 )}
-
-                {!hidden.has('ratings') &&
-                    matches('Рейтинги') &&
-                    (stats.topConnected.length > 0 ||
-                        stats.worstHealth.length > 0) && (
-                        <RatingsSection
-                            topConnected={stats.topConnected}
-                            worstHealth={stats.worstHealth}
-                            compact={sidebarCompact}
-                        />
-                    )}
-
-                {!hidden.has('clouds') &&
-                    matches('Облака') &&
-                    (stats.namespaces.length > 0 ||
-                        stats.tagCloud.length > 0) && (
-                        <CloudsSection
-                            namespaces={stats.namespaces}
-                            tagCloud={stats.tagCloud}
-                        />
-                    )}
-
-                {!hidden.has('favorites') && matches('Избранное') && (
-                    <FavoritesSection />
-                )}
-
-                {!hidden.has('news') && hasNews && matches('Что нового') && (
-                    <NewsSection cacheDiff={props.cacheDiff} />
-                )}
-
-                {!hidden.has('legend') &&
-                    viewMode === 'graph' &&
-                    matches('Легенда') && <LegendSection />}
-
-                {/* ── Пусто, если поиск ничего не нашёл ── */}
-                {q &&
-                    !allSections.some((s) => matches(s.title)) && (
-                        <div className="sidebar__empty-search">
-                            <MIcon name="search_off" size="lg" />
-                            <div>Ничего не найдено</div>
-                            <button
-                                className="btn btn--small"
-                                onClick={() => setSearchQuery('')}
-                            >
-                                Сбросить поиск
-                            </button>
-                        </div>
-                    )}
 
                 {/* ── Badge «N секций скрыто» ── */}
-                {hidden.size > 0 && !q && (
+                {hidden.size > 0 && !q && !focusMode && (
                     <div className="sidebar__hidden-hint">
                         <MIcon name="visibility_off" size="sm" />
                         <span>
@@ -380,11 +613,12 @@ export function Sidebar(props: SidebarProps) {
                         <button
                             className="sidebar__hidden-hint__show"
                             onClick={() => {
-                                hidden.forEach((id) =>
-                                    useGraphStore
-                                        .getState()
-                                        .toggleHiddenSidebarSection(id),
-                                );
+                                const st = useGraphStore.getState();
+                                for (const id of Array.from(
+                                    st.hiddenSidebarSections,
+                                )) {
+                                    st.toggleHiddenSidebarSection(id);
+                                }
                             }}
                         >
                             Показать все
@@ -392,8 +626,8 @@ export function Sidebar(props: SidebarProps) {
                     </div>
                 )}
 
-                {/* ── Быстрая кнопка «свернуть всё» при большом скролле ── */}
-                {collapsedSections.size === 0 && !q && (
+                {/* ── Быстрая кнопка «свернуть всё» ── */}
+                {collapsedSections.size === 0 && !q && !focusMode && (
                     <button
                         className="sidebar__collapse-all-float"
                         onClick={collapseAll}

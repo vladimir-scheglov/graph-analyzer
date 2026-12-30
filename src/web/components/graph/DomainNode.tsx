@@ -25,7 +25,11 @@ function healthClass(score: number): 'good' | 'mid' | 'bad' {
     return score >= 80 ? 'good' : score >= 50 ? 'mid' : 'bad';
 }
 
-export function DomainNode({ data, selected }: NodeProps) {
+// Memo: при пан/зуме ReactFlow перерисовывает обёртки узлов — без memo
+// каждый DomainNode рендерится заново даже при неизменных data/selected.
+export const DomainNode = React.memo(DomainNodeImpl);
+
+function DomainNodeImpl({ data, selected }: NodeProps) {
     const isDisabled = data.status === 'DISABLED';
     const isInvalid = data.__invalid === true;
     const hasDraft = data.hasDraft === true;

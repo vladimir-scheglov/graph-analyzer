@@ -252,12 +252,26 @@
     color: var(--text-500);
     margin-bottom: 8px;
     font-weight: 700;
+
+  /* дедуп P17: перенесено из modals.css */
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px 0;
+  text-align: left;
 }
 
 .preview-group__body {
     display: flex;
     flex-direction: column;
     gap: 8px;
+
+  /* дедуп P17: перенесено из modals.css */
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
 }
 
 .preview-group__empty {
@@ -279,6 +293,11 @@
     font-size: 11px;
     color: var(--text-400);
     font-weight: 500;
+
+  /* дедуп P17: перенесено из modals.css */
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .preview-field__input {
@@ -290,6 +309,9 @@
     color: var(--text-500);
     font-size: 12px;
     font-family: inherit;
+
+  /* дедуп P17: перенесено из modals.css */
+  cursor: default;
 }
 
 .preview-field__input:disabled {
@@ -312,6 +334,13 @@
 
 .preview-linkage__label {
     color: var(--text-200);
+
+  /* дедуп P17: перенесено из modals.css */
+  font-weight: 600;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .preview-linkage__count {
@@ -422,7 +451,7 @@
     background: var(--bg-900);
     border: 1px solid var(--border);
     border-radius: 6px;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 
 .yaml-fulltext-search__input:focus-within {
@@ -732,7 +761,7 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     font-size: 11px;
     cursor: pointer;
-    transition: box-shadow 0.15s;
+    transition: box-shadow 0.07s;
 }
 
 .view-graph-node:hover {
@@ -939,6 +968,74 @@
     font-style: italic;
     padding-left: 4px;
 }
+.changelog-version-badge__versions {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-400);
+    white-space: nowrap;
+}
+.changelog-version-badge__versions strong {
+    color: var(--accent-hover);
+}
+
+/* M20: диапазон снапшотов */
+.changelog-range {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--text-400);
+}
+.changelog-range .mv-select {
+    max-width: 230px;
+}
+
+/* M20: фильтры и кликабельные записи */
+.changelog-filters {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 8px 16px 0;
+}
+.changelog-kind-btn {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-400);
+    font: inherit;
+    font-size: 11px;
+    padding: 3px 10px;
+    cursor: pointer;
+}
+.changelog-kind-btn:hover {
+    color: var(--text-200);
+    border-color: var(--text-500);
+}
+.changelog-kind-btn.active {
+    color: var(--accent-hover);
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.changelog-entry__link {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+}
+.changelog-entry__link:hover span {
+    color: var(--accent-hover);
+    text-decoration: underline;
+}
 
 .changelog-blocks {
     display: flex;
@@ -1072,7 +1169,7 @@
     background: var(--bg-800);
     border: 1px solid var(--border);
     border-radius: 7px;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 
 .onboarding-step:hover {
@@ -1276,7 +1373,7 @@
     font-family: "JetBrains Mono", monospace;
     font-size: 11px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     max-width: 240px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1291,6 +1388,25 @@
     font-size: 12px;
     color: var(--text-500);
     flex-shrink: 0;
+}
+/* M23: сохранённые поиски */
+.yaml-fulltext-saved-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.yaml-fulltext-saved-del {
+    background: transparent;
+    border: none;
+    color: var(--text-500);
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 4px;
+    border-radius: 4px;
+}
+.yaml-fulltext-saved-del:hover {
+    color: var(--danger);
+    background: var(--bg-700);
 }
 .yaml-fulltext-history__clear {
     margin-left: auto;
@@ -1407,7 +1523,7 @@
     flex: 1;
     min-width: 180px;
     max-width: 320px;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .yaml-fulltext-toolbar__search:focus-within {
     border-color: var(--accent);
@@ -1510,7 +1626,7 @@
     display: inline-flex;
     gap: 1px;
     opacity: 0;
-    transition: opacity 0.15s;
+    transition: opacity 0.07s;
     flex-shrink: 0;
     margin-left: 4px;
 }
@@ -1527,7 +1643,7 @@
     border-radius: 4px;
     display: inline-flex;
     align-items: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .yaml-fulltext-hit__action:hover {
     background: var(--bg-700);
@@ -1685,7 +1801,7 @@
     font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .glossary-tab-btn:hover {
     background: var(--bg-800);
@@ -1780,7 +1896,7 @@
     max-width: 380px;
     height: 32px;
     box-sizing: border-box;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .glossary-toolbar .glossary-search-wrap:focus-within {
     border-color: var(--accent) !important;
@@ -1855,7 +1971,7 @@
     font-size: 11px;
     font-family: inherit;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     white-space: nowrap;
 }
 .glossary-filter-chip:hover {
@@ -1883,7 +1999,7 @@
     font-size: 11px;
     font-family: inherit;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .glossary-filters__reset:hover {
     border-color: var(--danger);
@@ -1920,7 +2036,7 @@
     font-size: 12px;
     font-weight: 700;
     margin: 10px 0 6px;
-    transition: all 0.15s;
+    transition: all 0.07s;
     position: sticky;
     top: 0;
     z-index: 2;
@@ -2531,7 +2647,7 @@
   border-left-width: 3px;
   border-radius: 6px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.07s, border-color 0.07s;
 }
 .auto-recommendations__item:hover { background: var(--bg-700); }
 .auto-recommendations__item--error   { border-left-color: var(--danger);  }

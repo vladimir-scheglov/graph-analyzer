@@ -3,6 +3,8 @@ import type { YamlDocument, YamlPath } from "../../yaml/document";
 import type { LinkageSchema } from "../../types";
 import { findLinkageIndex } from "../entities/entity-handlers";
 import { suggestId, uniqueId } from "../entities/entity-utils";
+import { rewriteKeyRefs } from "../rename-refs";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import { LINKAGE_ATTRIBUTE_TYPES, type LinkageType } from "./linkage-model";
 
 export { findLinkageIndex };
@@ -36,6 +38,7 @@ function moveNode(
   if (from < 0 || from >= len || to < 0 || to >= len || from === to) return;
   const [item] = node.items.splice(from, 1);
   node.items.splice(to, 0, item);
+  noteStructuralMutation(doc, path);
 }
 
 function setOrDelete(doc: YamlDocument, path: YamlPath, value: unknown): void {
@@ -207,37 +210,14 @@ export function renameLinkage(
     }
   };
 
-  arr(doc, ["views"]).forEach((_, vi) => {
-    arr(doc, ["views", vi, "source", "joins"]).forEach((__, ji) =>
-      fix(["views", vi, "source", "joins", ji, "linkage"]),
-    );
-    arr(doc, ["views", vi, "table", "filter", "linkages", "use"]).forEach(
-      (__, ui) =>
-        fix(["views", vi, "table", "filter", "linkages", "use", ui, "linkage"]),
-    );
-    arr(doc, ["views", vi, "table", "filter"]).forEach((__, fi) => {
-      arr(doc, ["views", vi, "table", "filter", fi, "linkages", "use"]).forEach(
-        (___, ui) =>
-          fix([
-            "views",
-            vi,
-            "table",
-            "filter",
-            fi,
-            "linkages",
-            "use",
-            ui,
-            "linkage",
-          ]),
-      );
-    });
-    arr(doc, ["views", vi, "widgets"]).forEach((__, wi) => {
-      fix(["views", vi, "widgets", wi, "linkage"]);
-      arr(doc, ["views", vi, "widgets", wi, "linkages"]).forEach((___, li) =>
-        fix(["views", vi, "widgets", wi, "linkages", li, "linkage"]),
-      );
-    });
-  });
+  const fixStr = (v: string): string | null => {
+    if (v === oldId) return newId;
+    if (v.toLowerCase() === oldFq) return newFq;
+    return null;
+  };
+
+  // Представления рекурсивно: joins, фильтры, виджеты, вложенные карточки.
+  n += rewriteKeyRefs(doc, ["views"], ["linkage"], fixStr);
 
   const walkTree = (nodePath: YamlPath): void => {
     arr(doc, [...nodePath, "children"]).forEach((_, ci) => {
@@ -266,7 +246,8 @@ export function renameLinkage(
     );
   });
   arr(doc, ["actions"]).forEach((_, ai) => fix(["actions", ai, "linkage"]));
-  arr(doc, ["mixins"]).forEach((_, mi) => fix(["mixins", mi, "linkage"]));
+  // Примеси рекурсивно: linkage примеси и linkage_list-виджеты в mixin-views.
+  n += rewriteKeyRefs(doc, ["mixins"], ["linkage"], fixStr);
   arr(doc, ["uiRules"]).forEach((_, ri) =>
     fix(["uiRules", ri, "context", "data", "linkage"]),
   );

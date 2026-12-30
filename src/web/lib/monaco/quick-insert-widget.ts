@@ -1,14 +1,5 @@
-import { SNIPPETS } from "./monaco-providers";
-import { detectSnippetContext } from "./snippets-completion";
-
-function prepareSnippetInsert(body: string, indent: string): string {
-  return body
-    .replace(/^\n+/, "")
-    .replace(/\n+$/, "")
-    .split("\n")
-    .map((l) => (l ? indent + l : l))
-    .join("\n");
-}
+import { getEffectiveSnippets } from "./snippets-store";
+import { detectSnippetContext, prepareSnippetInsert } from "./snippets-completion";
 
 export function setupQuickInsertWidget(editor: any, monaco: any) {
   let timeout: any = null;
@@ -158,7 +149,7 @@ export function setupQuickInsertWidget(editor: any, monaco: any) {
 
       const hit = detectSnippetContext(model, position);
       const available = hit
-        ? SNIPPETS.filter((s) => s.contexts.includes(hit.context))
+        ? getEffectiveSnippets().filter((s) => s.contexts.includes(hit.context))
         : [];
 
       if (available.length === 0) {

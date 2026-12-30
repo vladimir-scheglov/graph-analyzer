@@ -1,7 +1,8 @@
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { MIcon } from "../common/MIcon";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
 import {
     buildRqlMap,
     EMPTY_RQL_FILTERS,
@@ -11,9 +12,11 @@ import {
 import {
     AnalysisShell, FilterGroup, useCollapsedGroups, Chips, Flag,
     SearchInput, DomainInput, EmptyState, MoreButton, useOpenYaml, copyToClipboard,
+    ExportMenu,
 } from "./analysis-ui";
 
 const KIND_LABEL: Record<string, string> = { dataRule: "Правило данных", uiRule: "UI-правило" };
+const PREFS_KEY = "dg-rql-map-prefs";
 
 export function RqlMapModal() {
     const { index, loading, error } = useModelIndex();
@@ -22,13 +25,39 @@ export function RqlMapModal() {
     const close = () => setOpen(false);
     const openYaml = useOpenYaml(close);
 
+    const prefs = useMemo(
+        () => loadModalPrefs(PREFS_KEY, {
+            domainQuery: "",
+            kinds: [] as string[],
+            minComplexity: 0,
+            sortBy: "complexity" as "complexity" | "domain" | "kind",
+            groupBy: "none" as "none" | "domain" | "entity",
+        }),
+        [],
+    );
     const [query, setQuery] = useState("");
     const deferredQuery = useDeferredValue(query);
-    const [filters, setFilters] = useState<RqlMapFilters>(EMPTY_RQL_FILTERS);
+    const [filters, setFilters] = useState<RqlMapFilters>({
+        ...EMPTY_RQL_FILTERS,
+        domainQuery: prefs.domainQuery,
+        kinds: new Set(prefs.kinds),
+        minComplexity: prefs.minComplexity,
+        sortBy: prefs.sortBy,
+    });
     const deferredDomain = useDeferredValue(filters.domainQuery);
     const [limit, setLimit] = useState(400);
-    const [groupBy, setGroupBy] = useState<"none" | "domain" | "entity">("none");
+    const [groupBy, setGroupBy] = useState<"none" | "domain" | "entity">(prefs.groupBy);
     const { collapsed, toggle } = useCollapsedGroups();
+
+    useEffect(() => {
+        saveModalPrefs(PREFS_KEY, {
+            domainQuery: filters.domainQuery,
+            kinds: Array.from(filters.kinds),
+            minComplexity: filters.minComplexity,
+            sortBy: filters.sortBy,
+            groupBy,
+        });
+    }, [filters, groupBy]);
 
     const effFilters = useMemo(
         () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
@@ -67,10 +96,45 @@ export function RqlMapModal() {
             .sort((a, b) => b.items.length - a.items.length || a.key.localeCompare(b.key));
     }, [result, groupBy]);
 
+    // M3: полный результат (без limit) для экспорта.
+    const fullResult = useMemo(
+        () => (index ? buildRqlMap(index, effFilters, Number.MAX_SAFE_INTEGER) : null),
+        [index, effFilters],
+    );
+
+    const exportRows = useMemo(
+        () =>
+            (fullResult?.expressions || []).map((e) => ({
+                ownerFqid: e.ownerFqid,
+                ownerId: e.ownerId,
+                kind: KIND_LABEL[e.kind] || e.kind,
+                field: e.field,
+                entity: e.entity || "",
+                domainId: e.domainId,
+                complexity: e.complexity,
+                functions: e.functions,
+                aliases: e.aliases,
+                source: e.source,
+            })),
+        [fullResult],
+    );
+
+    // M15: открыть выражение в RQL-песочнице (поверх карты).
+    const openInSandbox = (e: RqlExpression) => {
+        const st = useGraphStore.getState();
+        st.setRqlSandboxPrefill({
+            source: e.source,
+            domainId: e.domainId,
+            entityFqid: e.entity ? `${e.domainId}/${e.entity}` : null,
+            context: "condition",
+        });
+        st.setRqlSandboxOpen(true);
+    };
+
     const exportMd = () => {
-        if (!result) return;
-        const lines = ["# Карта RQL", "", `Выражений: ${result.total}`, ""];
-        for (const e of result.expressions) {
+        if (!fullResult) return;
+        const lines = ["# Карта RQL", "", `Выражений: ${fullResult.total}`, ""];
+        for (const e of fullResult.expressions) {
             lines.push(`## ${e.ownerFqid} · ${e.field} (сложность ${e.complexity})`);
             lines.push("```");
             lines.push(e.source);
@@ -117,13 +181,17 @@ export function RqlMapModal() {
                                 <div className="lf-card__detail-title">Функции</div>
                                 <div className="entity-catalog-chips">
                                     {result.stats.topFunctions.map((f) => (
-                                        <span key={f.name} className="entity-catalog-chip"><span className="entity-catalog-chip__label">{f.name}</span><span className="entity-catalog-chip__count">{f.count}</span></span>
+                                        <button key={f.name} type="button" className="entity-catalog-chip" title={`Фильтр: выражения с ${f.name}()`} onClick={() => setQuery(f.name)}>
+                                            <span className="entity-catalog-chip__label">{f.name}</span><span className="entity-catalog-chip__count">{f.count}</span>
+                                        </button>
                                     ))}
                                 </div>
                                 <div className="lf-card__detail-title" style={{ marginTop: 6 }}>Алиасы</div>
                                 <div className="entity-catalog-chips">
                                     {result.stats.topAliases.map((a) => (
-                                        <span key={a.name} className="entity-catalog-chip"><span className="entity-catalog-chip__label">{a.name}</span><span className="entity-catalog-chip__count">{a.count}</span></span>
+                                        <button key={a.name} type="button" className="entity-catalog-chip" title={`Фильтр: выражения с ${a.name}`} onClick={() => setQuery(a.name)}>
+                                            <span className="entity-catalog-chip__label">{a.name}</span><span className="entity-catalog-chip__count">{a.count}</span>
+                                        </button>
                                     ))}
                                 </div>
                             </FilterGroup>
@@ -149,9 +217,25 @@ export function RqlMapModal() {
                                 </select>
                             </label>
                             <div className="attribute-finder-actions">
-                                <button className="btn btn--small" onClick={exportMd} disabled={result.expressions.length === 0} title="Копировать в Markdown">
+                                <button className="btn btn--small" onClick={exportMd} disabled={result.expressions.length === 0} title="Копировать все выражения в Markdown (с кодом)">
                                     <MIcon name="description" size="sm" /> Markdown
                                 </button>
+                                <ExportMenu
+                                    rows={exportRows}
+                                    columns={[
+                                        { key: "ownerFqid", label: "Правило" },
+                                        { key: "kind", label: "Источник" },
+                                        { key: "field", label: "Поле" },
+                                        { key: "entity", label: "Сущность" },
+                                        { key: "domainId", label: "Домен" },
+                                        { key: "complexity", label: "Сложность" },
+                                        { key: "functions", label: "Функции" },
+                                        { key: "aliases", label: "Алиасы" },
+                                        { key: "source", label: "RQL" },
+                                    ]}
+                                    filename="rql-map"
+                                    title="Карта RQL"
+                                />
                             </div>
                         </div>
                         <div className="attribute-hits">
@@ -173,6 +257,9 @@ export function RqlMapModal() {
                                                 <span className="lf-card__badge rql-complexity" title="Эвристическая сложность">сложность: {e.complexity}</span>
                                                 {e.entity && <span className="lf-card__match">{e.entity}</span>}
                                                 <span className="lf-card__domain">{e.domainId}</span>
+                                                <div className="lf-card__actions">
+                                                    <button className="btn btn--icon btn--small" title="Открыть в RQL-песочнице" onClick={() => openInSandbox(e)}><MIcon name="science" size="sm" /></button>
+                                                </div>
                                             </div>
                                             <pre className="analysis-rql rql-expr__source">{e.source}</pre>
                                             {(e.functions.length > 0 || e.aliases.length > 0) && (

@@ -1,5 +1,6 @@
 import { isSeq } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import { uniqueId } from "../entities/entity-utils";
 import {
   ACTION_TYPES,
@@ -42,6 +43,7 @@ function moveInSeq(
   if (from < 0 || from >= len || to < 0 || to >= len || from === to) return;
   const [item] = node.items.splice(from, 1);
   node.items.splice(to, 0, item);
+  noteStructuralMutation(doc, path);
 }
 
 function removeFromSeq(doc: YamlDocument, path: YamlPath, index: number): void {
@@ -181,7 +183,8 @@ export function changeActionType(
     next.bulkSettings = [];
   }
   if (newType === "set_attribute_value") next.values = [];
-  if (newType === "open_external_widget_modal") next.params = { widget: "" };
+  // params не создаём: {widget: ""} невалиден по zod (nonempty); отсутствие
+  // params.widget подсветит валидация действия, UI читает его через ?.widget.
   doc.set(b, next);
 }
 
@@ -246,7 +249,9 @@ export function addValue(
   attribute = "",
 ): void {
   const b = base(doc, actionId);
-  if (b) push(doc, [...b, "values"], { attribute, value: true });
+  // attribute опционален (AttributeRef.partial()); пустую строку не пишем.
+  if (b)
+    push(doc, [...b, "values"], attribute ? { attribute, value: true } : { value: true });
 }
 
 export function removeValue(
@@ -315,11 +320,9 @@ export function addUseItem(
   if (!b) return;
   const full = [...b, ...path, kind];
   doc.set(full, { type: "specific", use: arr(doc, [...full, "use"]) });
-  push(
-    doc,
-    [...full, "use"],
-    kind === "attributes" ? { attribute: value } : { widget: value },
-  );
+  // Пустую ссылку не пишем: строка-скелет заполняется через updateUseItem.
+  const field = kind === "attributes" ? "attribute" : "widget";
+  push(doc, [...full, "use"], value ? { [field]: value } : {});
 }
 
 export function removeUseItem(
@@ -377,8 +380,9 @@ export function addBulkSetting(
 ): void {
   const b = base(doc, actionId);
   if (!b) return;
+  // entity обязателен по zod, но пустая строка невалидна — omit до выбора.
   push(doc, [...b, "bulkSettings"], {
-    entity,
+    ...(entity ? { entity } : {}),
     attributes: { type: "all" },
     linkages: { type: "all" },
   });

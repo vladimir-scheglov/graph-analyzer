@@ -89,7 +89,7 @@
   color: var(--text-200);
   cursor: pointer;
   font-size: 14px;
-  transition: all 0.15s;
+  transition: all 0.07s;
   font-family: inherit;
 }
 .tour-btn:hover:not(:disabled) { background: var(--bg-700); border-color: var(--accent); }

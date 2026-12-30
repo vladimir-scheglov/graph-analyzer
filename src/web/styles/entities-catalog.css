@@ -12,7 +12,7 @@
     align-items: center;
     gap: 3px;
     cursor: pointer;
-    transition: filter 0.15s;
+    transition: filter 0.07s;
 }
 .entity-catalog-v2__stat-badge:hover {
     filter: brightness(1.25);
@@ -31,7 +31,7 @@
     cursor: pointer;
     user-select: none;
     position: relative;
-    transition: color 0.15s;
+    transition: color 0.07s;
 }
 .entity-catalog-th-sortable:hover {
     color: var(--accent-hover);
@@ -113,7 +113,7 @@
     font-family: monospace;
     font-size: 11px;
     cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background 0.07s, border-color 0.07s;
 }
 .entity-catalog-pii-badge:hover {
     border-color: var(--danger);
@@ -244,7 +244,7 @@ button.entity-catalog-v2__stat-badge--err {
 }
 
 .entity-catalog-group__chevron {
-  transition: transform 0.15s ease;
+  transition: transform 0.07s ease;
   color: var(--text-500) !important;
 }
 
@@ -293,6 +293,27 @@ button.entity-catalog-v2__stat-badge--err {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* Тонкие скроллбары панели фильтров (горизонтальный не толще вертикального) */
+.entity-catalog-filter-body,
+.attribute-filters {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-600) transparent;
+}
+.entity-catalog-filter-body::-webkit-scrollbar,
+.attribute-filters::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.entity-catalog-filter-body::-webkit-scrollbar-thumb,
+.attribute-filters::-webkit-scrollbar-thumb {
+  background: var(--bg-600);
+  border-radius: 3px;
+}
+.entity-catalog-filter-body::-webkit-scrollbar-track,
+.attribute-filters::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 /* === Скролл длинных списков чипов === */

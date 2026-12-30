@@ -59,7 +59,7 @@
   cursor: pointer;
   padding: 4px 10px;
   border-radius: 6px;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .help-modal__close:hover { background: var(--bg-700); color: var(--text-100); }
 .help-modal__body {
@@ -122,7 +122,7 @@
   color: var(--accent-hover);
   text-decoration: none;
   border-bottom: 1px solid transparent;
-  transition: border-color 0.15s;
+  transition: border-color 0.07s;
 }
 .help-content a:hover { border-bottom-color: var(--accent-hover); }
 .help-content ul,
@@ -223,7 +223,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .yaml-viewer-fold-controls button:hover {
   background: var(--bg-700);
@@ -261,7 +261,7 @@
     font-size: 11px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     position: relative;
     min-width: 0;
     white-space: nowrap;
@@ -320,7 +320,7 @@
     border: 1px solid var(--border);
     border-radius: 6px;
     flex-shrink: 0;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
     align-items: flex-start;
 }
 .yaml-search-input-wrap:focus-within {
@@ -384,7 +384,7 @@
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     user-select: none;
 }
 .yaml-search-toggle:hover:not(:disabled) {
@@ -449,7 +449,7 @@
     font-weight: 600;
     text-align: left;
     cursor: pointer;
-    transition: background-color 0.15s;
+    transition: background-color 0.07s;
 }
 .yaml-search-group-head:hover {
     background: var(--bg-800);
@@ -751,7 +751,7 @@
     color: var(--text-400);
     cursor: pointer;
     user-select: none;
-    transition: background 0.15s, color 0.15s;
+    transition: background 0.07s, color 0.07s;
     white-space: nowrap;
 }
 .yaml-focus-bar__deps:hover {
@@ -817,7 +817,7 @@
     padding: 2px 8px;
     border-radius: 4px;
     font-size: 12px;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .yaml-focus-bar__close:hover {
     background: var(--bg-700);
@@ -840,7 +840,7 @@
     cursor: pointer;
     flex-shrink: 0;
     opacity: 0;
-    transition: opacity 0.15s, background 0.15s, color 0.15s;
+    transition: opacity 0.07s, background 0.07s, color 0.07s;
 }
 .yaml-nav-item__row:hover .yaml-nav-item__focus {
     opacity: 0.7;
@@ -1056,7 +1056,7 @@
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .generate-schema-tab:hover { color: var(--text-200); }
 .generate-schema-tab.active {
@@ -1314,59 +1314,6 @@
   min-height: 34px;
   flex-shrink: 0;
 }
-.generated-preview-breadcrumbs__back {
-  background: transparent;
-  border: none;
-  color: var(--text-400);
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-.generated-preview-breadcrumbs__back:hover:not(:disabled) {
-  background: var(--bg-750);
-  color: var(--text-100);
-}
-.generated-preview-breadcrumbs__back:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-.generated-preview-breadcrumbs__trail {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  overflow: hidden;
-}
-.generated-preview-breadcrumbs__sep {
-  color: var(--text-500);
-}
-.generated-preview-breadcrumbs__item {
-  background: transparent;
-  border: none;
-  color: var(--accent-hover);
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 11px;
-}
-.generated-preview-breadcrumbs__item:hover {
-  background: var(--bg-750);
-}
-.generated-preview-breadcrumbs__item--current {
-  color: var(--text-200);
-  cursor: default;
-  background: var(--bg-750);
-}
-.generated-preview-breadcrumbs__kind {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-500);
-  background: var(--bg-750);
-}
 
 /* ============ Поля ============ */
 .preview-field-grid {
@@ -1389,13 +1336,6 @@
 .preview-field--inspected {
   background: var(--accent-soft);
 }
-.preview-field__label {
-  font-size: 11px;
-  color: var(--text-400);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
 .preview-field__required {
   color: var(--danger);
   font-weight: 700;
@@ -1403,20 +1343,6 @@
 .preview-field__readonly {
   font-size: 10px;
   opacity: 0.7;
-}
-.preview-field__input {
-  width: 100%;
-  padding: 5px 8px;
-  background: var(--bg-800);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text-300);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: default;
-}
-.preview-field__input:disabled {
-  opacity: 0.85;
 }
 .preview-field__textarea {
   resize: none;
@@ -1507,13 +1433,6 @@
 .preview-linkage--inspected {
   background: var(--accent-soft);
 }
-.preview-linkage__label {
-  font-weight: 600;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .preview-linkage__side {
   font-size: 10px;
   padding: 1px 6px;
@@ -1532,10 +1451,6 @@
 }
 .preview-linkage__unknown {
   color: var(--warning);
-}
-.preview-linkage__count {
-  font-size: 10px;
-  color: var(--text-500);
 }
 
 /* ============ ActionButton ============ */
@@ -1633,19 +1548,6 @@
   margin-left: 4px;
   font-size: 10px;
 }
-.preview-group__label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  border: none;
-  color: var(--text-300);
-  font-weight: 600;
-  font-size: 12px;
-  cursor: pointer;
-  padding: 4px 0;
-  text-align: left;
-}
 .preview-group__label:hover {
   color: var(--accent-hover);
 }
@@ -1656,13 +1558,6 @@
   font-size: 10px;
   color: var(--warning);
   font-weight: 400;
-}
-.preview-group__body {
-  padding-left: 8px;
-  border-left: 2px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 .preview-action-panel {
   display: flex;
@@ -2039,7 +1934,7 @@
 .generate-batch-progress__fill {
     height: 100%;
     background: linear-gradient(90deg, var(--accent), #8b5cf6);
-    transition: width 0.2s ease;
+    transition: width 0.1s ease;
 }
 .generate-batch-progress__entity {
     display: flex;
@@ -2216,7 +2111,7 @@
     font-family: inherit;
     font-size: 11.5px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .generated-filter:hover {
     background: var(--bg-800);
@@ -2399,7 +2294,7 @@
     border-radius: 4px;
     color: var(--text-500);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .generated-block__action:hover {
     background: var(--bg-700);
@@ -2459,7 +2354,7 @@
     font-family: inherit;
     font-size: 12.5px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     font-weight: 500;
 }
 .generate-schema-tab:hover { color: var(--text-200); }
@@ -2691,7 +2586,7 @@
     min-height: 30px;
     width: 100%;
     box-sizing: border-box;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 
 .generate-schema-field select:focus,
@@ -2893,7 +2788,7 @@
 /* Badge clickable в футере */
 .generate-schema-badge--clickable {
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .generate-schema-badge--clickable:hover {
     filter: brightness(1.15);
@@ -3766,7 +3661,7 @@
   border-radius: 4px;
   color: var(--text-500);
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background 70ms ease, color 70ms ease;
 }
 
 :root[data-theme='light'] .cheatsheet-md mark.search-hl {
@@ -3834,7 +3729,7 @@
   display: inline-block;
   width: 12px;
   margin-right: 6px;
-  transition: transform 120ms ease;
+  transition: transform 70ms ease;
   color: var(--text-500);
   font-size: 18px;
 }
@@ -3904,7 +3799,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background 70ms ease, color 70ms ease;
 }
 .cheatsheet-toc__link:hover {
   background: var(--bg-650, rgba(0, 0, 0, 0.07));
@@ -3971,7 +3866,7 @@
     border-radius: 4px;
     cursor: pointer;
     opacity: 0;
-    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+    transition: opacity 70ms ease, background 70ms ease, color 70ms ease;
     backdrop-filter: blur(4px);
 }
 
@@ -4044,7 +3939,7 @@ pre:hover .cheatsheet-open-btn {
     font-family: 'JetBrains Mono', monospace;
     font-size: 12px;
     cursor: pointer;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
     text-align: left;
 }
 .entity-combobox__trigger:hover:not(:disabled) {
@@ -4182,7 +4077,7 @@ pre:hover .cheatsheet-open-btn {
     cursor: pointer;
     flex-shrink: 0;
     opacity: 0;
-    transition: opacity 0.15s, background 0.15s, color 0.15s;
+    transition: opacity 0.07s, background 0.07s, color 0.07s;
 }
 .yaml-nav-item__row:hover .yaml-nav-item__more {
     opacity: 0.7;
@@ -4391,7 +4286,7 @@ pre:hover .cheatsheet-open-btn {
     border-radius: 4px;
     color: var(--text-500);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     flex-shrink: 0;
 }
 .generate-schema-force-replace-btn:hover {
@@ -4494,7 +4389,7 @@ pre:hover .cheatsheet-open-btn {
     font-size: 11px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     margin-left: auto;
     white-space: nowrap;
     flex-shrink: 0;
@@ -4515,7 +4410,7 @@ pre:hover .cheatsheet-open-btn {
     border: 1px solid transparent;
     font-weight: 600;
     letter-spacing: 0;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .help-modal__badge--mode .material-symbols-outlined {
     font-size: 13px;
@@ -4701,7 +4596,7 @@ pre:hover .cheatsheet-open-btn {
   border: 1px solid var(--border);
   border-radius: 6px;
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.07s, box-shadow 0.07s;
   box-sizing: border-box;
 }
 
@@ -4904,7 +4799,7 @@ select.create-domain-input {
   border-radius: 6px;
   cursor: pointer;
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.07s, box-shadow 0.07s;
   text-align: left;
   box-sizing: border-box;
 }

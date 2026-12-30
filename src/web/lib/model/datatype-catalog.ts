@@ -130,6 +130,7 @@ export function searchDataTypes(
   filters: DataTypeFilterState,
   usage: Map<string, { count: number; keys: string[] }>,
   limit = 300,
+  sortBy: "usage" | "id" | "name" | "kind" = "usage",
 ): DataTypeSearchResult {
   const q = filters.query.trim().toLowerCase();
   const domainQ = filters.domainQuery.trim().toLowerCase();
@@ -190,12 +191,18 @@ export function searchDataTypes(
     });
 
   const filtered = all.filter((h) => passes(h, ""));
-  filtered.sort(
-    (a, b) =>
-      b.usageCount - a.usageCount ||
-      a.record.id.localeCompare(b.record.id) ||
-      a.key.localeCompare(b.key),
-  );
+  filtered.sort((a, b) => {
+    switch (sortBy) {
+      case "id":
+        return a.record.id.localeCompare(b.record.id) || a.key.localeCompare(b.key);
+      case "name":
+        return (a.record.name || a.record.id).localeCompare(b.record.name || b.record.id) || a.key.localeCompare(b.key);
+      case "kind":
+        return a.record.kind.localeCompare(b.record.kind) || b.usageCount - a.usageCount || a.key.localeCompare(b.key);
+      default:
+        return b.usageCount - a.usageCount || a.record.id.localeCompare(b.record.id) || a.key.localeCompare(b.key);
+    }
+  });
 
   return {
     hits: filtered.slice(0, limit),

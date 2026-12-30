@@ -15,7 +15,7 @@ interface ApiResponse {
 }
 
 interface CachedEntry {
-  version: number;
+  key: string;
   promise: Promise<ApiResponse>;
 }
 
@@ -25,7 +25,11 @@ export function invalidateModelDiffCache(): void {
   cache = null;
 }
 
-export function useModelDiff(): ModelDiffState {
+/**
+ * M20: from/to — id снапшотов для произвольного диапазона;
+ * без from — сохранённый effectiveDiff (прежнее поведение).
+ */
+export function useModelDiff(from?: string, to?: string): ModelDiffState {
   const modelVersion = useGraphStore((s) => s.modelVersion);
   const [state, setState] = useState<ModelDiffState>({
     diff: null,
@@ -37,10 +41,12 @@ export function useModelDiff(): ModelDiffState {
   useEffect(() => {
     let cancelled = false;
 
-    // Кэш по версии — несколько модалок с одинаковым modelVersion
+    // Кэш по версии + диапазону — несколько модалок с одинаковыми параметрами
     // используют один fetch. После bumpModelVersion — новый запрос.
-    if (!cache || cache.version !== modelVersion) {
-      const promise = fetch("/api/model/diff").then((r) => {
+    const key = `${modelVersion}:${from || ""}:${to || ""}`;
+    if (!cache || cache.key !== key) {
+      const qs = from ? `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to || "current")}` : "";
+      const promise = fetch(`/api/model/diff${qs}`).then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<ApiResponse>;
       });
@@ -50,7 +56,7 @@ export function useModelDiff(): ModelDiffState {
         if (cache && cache.promise === promise) cache = null;
       });
 
-      cache = { version: modelVersion, promise };
+      cache = { key, promise };
     }
 
     setState((s) => ({ ...s, loading: true, error: null }));
@@ -78,7 +84,7 @@ export function useModelDiff(): ModelDiffState {
     return () => {
       cancelled = true;
     };
-  }, [modelVersion]);
+  }, [modelVersion, from, to]);
 
   return state;
 }

@@ -33,6 +33,22 @@ export interface BuildResult {
   edges: BuiltEdge[];
 }
 
+/** Совпадение сущности с поиском (подсветка/dimmed, не фильтрация). */
+export function entityMatchesSearch(
+  fqid: string,
+  name: string,
+  entityId: string,
+  q: string,
+): boolean {
+  const ql = q.trim().toLowerCase();
+  if (!ql) return true;
+  return (
+    name.toLowerCase().includes(ql) ||
+    entityId.toLowerCase().includes(ql) ||
+    fqid.toLowerCase().includes(ql)
+  );
+}
+
 export function buildGraph(
   schema: DomainSchema,
   modelIndex: ModelIndexLike,
@@ -48,14 +64,7 @@ export function buildGraph(
     fqid: string,
     name: string,
     entityId: string,
-  ): boolean => {
-    if (!q) return true;
-    return (
-      name.toLowerCase().includes(q) ||
-      entityId.toLowerCase().includes(q) ||
-      fqid.toLowerCase().includes(q)
-    );
-  };
+  ): boolean => entityMatchesSearch(fqid, name, entityId, q);
 
   // 1a. Сущности из YAML (own). Поиск не убирает узлы, а приглушает их —
   //     карта сохраняет структуру, совпадения подсвечиваются.

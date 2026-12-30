@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useIdleMemo } from '../../perf/use-idle-memo';
 import { useEditorStore } from '../../store/editor-store';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/toast';
@@ -21,6 +22,7 @@ type StatusFilter = 'all' | 'draft' | 'issues';
 type TypeFilter = 'all' | LinkageType;
 
 const DENSITY_KEY = 'dc.linkages.density';
+const EMPTY_LINKAGE_VALIDATION = new Map<string, ReturnType<typeof validateLinkage>>();
 
 export const LinkagesSection: FC = () => {
     const schema = useEditorStore((s) => s.schema);
@@ -47,11 +49,13 @@ export const LinkagesSection: FC = () => {
         ? selectionKey.slice('linkage:'.length).split('/')[0]
         : null;
 
-    const validation = useMemo(() => {
+    // P21: валидация всех связей — в idle, не блокирует коммит/ввод.
+    const validationState = useIdleMemo(() => {
         const map = new Map<string, ReturnType<typeof validateLinkage>>();
         for (const l of schema.linkages) map.set(l.id, validateLinkage(schema, l));
         return map;
     }, [schema]);
+    const validation = validationState.value ?? EMPTY_LINKAGE_VALIDATION;
 
     const draftIds = useMemo(() => {
         const set = new Set<string>();

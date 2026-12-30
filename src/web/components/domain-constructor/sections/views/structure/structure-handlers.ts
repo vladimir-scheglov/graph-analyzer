@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import type { YamlDocument } from "../../../yaml/document";
 import {
   arr,
@@ -265,10 +264,9 @@ export function fixMissingAttribute(
 ): string | null {
   const b = viewBase(doc, viewId);
   if (!b) return null;
-  const rv = useMemo(
-    () => resolveView(doc, viewId, currentDomain, modelIndex),
-    [doc, viewId, currentDomain, modelIndex],
-  );
+  // Прямой вызов, не useMemo: хендлер исполняется из commit() по клику,
+  // хуки React здесь недопустимы (Invalid hook call).
+  const rv = resolveView(doc, viewId, currentDomain, modelIndex);
   let card = rv.cards.get(cardId);
   if (!card) return null;
   if (card.inherited) {

@@ -2,6 +2,10 @@ import type { IncomingMessage, ServerResponse } from "http";
 import fs from "fs";
 import path from "path";
 import { readJsonBody } from "../../core/remote/http-client";
+import {
+  resolveInsideRoot,
+  writeJsonAtomic,
+} from "../../core/utils/file-utils";
 import { loadYaml } from "../../core/analyzer/yaml-loader";
 import { apiLogin, withTokenRefresh } from "../../core/remote/auth";
 import { mergeGeneratedManifest } from "../../core/analyzer/schema-generator/manifest";
@@ -42,13 +46,16 @@ export function handleFileRequest(
   }
 
   const rootResolved = path.resolve(rootDir);
-  const resolved = path.resolve(filePath);
-  if (
-    resolved !== rootResolved &&
-    !resolved.startsWith(rootResolved + path.sep)
-  ) {
+  const resolved = resolveInsideRoot(rootDir, filePath);
+  if (!resolved) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Path outside root");
+    return;
+  }
+  // №53: содержимое — только .ro (не .env/конфиги под rootDir).
+  if (!isStat && !resolved.endsWith(".ro")) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Only .ro files");
     return;
   }
 
@@ -312,12 +319,9 @@ export async function handleFileSave(
     return;
   }
 
-  const resolved = path.resolve(filePath);
+  const resolved = resolveInsideRoot(rootDir, filePath);
   const rootResolved = path.resolve(rootDir);
-  if (
-    resolved !== rootResolved &&
-    !resolved.startsWith(rootResolved + path.sep)
-  ) {
+  if (!resolved) {
     res.writeHead(403, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Путь вне корневой директории" }));
     return;
@@ -339,15 +343,63 @@ export async function handleFileSave(
     return;
   }
 
+  // №52: оптимистичная проверка конфликта — файл изменён извне с момента
+  // последней известной клиенту версии (baseMtime). Клиент шлёт свой mtime.
+  const baseMtime = typeof body?.baseMtime === "number" ? body.baseMtime : null;
+  if (baseMtime != null && fs.existsSync(resolved)) {
+    try {
+      const cur = fs.statSync(resolved).mtimeMs;
+      if (cur > baseMtime + 1) {
+        res.writeHead(409, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            error: "Файл изменён извне — сохранение отклонено (обновите файл)",
+            code: "CONFLICT",
+            mtime: cur,
+          }),
+        );
+        return;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   // ============ 1. Запись на диск (всегда) ============
+  // №52: tmp+rename (крах не портит .ro) + ротация .previous (5 поколений).
+  const tmpPath = `${resolved}.tmp-${process.pid}`;
   try {
     if (fs.existsSync(resolved)) {
       const prevPath = resolvePreviousPath(rootResolved, resolved);
       fs.mkdirSync(path.dirname(prevPath), { recursive: true });
+      const GEN = 5;
+      try {
+        fs.unlinkSync(`${prevPath}.${GEN}`);
+      } catch {
+        /* ignore */
+      }
+      for (let i = GEN - 1; i >= 1; i--) {
+        try {
+          fs.renameSync(`${prevPath}.${i}`, `${prevPath}.${i + 1}`);
+        } catch {
+          /* ignore */
+        }
+      }
+      try {
+        fs.renameSync(prevPath, `${prevPath}.1`);
+      } catch {
+        /* ignore */
+      }
       fs.copyFileSync(resolved, prevPath);
     }
-    fs.writeFileSync(resolved, content, "utf8");
+    fs.writeFileSync(tmpPath, content, "utf8");
+    fs.renameSync(tmpPath, resolved);
   } catch (e: any) {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      /* ignore */
+    }
     res.writeHead(500, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: e.message }));
     return;
@@ -423,7 +475,8 @@ export async function handleFileSave(
           }
           break;
         }
-        fs.writeFileSync(idxPath, JSON.stringify(idx, null, 2), "utf8");
+        // №58: атомарная запись — крах не оставляет битый _index.json.
+        writeJsonAtomic(idxPath, idx);
       }
     } catch (e: any) {
       console.warn("[save] failed to update _index.json:", e.message);
@@ -503,12 +556,9 @@ export function handleFilePrevious(
     return;
   }
 
-  const resolved = path.resolve(filePath);
+  const resolved = resolveInsideRoot(rootDir, filePath);
   const rootResolved = path.resolve(rootDir);
-  if (
-    resolved !== rootResolved &&
-    !resolved.startsWith(rootResolved + path.sep)
-  ) {
+  if (!resolved) {
     res.writeHead(403, { "Content-Type": "text/plain" });
     res.end("Path outside root");
     return;

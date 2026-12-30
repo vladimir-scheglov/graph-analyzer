@@ -1,6 +1,7 @@
 import { Document } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
 import type { DomainSchema } from "../../types";
+import { rewriteKeyRefs } from "../rename-refs";
 
 /** Фактический YAML-ключ: платформа — counterColorPatterns, legacy — ед. ч. */
 export function patternKey(doc: YamlDocument): string {
@@ -54,16 +55,23 @@ export function duplicatePattern(doc: YamlDocument, id: string): string | null {
   if (!raw) return null;
   const arr = doc.get([key]) as any[];
   const ids = new Set(arr.map((p) => p?.id).filter(Boolean));
-  let nid = `${id}Copy`;
+  // id — DataFqid; держим ≤63 (MAX_FQID_LENGTH), обрезая вместе с суффиксом.
+  let nid = `${id}Copy`.slice(0, 63);
   let n = 2;
-  while (ids.has(nid)) nid = `${id}Copy${n++}`;
+  while (ids.has(nid)) {
+    const suffix = `Copy${n++}`;
+    nid = id.slice(0, 63 - suffix.length) + suffix;
+  }
   const copy = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
   copy.id = nid;
   doc.set([key, arr.length], copy);
   return nid;
 }
 
-/** Переименование с обновлением ссылок в виджетах и колонках представлений. */
+/**
+ * Переименование с обновлением ссылок в виджетах и колонках представлений
+ * (включая вложенные карточки) и в примеснях.
+ */
 export function renamePattern(doc: YamlDocument, id: string, newId: string): number {
   const idx = findPatternIndex(doc, id);
   if (idx < 0 || id === newId) return 0;
@@ -71,37 +79,14 @@ export function renamePattern(doc: YamlDocument, id: string, newId: string): num
   const domainId = String(doc.get(["id"]) ?? "");
   const oldFqid = `${domainId}/${id}`.toLowerCase();
   const newFqid = `${domainId}/${newId}`;
-  let updated = 0;
-  const views = doc.get(["views"]);
-  if (!Array.isArray(views)) return updated;
-  const fixRef = (ref: unknown): string | null => {
-    if (typeof ref !== "string") return null;
+  const fixRef = (ref: string): string | null => {
     if (ref === id) return newId;
     if (ref.toLowerCase() === oldFqid) return newFqid;
     return null;
   };
-  views.forEach((v: any, vi: number) => {
-    const widgets = v?.widgets;
-    if (Array.isArray(widgets)) {
-      widgets.forEach((w: any, wi: number) => {
-        const next = fixRef(w?.counterColorPattern);
-        if (next) {
-          doc.set(["views", vi, "widgets", wi, "counterColorPattern"], next);
-          updated++;
-        }
-      });
-    }
-    const columns = v?.table?.columns;
-    if (Array.isArray(columns)) {
-      columns.forEach((c: any, ci: number) => {
-        const next = fixRef(c?.counterColorPattern);
-        if (next) {
-          doc.set(["views", vi, "table", "columns", ci, "counterColorPattern"], next);
-          updated++;
-        }
-      });
-    }
-  });
+  let updated = 0;
+  updated += rewriteKeyRefs(doc, ["views"], ["counterColorPattern"], fixRef);
+  updated += rewriteKeyRefs(doc, ["mixins"], ["counterColorPattern"], fixRef);
   return updated;
 }
 
@@ -112,6 +97,8 @@ export interface PatternUsage {
   viewLabel?: string;
   kind: "widget" | "column";
   elementId: string;
+  /** Секция владельца; по умолчанию views (обратная совместимость). */
+  section?: "views" | "mixins";
 }
 
 export function findPatternUsages(schema: DomainSchema, id: string): PatternUsage[] {
@@ -119,18 +106,35 @@ export function findPatternUsages(schema: DomainSchema, id: string): PatternUsag
   const fqid = `${schema.metadata.id}/${id}`.toLowerCase();
   const match = (ref: unknown): boolean =>
     typeof ref === "string" && (ref === id || ref.toLowerCase() === fqid);
-  for (const v of schema.views ?? []) {
-    for (const w of (v as any).widgets ?? []) {
+  const scan = (
+    node: any,
+    topId: string,
+    topLabel: string | undefined,
+    section: "views" | "mixins",
+  ): void => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach((n) => scan(n, topId, topLabel, section));
+      return;
+    }
+    for (const w of node.widgets ?? []) {
       if (match(w?.counterColorPattern)) {
-        out.push({ viewId: v.id, viewLabel: v.label, kind: "widget", elementId: String(w?.id ?? "") });
+        out.push({ viewId: topId, viewLabel: topLabel, kind: "widget", elementId: String(w?.id ?? ""), section });
       }
     }
-    for (const c of (v as any).table?.columns ?? []) {
+    for (const c of node.table?.columns ?? []) {
       if (match(c?.counterColorPattern)) {
-        out.push({ viewId: v.id, viewLabel: v.label, kind: "column", elementId: String(c?.id ?? "") });
+        out.push({ viewId: topId, viewLabel: topLabel, kind: "column", elementId: String(c?.id ?? ""), section });
       }
     }
-  }
+    // Рекурсия по всем вложенным объектам: вложенные карточки views[].views[],
+    // mixin-views, change.add/replace и т.п.
+    for (const v of Object.values(node)) {
+      if (v && typeof v === "object") scan(v, topId, topLabel, section);
+    }
+  };
+  for (const v of schema.views ?? []) scan(v, v.id, v.label, "views");
+  for (const m of (schema as any).mixins ?? []) scan(m, m.id, m.name, "mixins");
   return out;
 }
 

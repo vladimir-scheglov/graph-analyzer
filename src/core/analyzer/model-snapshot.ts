@@ -63,6 +63,7 @@ function writeJson(p: string, data: unknown): void {
 function hasAnyChanges(d: SemanticDiff): boolean {
   const s = d.stats;
   const base =
+    s.entitiesAdded +
     s.entitiesRemoved +
     s.entitiesChanged +
     s.attributesAdded +
@@ -150,6 +151,9 @@ export function updateModelSnapshot(
   const hasChanges = hasAnyChanges(freshDiff);
 
   if (hasChanges) {
+    // M20: архивируем прежний снапшот в историю (до 20 записей),
+    // чтобы можно было строить diff между произвольными точками.
+    archiveSnapshot(snapPath, stored.snapshot);
     writeJson(snapPath, { snapshot: currentSnapshot, lastDiff: freshDiff });
     return {
       freshDiff,
@@ -166,4 +170,92 @@ export function updateModelSnapshot(
     isFirstRun: false,
     hasChanges: false,
   };
+}
+
+// ============ История снапшотов (M20) ============
+
+const HISTORY_LIMIT = 20;
+
+function historyDir(snapPath: string): string {
+  return path.join(
+    path.dirname(snapPath),
+    "history",
+    path.basename(snapPath, ".json"),
+  );
+}
+
+function archiveSnapshot(snapPath: string, snapshot: ModelSnapshot): void {
+  try {
+    const dir = historyDir(snapPath);
+    fs.mkdirSync(dir, { recursive: true });
+    const id = `${Date.now()}`;
+    fs.writeFileSync(
+      path.join(dir, `${id}.json`),
+      JSON.stringify({ id, takenAt: snapshot.generatedAt, snapshot }),
+      "utf8",
+    );
+    // Чистим старые записи сверх лимита.
+    const files = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .sort();
+    for (const f of files.slice(0, Math.max(0, files.length - HISTORY_LIMIT))) {
+      try {
+        fs.unlinkSync(path.join(dir, f));
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch (err: any) {
+    console.warn(`[model-snapshot] история не записана: ${err.message}`);
+  }
+}
+
+export interface SnapshotListItem {
+  id: string;
+  takenAt: string;
+  current: boolean;
+}
+
+/** Список снапшотов: текущий + история (новые сверху). */
+export function listModelSnapshots(cacheDir: string): SnapshotListItem[] {
+  const snapPath = getModelSnapshotPath(cacheDir);
+  const out: SnapshotListItem[] = [];
+  const stored = readJson<StoredModelState>(snapPath);
+  if (stored?.snapshot) {
+    out.push({
+      id: "current",
+      takenAt: stored.snapshot.generatedAt || "",
+      current: true,
+    });
+  }
+  try {
+    const dir = historyDir(snapPath);
+    if (fs.existsSync(dir)) {
+      for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+        const rec = readJson<{ id: string; takenAt: string }>(path.join(dir, f));
+        if (rec?.id)
+          out.push({ id: rec.id, takenAt: rec.takenAt || "", current: false });
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return out.sort((a, b) => (a.takenAt < b.takenAt ? 1 : -1));
+}
+
+/** Снапшот по id («current» или id из истории). */
+export function readModelSnapshotById(
+  cacheDir: string,
+  id: string,
+): ModelSnapshot | null {
+  const snapPath = getModelSnapshotPath(cacheDir);
+  if (id === "current") {
+    return readJson<StoredModelState>(snapPath)?.snapshot ?? null;
+  }
+  if (!/^\d+$/.test(id)) return null;
+  const rec = readJson<{ snapshot: ModelSnapshot }>(
+    path.join(historyDir(snapPath), `${id}.json`),
+  );
+  return rec?.snapshot ?? null;
 }

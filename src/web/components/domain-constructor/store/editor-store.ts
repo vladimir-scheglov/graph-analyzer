@@ -143,6 +143,32 @@ function getResolvers(modelIndex: ModelIndexLike) {
   return resolverCache;
 }
 
+// История переходов: фиксируем позицию ДО перехода. select+setActiveTab
+// в одном тике (кросс-навигация) сливаются в одну запись через microtask.
+const navBase = (key: ElementKey | null): string | null =>
+  key ? key.split("/")[0] : null;
+let navPendingFrom: { tab: string; key: ElementKey | null } | null = null;
+
+function noteNavigation(): void {
+  if (navPendingFrom) return;
+  const s = useEditorStore.getState();
+  navPendingFrom = { tab: s.activeTab, key: s.selectionKey };
+  queueMicrotask(() => {
+    const from = navPendingFrom;
+    navPendingFrom = null;
+    if (!from) return;
+    const st = useEditorStore.getState();
+    // Переходом считаем смену секции или базового элемента (не под-вкладки).
+    if (st.activeTab === from.tab && navBase(st.selectionKey) === navBase(from.key)) return;
+    // Снятие выделения — не переход.
+    if (st.activeTab === from.tab && st.selectionKey === null) return;
+    useEditorStore.setState((s2) => ({
+      navBack: [...s2.navBack, from].slice(-50),
+      navForward: [],
+    }));
+  });
+}
+
 const pipeline = createCommitPipeline({
   serialize: (d) => d.toString(),
   onYaml: (yaml) => {
@@ -192,6 +218,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   }) => {
     const doc = new YamlDocument(yaml);
     const parsed = parseDomainSchema(doc);
+    navPendingFrom = null;
     set({
       initialized: true,
       doc,
@@ -204,6 +231,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       activeTab: initialTab ?? "entities",
       undoStack: [],
       redoStack: [],
+      navBack: [],
+      navForward: [],
       lastCommittedYaml: yaml,
       onYamlChange,
     });
@@ -324,8 +353,14 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   canUndo: () => get().undoStack.length > 0,
   canRedo: () => get().redoStack.length > 0,
 
-  select: (key) => set({ selectionKey: key }),
-  setActiveTab: (tab) => set({ activeTab: tab }),
+  select: (key) => {
+    noteNavigation();
+    set({ selectionKey: key });
+  },
+  setActiveTab: (tab) => {
+    noteNavigation();
+    set({ activeTab: tab });
+  },
 
   navBack: [],
   navForward: [],
@@ -366,7 +401,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   refreshModelIndex: (modelIndex) => set({ modelIndex: normalizeModelIndex(modelIndex) }),
 
   pendingUiRulesView: null,
-  requestUiRulesForView: (viewId) => set({ pendingUiRulesView: viewId, activeTab: 'uiRules' }),
+  requestUiRulesForView: (viewId) => {
+    noteNavigation();
+    set({ pendingUiRulesView: viewId, activeTab: 'uiRules' });
+  },
   consumePendingUiRulesView: () => {
     const v = get().pendingUiRulesView;
     if (v !== null) set({ pendingUiRulesView: null });

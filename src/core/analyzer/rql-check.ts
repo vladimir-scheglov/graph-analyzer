@@ -201,49 +201,17 @@ export function checkRqlExpression(
   // ============ Контекстные проверки ============
   if (!ctx.modelIndex || !ctx.entityId) return issues;
 
-  let entity: EntityRecord | undefined;
-  for (const e of ctx.modelIndex.entities) {
-    if (e.entityId.toLowerCase() === ctx.entityId.toLowerCase()) {
-      entity = e;
-      break;
-    }
-  }
+  // Контекст кэшируется на modelIndex: раньше на каждое правило заново
+  // искалась сущность линейным сканом, пересобирался индекс типов данных
+  // и обходилась цепочка наследования (O(правил × сущностей)).
+  const rc = getRqlContext(ctx.modelIndex);
+  const entity = rc.entityByLower.get(ctx.entityId.toLowerCase());
   if (!entity) return issues;
 
-  const knownAttrs = new Set<string>();
-  const numericAttrs = new Set<string>();
-  const stringAttrs = new Set<string>();
+  const { known: knownAttrs, numeric: numericAttrs, string: stringAttrs } =
+    getEntityAttrs(rc, entity, ctx.modelIndex);
 
-  let current: EntityRecord | undefined = entity;
-  const visited = new Set<string>();
-  while (current && !visited.has(current.fqid)) {
-    visited.add(current.fqid);
-    current.attributes.forEach((a) => {
-      knownAttrs.add(a.id);
-      const dt = a.dataType;
-      if (
-        dt === "Integer" ||
-        dt === "Decimal" ||
-        dt === "Float" ||
-        dt === "Calculation" ||
-        dt === "Counter"
-      ) {
-        numericAttrs.add(a.id);
-      } else if (
-        dt === "String" ||
-        dt === "Text" ||
-        dt === "URL" ||
-        dt === "Attachment"
-      ) {
-        stringAttrs.add(a.id);
-      }
-    });
-    current = current.inherits
-      ? ctx.modelIndex.entitiesByFqid[current.inherits]
-      : undefined;
-  }
-
-  const dataTypes = buildDataTypeIndex(ctx.modelIndex);
+  const dataTypes = rc.dataTypes;
   const aliases = extractFromJoinAliases(trimmed);
   const reportedRefs = new Set<string>();
 
@@ -356,6 +324,79 @@ export function checkRqlExpression(
   }
 
   return issues;
+}
+
+interface RqlContextCache {
+  entityByLower: Map<string, EntityRecord>;
+  dataTypes: Map<string, DataTypeInfo>;
+  attrsByFqid: Map<
+    string,
+    { known: Set<string>; numeric: Set<string>; string: Set<string> }
+  >;
+}
+
+const rqlContextCache = new WeakMap<ModelIndex, RqlContextCache>();
+
+function getRqlContext(modelIndex: ModelIndex): RqlContextCache {
+  let c = rqlContextCache.get(modelIndex);
+  if (c) return c;
+  const entityByLower = new Map<string, EntityRecord>();
+  for (const e of modelIndex.entities) {
+    const k = e.entityId.toLowerCase();
+    // Первое совпадение — семантика прежнего линейного поиска.
+    if (!entityByLower.has(k)) entityByLower.set(k, e);
+  }
+  c = {
+    entityByLower,
+    dataTypes: buildDataTypeIndex(modelIndex),
+    attrsByFqid: new Map(),
+  };
+  rqlContextCache.set(modelIndex, c);
+  return c;
+}
+
+function getEntityAttrs(
+  c: RqlContextCache,
+  entity: EntityRecord,
+  modelIndex: ModelIndex,
+): { known: Set<string>; numeric: Set<string>; string: Set<string> } {
+  const cached = c.attrsByFqid.get(entity.fqid);
+  if (cached) return cached;
+  const known = new Set<string>();
+  const numeric = new Set<string>();
+  const string = new Set<string>();
+  let current: EntityRecord | undefined = entity;
+  const visited = new Set<string>();
+  while (current && !visited.has(current.fqid)) {
+    visited.add(current.fqid);
+    current.attributes.forEach((a) => {
+      known.add(a.id);
+      const dt = a.dataType;
+      if (
+        dt === "Integer" ||
+        dt === "Decimal" ||
+        dt === "Float" ||
+        dt === "Calculation" ||
+        dt === "Counter"
+      ) {
+        numeric.add(a.id);
+      } else if (
+        dt === "String" ||
+        dt === "Text" ||
+        dt === "URL" ||
+        dt === "Url" ||
+        dt === "Attachment"
+      ) {
+        string.add(a.id);
+      }
+    });
+    current = current.inherits
+      ? modelIndex.entitiesByFqid[current.inherits]
+      : undefined;
+  }
+  const res = { known, numeric, string };
+  c.attrsByFqid.set(entity.fqid, res);
+  return res;
 }
 
 function buildDataTypeIndex(modelIndex: ModelIndex): Map<string, DataTypeInfo> {

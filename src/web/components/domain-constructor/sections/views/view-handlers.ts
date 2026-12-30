@@ -1,5 +1,6 @@
 import { isSeq } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import {
   localRef,
   normalizeControlType,
@@ -42,6 +43,7 @@ function moveSeq(
   if (from < 0 || from >= n || to < 0 || to >= n || from === to) return;
   const [x] = node.items.splice(from, 1);
   node.items.splice(to, 0, x);
+  noteStructuralMutation(doc, p);
 }
 function removeSeq(doc: YamlDocument, p: YamlPath, i: number): void {
   if (arr(doc, p).length <= 1) doc.doc.deleteIn(p as any);

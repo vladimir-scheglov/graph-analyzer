@@ -33,6 +33,14 @@ export async function handleValidateStream(
     return;
   }
 
+  // №51: только одна валидация одновременно — второй SSE перезаписывал
+  // ctx.state, и close-хендлер первого отменял чужой прогон.
+  if (state.validation.state && !state.validation.state.cancelled) {
+    res.writeHead(409, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ error: "Валидация уже выполняется" }));
+    return;
+  }
+
   const body = await readJsonBody(req);
   const domainIds = Array.isArray(body.domainIds) ? body.domainIds : [];
 
@@ -43,16 +51,18 @@ export async function handleValidateStream(
     "X-Accel-Buffering": "no",
   });
 
-  // Клиент оборвал SSE (AbortController.abort() на фронте или закрытие вкладки) —
-  // останавливаем воркеры, чтобы они не продолжали дёргать API валидации.
+  // runValidation выставляет ctx.state синхронно до первого await —
+  // захватываем СВОЙ state, чтобы close отменял только этот прогон.
+  const runPromise = runValidation(res, domainIds, state.validation);
+  const myState = state.validation.state;
   res.on("close", () => {
-    if (state.validation?.state && !res.writableEnded) {
-      state.validation.state.cancelled = true;
+    if (myState && !res.writableEnded) {
+      myState.cancelled = true;
     }
   });
 
   try {
-    await runValidation(res, domainIds, state.validation);
+    await runPromise;
   } catch (err: any) {
     try {
       res.write(

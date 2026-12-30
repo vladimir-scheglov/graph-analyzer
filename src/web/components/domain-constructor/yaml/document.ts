@@ -30,6 +30,11 @@ export class YamlDocument {
   private originalText: string;
   private sourceText: string;
   readonly doc: Document.Parsed;
+  // Ревизия мутаций + кэш toString: три полные сериализации на коммит
+  // (before/after/flush) сводятся к одной, пока документ не менялся.
+  private rev = 0;
+  private cachedRev = -1;
+  private cachedText: string | null = null;
 
   constructor(text: string) {
     // 1) Сначала нормализуем многострочные inline-!rql в block-literal
@@ -43,6 +48,20 @@ export class YamlDocument {
       strict: false,
       schema: "core",
     });
+
+    // Постоянный перехват мутаций внутреннего документа: любая правка
+    // (в т.ч. сырой doc.doc.deleteIn мимо методов YamlDocument) инвалидирует
+    // кэш toString. Обёртки fast-commit оборачивают эти же методы поверх —
+    // двойной bump безвреден.
+    const inner = this.doc as any;
+    for (const name of ["setIn", "addIn", "deleteIn"] as const) {
+      const orig = inner[name];
+      if (typeof orig !== "function") continue;
+      inner[name] = (...args: any[]) => {
+        this.rev++;
+        return orig.apply(inner, args);
+      };
+    }
   }
 
   get errors(): YamlError[] {
@@ -78,6 +97,9 @@ export class YamlDocument {
     try {
       const node = isNode(value) ? value : this.doc.createNode(value);
       this.doc.setIn(path, node);
+      // Новые <<RQL>>-маркеры могут быть только во вставленном поддереве —
+      // полный обход AST на каждый set делал каскадный rename O(n²).
+      this.restoreRqlIn(node);
     } catch (e) {
       console.error("[YamlDocument.set] failed", {
         path,
@@ -93,7 +115,7 @@ export class YamlDocument {
       });
       throw e;
     } finally {
-      this.restoreRqlTypes();
+      this.rev++;
     }
   }
 
@@ -113,8 +135,14 @@ export class YamlDocument {
       console.error("[YamlDocument.delete] failed", { path, error: e });
       throw e;
     } finally {
-      this.restoreRqlTypes();
+      // Удаление не вносит новых маркеров — восстановление не нужно.
+      this.rev++;
     }
+  }
+
+  /** Инвалидация кэша toString для прямых мутаций AST (splice, commentBefore). */
+  bumpRevision(): void {
+    this.rev++;
   }
 
   getRange(path: YamlPath): [number, number] | null {
@@ -127,8 +155,14 @@ export class YamlDocument {
     // «Document with errors cannot be stringified») — отдаём исходный текст
     // без изменений, чтобы не потерять правки пользователя и не уронить UI.
     if (this.doc.errors.length > 0) return this.sourceText;
-    this.restoreRqlTypes();
-    return postprocess(this.doc.toString({ lineWidth: 0 }));
+    if (this.cachedText !== null && this.cachedRev === this.rev)
+      return this.cachedText;
+    // Полный обход — страховка для прямых мутаций (splice/createNode мимо set).
+    this.restoreRqlIn(this.doc.contents);
+    const text = postprocess(this.doc.toString({ lineWidth: 0 }));
+    this.cachedRev = this.rev;
+    this.cachedText = text;
+    return text;
   }
 
   isDirty(): boolean {
@@ -140,32 +174,32 @@ export class YamlDocument {
   }
 
   /**
-   * Восстановить block-literal для многострочных `<<RQL>>`-скаляров.
+   * Восстановить block-literal для многострочных `<<RQL>>`-скаляров в поддереве.
    * Нужно, чтобы eemeli/yaml не сериализовал их в одну строку.
    */
-  private restoreRqlTypes(): void {
+  restoreRqlIn(node: unknown): void {
     const fix = (v: unknown): void => {
       if (!isScalar(v) || !isRqlValue(v.value)) return;
       const expr = String(stripRqlPrefix(v.value) ?? "");
       // plain свернёт переводы строк и потеряет структуру — форсируем блок
       v.type = needsBlockLiteral(expr) ? Scalar.BLOCK_LITERAL : Scalar.PLAIN;
     };
-    const walk = (node: unknown): void => {
-      if (!node) return;
-      if (isMap(node)) {
-        for (const p of node.items) {
+    const walk = (n: unknown): void => {
+      if (!n) return;
+      if (isMap(n)) {
+        for (const p of n.items) {
           fix(p.key);
           fix(p.value);
           walk(p.value);
         }
-      } else if (isSeq(node)) {
-        for (const it of node.items) {
+      } else if (isSeq(n)) {
+        for (const it of n.items) {
           fix(it);
           walk(it);
         }
       }
     };
-    walk(this.doc.contents);
+    walk(node);
   }
 
   /**
@@ -196,7 +230,8 @@ export class YamlDocument {
         : item;
     const node = isNode(value) ? value : this.doc.createNode(value);
     target.add(node);
-    this.restoreRqlTypes();
+    this.restoreRqlIn(node);
+    this.rev++;
     return i;
   }
 }
@@ -231,6 +266,7 @@ export function setRql(
   const scalar = new Scalar(`${RQL_MARKER} ${rql}`);
   scalar.type = needsBlockLiteral(rql) ? Scalar.BLOCK_LITERAL : Scalar.PLAIN;
   doc.doc.setIn(path, scalar);
+  doc.bumpRevision();
 }
 
 /** Читает RQL-значение (или null, если поле пустое). */
@@ -238,4 +274,22 @@ export function getRql(doc: YamlDocument, path: YamlPath): string | null {
   const v = doc.get<string>(path);
   if (v === undefined || v === null || v === "") return null;
   return String(v);
+}
+
+/**
+ * Удаление элемента seq по индексу. Комментарий перед первым элементом
+ * хранится на самой коллекции (commentBefore) и иначе переживает удаление
+ * элемента, оседая над следующим — убираем его вместе с элементом.
+ */
+export function deleteSeqItem(
+  doc: YamlDocument,
+  path: YamlPath,
+  index: number,
+): void {
+  if (index === 0) {
+    const seq = doc.doc.getIn(path as any, true);
+    if (isSeq(seq)) (seq as YAMLSeq).commentBefore = undefined;
+  }
+  doc.doc.deleteIn([...path, index] as any);
+  doc.bumpRevision();
 }

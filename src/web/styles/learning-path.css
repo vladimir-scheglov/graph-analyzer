@@ -191,7 +191,7 @@
     border: 1px solid var(--border);
     border-radius: 6px;
     min-width: 220px;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .lp-toolbar__search:focus-within { border-color: var(--accent); }
 .lp-toolbar__search .material-symbols-outlined { color: var(--text-500); font-size: 14px; }

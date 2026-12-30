@@ -33,9 +33,13 @@ export function duplicateMixin(doc: YamlDocument, id: string): string | null {
   if (!raw) return null;
   const arr = doc.get(["mixins"]) as any[];
   const ids = new Set(arr.map((m) => m?.id).filter(Boolean));
-  let nid = `${id}Copy`;
+  // DataDefinitionId: max 30 символов (zod) — обрезаем вместе с суффиксом.
+  let nid = `${id}Copy`.slice(0, 30);
   let n = 2;
-  while (ids.has(nid)) nid = `${id}Copy${n++}`;
+  while (ids.has(nid)) {
+    const suffix = `Copy${n++}`;
+    nid = id.slice(0, 30 - suffix.length) + suffix;
+  }
   const copy = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
   copy.id = nid;
   doc.set(["mixins", arr.length], copy);

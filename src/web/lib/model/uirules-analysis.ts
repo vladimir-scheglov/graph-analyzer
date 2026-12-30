@@ -140,9 +140,10 @@ export function analyzeUiRules(
   for (const h of hits) {
     for (const p of h.presetRefs) {
       const pk = `${h.record.domainId}#${p}`.toLowerCase();
+      const ruleFqid = `${h.record.domainId}/${h.record.id}`;
       const e = presetUsage.get(pk);
-      if (e) { e.count++; if (e.usedBy.length < 8) e.usedBy.push(h.record.id); }
-      else presetUsage.set(pk, { count: 1, usedBy: [h.record.id] });
+      if (e) { e.count++; if (e.usedBy.length < 8) e.usedBy.push(ruleFqid); }
+      else presetUsage.set(pk, { count: 1, usedBy: [ruleFqid] });
     }
   }
   const presets: UiPresetUsage[] = (index.uiPresets || []).map((p) => {

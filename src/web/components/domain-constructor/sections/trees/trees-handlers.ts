@@ -1,6 +1,8 @@
 import { isSeq } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
 import { uniqueId } from "../entities/entity-utils";
+import { rewriteKeyRefs } from "../rename-refs";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import {
   isInside,
   nodeDocPath,
@@ -41,6 +43,7 @@ function moveInSeq(
   if (from < 0 || from >= len || to < 0 || to >= len || from === to) return;
   const [item] = node.items.splice(from, 1);
   node.items.splice(to, 0, item);
+  noteStructuralMutation(doc, path);
 }
 
 function setOrDelete(doc: YamlDocument, path: YamlPath, value: unknown): void {
@@ -144,20 +147,15 @@ export function renameTree(
     }
   };
 
-  arr(doc, ["views"]).forEach((v, vi) => {
-    fix(["views", vi, "tree"]);
-    arr(doc, ["views", vi, "widgets"]).forEach((_, wi) =>
-      fix(["views", vi, "widgets", wi, "tree"]),
-    );
-    arr(doc, ["views", vi, "table", "columns"]).forEach((_, ci) => {
-      fix(["views", vi, "table", "columns", ci, "control", "tree"]);
-    });
-  });
-  arr(doc, ["mixins"]).forEach((_, mi) => {
-    arr(doc, ["mixins", mi, "views"]).forEach((__, mvi) =>
-      fix(["mixins", mi, "views", mvi, "to", "tree"]),
-    );
-  });
+  const fixStr = (v: string): string | null => {
+    if (v === oldId) return newId;
+    if (v.toLowerCase() === oldFq) return newFq;
+    return null;
+  };
+  // Представления рекурсивно: tree представления, виджеты, control колонок,
+  // вложенные карточки. Примеси: to.tree и виджеты внутри mixin-views.
+  n += rewriteKeyRefs(doc, ["views"], ["tree"], fixStr);
+  n += rewriteKeyRefs(doc, ["mixins"], ["tree"], fixStr);
   return n;
 }
 

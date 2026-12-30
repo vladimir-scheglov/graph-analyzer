@@ -16,7 +16,6 @@ export const LINT_CHECKS: LintCheck[] = [
     { code: "entity/inherits-unknown", label: "inherits ссылается на существующую сущность", group: "Сущности" },
     { code: "attribute/reference-unknown-entity", label: "Reference: entity существует", group: "Атрибуты" },
     { code: "duplicate-id/entities", label: "Уникальность entity.id в домене", group: "Сущности" },
-    { code: "structure/duplicate-entity-id", label: "entityId уникален в индексе (между доменами)", group: "Структура" },
     { code: "semantic/duplicate-attribute", label: "Уникальность attribute.id в сущности", group: "Сущности" },
     { code: "attribute/reference-without-entity", label: "Reference требует entity", group: "Атрибуты" },
     { code: "attribute/identifier-conflict", label: "Identifier: sequence/segmentation", group: "Атрибуты" },

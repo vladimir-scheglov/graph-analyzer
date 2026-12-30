@@ -15,6 +15,9 @@ import {
 import { useHelpEscape } from "../../hooks/useHelpEscape";
 import { openFileInEditor } from "../../lib/open-file";
 import { alertDialog } from "../../lib/dialogs";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
+
+const HIER_PREFS_KEY = "dg-entity-hierarchy-prefs";
 
 export interface EntityHierarchyModalProps {
     entities: any[];
@@ -35,14 +38,32 @@ export function EntityHierarchyModal({ entities }: EntityHierarchyModalProps) {
     const [showHelp, setShowHelp] = useState(false);
     useHelpEscape(entityHierarchyOpen, showHelp, setShowHelp);
 
-    // ── Параметры ──
-    const [mode, setMode] = useState<EntityTreeMode>("inherits");
-    const [depth, setDepth] = useState(2);
-    const [showInheritance, setShowInheritance] = useState(true);
-    const [showReferences, setShowReferences] = useState(true);
-    const [showLinkages, setShowLinkages] = useState(true);
-    const [showSiblings, setShowSiblings] = useState(false);
-    const [hideIsolated, setHideIsolated] = useState(true);
+    // ── Параметры (персист M13) ──
+    const prefs = useMemo(
+        () => loadModalPrefs(HIER_PREFS_KEY, {
+            mode: "inherits" as EntityTreeMode,
+            depth: 2,
+            showInheritance: true,
+            showReferences: true,
+            showLinkages: true,
+            showSiblings: false,
+            hideIsolated: true,
+        }),
+        [],
+    );
+    const [mode, setMode] = useState<EntityTreeMode>(prefs.mode);
+    const [depth, setDepth] = useState(prefs.depth);
+    const [showInheritance, setShowInheritance] = useState(prefs.showInheritance);
+    const [showReferences, setShowReferences] = useState(prefs.showReferences);
+    const [showLinkages, setShowLinkages] = useState(prefs.showLinkages);
+    const [showSiblings, setShowSiblings] = useState(prefs.showSiblings);
+    const [hideIsolated, setHideIsolated] = useState(prefs.hideIsolated);
+
+    useEffect(() => {
+        saveModalPrefs(HIER_PREFS_KEY, {
+            mode, depth, showInheritance, showReferences, showLinkages, showSiblings, hideIsolated,
+        });
+    }, [mode, depth, showInheritance, showReferences, showLinkages, showSiblings, hideIsolated]);
 
     // ── Состояние ──
     const [query, setQuery] = useState("");
@@ -55,7 +76,12 @@ export function EntityHierarchyModal({ entities }: EntityHierarchyModalProps) {
     const open = entityHierarchyOpen;
     const initialKey = entityHierarchyInitialKey;
 
-    const index = useMemo(() => buildEntityIndex(entities), [entities]);
+    // M13: единый источник данных — ModelIndex (как у остальных модалок),
+    // GRAPH_DATA.entities только как fallback до загрузки индекса.
+    const index = useMemo(
+        () => buildEntityIndex(modelIndex?.entities ?? entities),
+        [modelIndex, entities],
+    );
 
     useEffect(() => {
         if (open && initialKey) {

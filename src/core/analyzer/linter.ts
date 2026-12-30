@@ -594,17 +594,23 @@ function checkAttributeConstraints(ctx: LintContext): void {
     return null;
   };
 
+  // Наборы constraint kind по docs/zod.js (Attribute*Constraint).
+  // Пользовательские типы (Table/Workflow/Enum — CustomDataTypeRef) — только required.
   const allowedKindsByType: Record<string, string[]> = {
     Integer: ["range", "required", "unique"],
-    Decimal: ["range", "required", "unique"],
-    Float: ["range", "required", "unique"],
+    Decimal: ["range", "required"],
+    Float: ["range", "required"],
     String: ["length", "regexp", "required", "unique"],
     Text: ["length", "regexp", "required"],
     Attachment: ["size", "mime_types", "required"],
     Uuid: ["required", "unique"],
     Reference: ["required", "unique"],
-    Array: ["required", "unique"],
-    Table: ["required", "unique"],
+    Array: ["required", "length"],
+    Table: ["required"],
+    Workflow: ["required"],
+    Enum: ["required"],
+    EnumSet: ["required"],
+    KeyValue: ["required"],
     Bool: ["required"],
     Date: ["required"],
     Time: ["required"],
@@ -614,10 +620,14 @@ function checkAttributeConstraints(ctx: LintContext): void {
     IpAddress: ["required"],
     CIDR: ["required"],
     URL: ["required"],
-    Identifier: [],
-    Calculation: [],
-    Counter: [],
-    Workflow: [],
+    Url: ["required"],
+    Identifier: ["required"],
+    Calculation: ["required"],
+    Counter: ["required"],
+    Configuration: ["required"],
+    Automation: ["required"],
+    Variable: ["required"],
+    RQL: ["required"],
   };
 
   const visit = (
@@ -786,6 +796,7 @@ function checkAttributeWidgetControlType(ctx: LintContext): void {
     Reference: new Set(["select", "tag", "link"]),
     Workflow: new Set(["select", "level", "text"]),
     URL: new Set(["link"]),
+    Url: new Set(["link"]),
     Text: new Set(["text", "text_area"]),
   };
 
@@ -1582,7 +1593,7 @@ function checkValidationByHeuristic(
       category: "validation",
       rule: "URL хранится как URL",
       message: `атрибут «${e.entityId}.${a.id}» похож на URL, но тип — String`,
-      hint: "Замените dataType на URL",
+      hint: "Замените dataType на Url (каноническое написание; URL — алиас)",
       domainId: e.domainId,
       entityFqid: e.fqid,
       attributeId: a.id,
@@ -4397,10 +4408,7 @@ interface JoinTargetInfo {
 function buildJoinTargetIndex(ctx: LintContext): Map<string, JoinTargetInfo> {
   const map = new Map<string, JoinTargetInfo>();
 
-  const linkageMap = new Map<string, EntityLinkage>();
-  for (const l of ctx.index.entityLinkages) {
-    linkageMap.set(`${l.domainId}/${l.id}`.toLowerCase(), l);
-  }
+  const linkageMap = getLinkageIndex(ctx);
 
   const getChildEntity = (
     linkageFqid: string,
@@ -4479,12 +4487,31 @@ function checkViewLinkageRefs(ctx: LintContext): void {
   if (widgets.length === 0) return;
 
   const joinIndex = buildJoinTargetIndex(ctx);
+  const linkageIndex = getLinkageIndex(ctx);
+
+  // Индексы один раз на вызов: прежние .find по views/joins/actions на каждый
+  // виджет давали O(виджетов × элементов).
+  const viewsByKey = new Map<string, any>();
+  for (const [domainId, schema] of Object.entries(ctx.index.schemasByDomain)) {
+    for (const v of (schema as any)?.sections?.views?.items ?? []) {
+      const k = `${domainId}#${String(v.id)}`;
+      if (!viewsByKey.has(k)) viewsByKey.set(k, v);
+    }
+  }
+  const legacyJoinsByKey = new Map<string, any>();
+  for (const j of ctx.index.viewSourceJoins || []) {
+    const k = `${j.domainId}#${j.viewId}#${j.id}`;
+    if (!legacyJoinsByKey.has(k)) legacyJoinsByKey.set(k, j);
+  }
+  const actionsByKey = new Map<string, any>();
+  for (const a of ctx.index.actions) {
+    const k = `${a.domainId}#${a.id}`;
+    if (!actionsByKey.has(k)) actionsByKey.set(k, a);
+  }
 
   // target entity viewEntity (для widget.linkage без side)
   const getViewEntity = (w: ViewWidgetRecord): string | null => {
-    const v = ctx.index.schemasByDomain[
-      w.domainId
-    ]?.sections?.views?.items?.find((v) => String(v.id) === w.parentViewId);
+    const v = viewsByKey.get(`${w.domainId}#${w.parentViewId}`);
     if (!v) return null;
     if (v.type === "entity" && v.entity) {
       const e = String(v.entity);
@@ -4505,16 +4532,11 @@ function checkViewLinkageRefs(ctx: LintContext): void {
     parentEntityFqid: string | null,
   ): { targetFqid: string; linkageFqid: string } | null => {
     // (1) legacy view.source.joins
-    const legacy = (ctx.index.viewSourceJoins || []).find(
-      (j) =>
-        j.domainId === domainId && j.viewId === parentViewId && j.id === joinId,
+    const legacy = legacyJoinsByKey.get(
+      `${domainId}#${parentViewId}#${joinId}`,
     );
     if (legacy) {
-      const linkage = ctx.index.entityLinkages.find(
-        (l) =>
-          `${l.domainId}/${l.id}`.toLowerCase() ===
-          legacy.linkage.toLowerCase(),
-      );
+      const linkage = linkageIndex.get(String(legacy.linkage).toLowerCase());
       if (!linkage) return null;
       const parentLower = (parentEntityFqid || "").toLowerCase();
       const child =
@@ -4556,10 +4578,7 @@ function checkViewLinkageRefs(ctx: LintContext): void {
         }
       }
       if (w.openView) {
-        const actionsDomain = ctx.index.actions.filter(
-          (a) => a.domainId === w.domainId,
-        );
-        const target = actionsDomain.find((a) => a.id === w.openView);
+        const target = actionsByKey.get(`${w.domainId}#${w.openView}`);
         if (!target) {
           emit(ctx, {
             ruleId: "view/widget-join-openview-unknown",
@@ -5271,13 +5290,14 @@ function checkDataTypes(ctx: LintContext): void {
       const statusIds = new Set(dt.statuses || []);
       const statusCount = dt.statuses?.length ?? 0;
 
-      if (statusCount < 2) {
+      // zod: CustomWorkflowStatusList = array(...).nonempty() — минимум 1.
+      if (statusCount < 1) {
         emit(ctx, {
           ruleId: "validation/workflow-min-statuses",
           severity: "error",
           category: "validation",
-          rule: "Workflow содержит минимум 2 статуса",
-          message: `Тип «${dt.id}»: ${statusCount} статус(ов), требуется ≥ 2`,
+          rule: "Workflow содержит минимум 1 статус",
+          message: `Тип «${dt.id}»: statuses пуст, требуется ≥ 1`,
           domainId: dt.domainId,
           propertyPath: `dataTypes[${dt.id}].statuses`,
         });
@@ -5307,17 +5327,7 @@ function checkDataTypes(ctx: LintContext): void {
         }
       }
 
-      if (!dt.transitions || dt.transitions.length === 0) {
-        emit(ctx, {
-          ruleId: "required/workflow-transitions",
-          severity: "error",
-          category: "required",
-          rule: "У Workflow задан transitions[]",
-          message: `Тип «${dt.id}»: transitions пуст`,
-          domainId: dt.domainId,
-          propertyPath: `dataTypes[${dt.id}].transitions`,
-        });
-      }
+      // transitions в zod optional (допустим и пустой список) — не требуем.
 
       for (const f of dt.finals || []) {
         if (!statusIds.has(f)) {
@@ -8797,7 +8807,8 @@ export function lintModel(index: ModelIndex): LintReport {
 
   // ============ Structure (Zod-compatible, editor-visible) ============
   checkCircularInheritanceLint(ctx);
-  checkDuplicateEntityIdLint(ctx);
+  // Кросс-доменные одинаковые entityId легальны (FQID однозначен за счёт
+  // домена); внутридоменные дубликаты ловит duplicate-id/entities.
 
   for (const e of index.entities) {
     checkEntityNaming(ctx, e);
@@ -9142,6 +9153,23 @@ export function computeSonarScores(
  *   - `<domain>/<linkageId>` → FQID
  * Возвращает найденный EntityLinkage или null.
  */
+// Индекс связей по FQID (lowercase) — строится один раз на modelIndex.
+// Прежний резолв сканировал все связи с аллокацией строки на каждой итерации
+// для каждого виджета — O(виджетов × связей).
+const linkageIndexCache = new WeakMap<object, Map<string, EntityLinkage>>();
+
+function getLinkageIndex(ctx: LintContext): Map<string, EntityLinkage> {
+  let m = linkageIndexCache.get(ctx.index);
+  if (m) return m;
+  m = new Map();
+  for (const l of ctx.index.entityLinkages) {
+    const k = `${l.domainId}/${l.id}`.toLowerCase();
+    if (!m.has(k)) m.set(k, l); // первое совпадение — как в линейном поиске
+  }
+  linkageIndexCache.set(ctx.index, m);
+  return m;
+}
+
 function resolveLinkageRef(
   ctx: LintContext,
   ref: string,
@@ -9159,11 +9187,7 @@ function resolveLinkageRef(
   const linkageId = slash > 0 ? trimmed.slice(slash + 1) : trimmed;
 
   const wantedFqid = `${targetDomain}/${linkageId}`.toLowerCase();
-  for (const l of ctx.index.entityLinkages) {
-    const lFqid = `${l.domainId}/${l.id}`.toLowerCase();
-    if (lFqid === wantedFqid) return l;
-  }
-  return null;
+  return getLinkageIndex(ctx).get(wantedFqid) ?? null;
 }
 
 /**
@@ -9354,18 +9378,18 @@ function checkLinkageSides(ctx: LintContext): void {
     }
   }
 }
-const COUNTER_TIME_RE = /^([1-9][0-9]*[wdhms])+$/;
+// zod regexTimePattern: только w/d/h/m (секунды не поддерживаются).
+const COUNTER_TIME_RE = /^([1-9][0-9]*[wdhm])+$/;
 const COUNTER_PERCENT_RE = /^(?!0%)([1-9][0-9]?|100)%$/;
 
 function parseCounterTimeToMinutes(s: string): number {
   let total = 0;
-  for (const mm of s.matchAll(/([1-9][0-9]*)([wdhms])/g)) {
+  for (const mm of s.matchAll(/([1-9][0-9]*)([wdhm])/g)) {
     const n = parseInt(mm[1], 10);
     if (mm[2] === "w") total += n * 10080;
     else if (mm[2] === "d") total += n * 1440;
     else if (mm[2] === "h") total += n * 60;
     else if (mm[2] === "m") total += n;
-    else if (mm[2] === "s") total += n / 60;
   }
   return total;
 }
@@ -9399,8 +9423,8 @@ function checkActionRequiredFields(ctx: LintContext, a: ActionRecord): void {
     case "open_page":
       // view проверяет checkActionOpenPageView (action/open-page-view-missing) —
       // не дублируем здесь required/action-view.
+      // operation в zod optional (OpenPageActionOperation.optional()).
       if (!a.entity) emitRequired("entity");
-      if (!a.operation) emitRequired("operation", "create | edit | view");
       break;
 
     case "open_graph_view":
@@ -10267,10 +10291,11 @@ function checkCircularInheritanceLint(ctx: LintContext): void {
     if (st === 1) {
       // back-edge → найден цикл
       const idx = stack.indexOf(fqid);
-      // stack.length - idx > 2 отсекает self-edge (a → a):
-      // его уже ловит semantic/self-inheritance
-      if (idx >= 0 && stack.length - idx > 2) {
-        for (let i = idx; i < stack.length - 1; i++) {
+      // stack.length - idx > 1 отсекает только self-edge (a → a):
+      // его уже ловит semantic/self-inheritance. Цикл длины 2 (a ↔ b) — валиден
+      // для детекции: все узлы стека от idx участвуют в цикле.
+      if (idx >= 0 && stack.length - idx > 1) {
+        for (let i = idx; i < stack.length; i++) {
           cycleNodes.add(stack[i]);
         }
       }
@@ -10313,45 +10338,6 @@ function checkCircularInheritanceLint(ctx: LintContext): void {
       propertyPath: `entities[${e.entityId}].inherits`,
     });
   }
-}
-
-// ============ Structure: кросс-доменные дубликаты entityId (U3.2) ============
-//
-// Внутридоменные дубликаты ловит duplicate-id/entities (checkUniqueIds).
-// Здесь — только меж-доменные, один emit на домен.
-
-function checkDuplicateEntityIdLint(ctx: LintContext): void {
-  // entityId.toLowerCase() → domainId → первый EntityRecord в этом домене
-  const byId = new Map<string, Map<string, EntityRecord>>();
-
-  for (const e of ctx.index.entities) {
-    const key = e.entityId.toLowerCase();
-    let byDom = byId.get(key);
-    if (!byDom) {
-      byDom = new Map();
-      byId.set(key, byDom);
-    }
-    if (!byDom.has(e.domainId)) byDom.set(e.domainId, e);
-  }
-
-  byId.forEach((byDom) => {
-    if (byDom.size <= 1) return;
-    const domains = Array.from(byDom.keys()).sort();
-    for (const [domainId, e] of byDom.entries()) {
-      const others = domains.filter((d) => d !== domainId);
-      emit(ctx, {
-        ruleId: "structure/duplicate-entity-id",
-        severity: "warning",
-        category: "reference",
-        rule: "entityId уникален в индексе",
-        message: `entityId «${e.entityId}» также используется в: ${others.join(", ")}`,
-        hint: "Уникальность entityId нужна для однозначности FQID-ссылок",
-        domainId,
-        entityFqid: e.fqid,
-        propertyPath: `entities[${e.entityId}]`,
-      });
-    }
-  });
 }
 
 function checkActionWidgetActions(ctx: LintContext): void {

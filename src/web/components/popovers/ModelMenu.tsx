@@ -64,6 +64,13 @@ export function ModelMenu({ close }: ModelMenuProps) {
                     ),
                 },
                 {
+                    icon: 'play_circle',
+                    label: 'Каталог сценариев',
+                    onClick: run(() =>
+                        useGraphStore.getState().setScenarioCatalogOpen(true),
+                    ),
+                },
+                {
                     icon: 'search',
                     label: 'Поиск атрибутов',
                     hotkey: '⇧⌘A',
@@ -284,6 +291,13 @@ export function ModelMenu({ close }: ModelMenuProps) {
                     hotkey: '⇧⌘P',
                     onClick: run(() =>
                         useGraphStore.getState().setPiiOpen(true),
+                    ),
+                },
+                {
+                    icon: 'security',
+                    label: 'Security-audit: PII × доступ',
+                    onClick: run(() =>
+                        useGraphStore.getState().setSecurityAuditOpen(true),
                     ),
                 },
                 {

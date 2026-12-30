@@ -1,7 +1,9 @@
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { MIcon } from "../common/MIcon";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
+import { openFileInEditor, captureModalReturn } from "../../lib/open-file";
 import {
     buildActionUsageIndex,
     searchActions,
@@ -12,7 +14,10 @@ import {
 import {
     AnalysisShell, FilterGroup, useCollapsedGroups, Chips, Flag,
     SearchInput, DomainInput, EmptyState, MoreButton, useOpenYaml, copyToClipboard,
+    ExportMenu,
 } from "./analysis-ui";
+
+const PREFS_KEY = "dg-action-catalog-prefs";
 
 export function ActionCatalogModal() {
     const { index, loading, error } = useModelIndex();
@@ -21,13 +26,46 @@ export function ActionCatalogModal() {
     const close = () => setOpen(false);
     const openYaml = useOpenYaml(close);
 
+    const prefs = useMemo(
+        () => loadModalPrefs(PREFS_KEY, {
+            domainQuery: "",
+            types: [] as string[],
+            onlyUnused: false,
+            onlyAutomation: false,
+            onlyScenario: false,
+            onlyBulk: false,
+            sortBy: "usage" as "usage" | "id" | "name" | "type",
+        }),
+        [],
+    );
+    const [sortBy, setSortBy] = useState<"usage" | "id" | "name" | "type">(prefs.sortBy);
     const [query, setQuery] = useState("");
     const deferredQuery = useDeferredValue(query);
-    const [filters, setFilters] = useState<ActionFilterState>(EMPTY_ACTION_FILTERS);
+    const [filters, setFilters] = useState<ActionFilterState>({
+        ...EMPTY_ACTION_FILTERS,
+        domainQuery: prefs.domainQuery,
+        types: new Set(prefs.types),
+        onlyUnused: prefs.onlyUnused,
+        onlyAutomation: prefs.onlyAutomation,
+        onlyScenario: prefs.onlyScenario,
+        onlyBulk: prefs.onlyBulk,
+    });
     const deferredDomain = useDeferredValue(filters.domainQuery);
     const [limit, setLimit] = useState(300);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
     const { collapsed, toggle } = useCollapsedGroups();
+
+    useEffect(() => {
+        saveModalPrefs(PREFS_KEY, {
+            domainQuery: filters.domainQuery,
+            types: Array.from(filters.types),
+            onlyUnused: filters.onlyUnused,
+            onlyAutomation: filters.onlyAutomation,
+            onlyScenario: filters.onlyScenario,
+            onlyBulk: filters.onlyBulk,
+            sortBy,
+        });
+    }, [filters, sortBy]);
 
     const usageIndex = useMemo(() => (index ? buildActionUsageIndex(index) : new Map()), [index]);
     const effFilters = useMemo(
@@ -35,9 +73,41 @@ export function ActionCatalogModal() {
         [filters, deferredQuery, deferredDomain],
     );
     const result = useMemo(
-        () => (index ? searchActions(index, effFilters, usageIndex, limit) : null),
-        [index, effFilters, usageIndex, limit],
+        () => (index ? searchActions(index, effFilters, usageIndex, limit, sortBy) : null),
+        [index, effFilters, usageIndex, limit, sortBy],
     );
+
+    // M7: переход в конструктор к действию (отложенный — редактор может быть закрыт).
+    const openInConstructor = (domainId: string, actionId: string) => {
+        const st = useGraphStore.getState();
+        const node = st.nodes.find(
+            (n) => (n.data.domainId || "").toLowerCase() === domainId.toLowerCase(),
+        );
+        if (!node?.data.filePath) {
+            st.showSnackbar("Файл схемы не найден");
+            return;
+        }
+        captureModalReturn();
+        close();
+        st.setYamlViewerPendingConstructor({ tab: "actions", key: `action:${actionId}` });
+        openFileInEditor(node.data.filePath, `${domainId}/${actionId}`, domainId);
+    };
+
+    // M3: экспорт полного результата, не видимого limit.
+    const exportRows = useMemo(() => {
+        if (!index) return [];
+        const full = searchActions(index, effFilters, usageIndex, Number.MAX_SAFE_INTEGER, sortBy);
+        return full.hits.map((h) => ({
+            id: h.record.id,
+            name: h.record.name || "",
+            type: h.record.type,
+            operation: h.record.operation || "",
+            domainId: h.record.domainId,
+            usageCount: h.usageCount,
+            target: h.record.view || h.record.modal || h.record.panel || h.record.entity || "",
+            scenario: h.record.scenario || "",
+        }));
+    }, [index, effFilters, usageIndex, sortBy]);
 
     const toggleType = (v: string) => setFilters((p) => {
         const next = new Set(p.types);
@@ -87,6 +157,32 @@ export function ActionCatalogModal() {
                     </div>
 
                     <div className="attribute-panel">
+                        <div className="analysis-toolbar-row">
+                            <label className="attribute-finder-select">
+                                <span>Сортировка:</span>
+                                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
+                                    <option value="usage">По использованиям</option>
+                                    <option value="id">По id</option>
+                                    <option value="name">По имени</option>
+                                    <option value="type">По типу</option>
+                                </select>
+                            </label>
+                            <ExportMenu
+                                rows={exportRows}
+                                columns={[
+                                    { key: "id", label: "ID" },
+                                    { key: "name", label: "Имя" },
+                                    { key: "type", label: "Тип" },
+                                    { key: "operation", label: "Операция" },
+                                    { key: "domainId", label: "Домен" },
+                                    { key: "usageCount", label: "Использований" },
+                                    { key: "target", label: "Цель" },
+                                    { key: "scenario", label: "Сценарий" },
+                                ]}
+                                filename="action-catalog"
+                                title="Каталог действий"
+                            />
+                        </div>
                         <div className="attribute-hits">
                             {result.hits.length === 0 && <EmptyState text="Действий не найдено." />}
                             {result.hits.map((h) => {
@@ -112,6 +208,7 @@ export function ActionCatalogModal() {
                                             <div className="lf-card__actions">
                                                 <button className="btn btn--icon btn--small" title="Копировать FQID" onClick={() => copyToClipboard(`${a.domainId}/${a.id}`)}><MIcon name="content_copy" size="sm" /></button>
                                                 <button className="btn btn--icon btn--small" title="Открыть в YAML" onClick={() => openYaml(`${a.domainId}/${a.id}`, a.domainId)}><MIcon name="code" size="sm" /></button>
+                                                <button className="btn btn--icon btn--small" title="Открыть в конструкторе" onClick={() => openInConstructor(a.domainId, a.id)}><MIcon name="construction" size="sm" /></button>
                                                 {h.usages.length > 0 && <button className="btn btn--icon btn--small" title="Где используется" onClick={() => toggleExp(h.key)}><MIcon name={isExp ? "expand_less" : "expand_more"} size="sm" /></button>}
                                             </div>
                                         </div>

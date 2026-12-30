@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useIdleMemo } from "../../perf/use-idle-memo";
 import { useEditorStore } from "../../store/editor-store";
 import { toast } from "../../ui/toast";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -9,12 +10,13 @@ import { cx, IssueBadge, Kbd, SearchField, Segmented } from "../entities/ui";
 import { DataTypeDetail } from "./DataTypeDetail";
 import {
     KINDS, arr, compareType, countUnit, findUsages, itemCount, kindMeta,
-    readSnapshot, readTypes, str, typeIdError, uniqueId, validateAll, type DtKind,
+    readSnapshot, readTypes, str, typeIdError, uniqueId, validateAll, type DtKind, type DtValidation,
 } from "./dt-model";
 import { addType, removeType, repairAll, restore, type Snapshot } from "./dt-handlers";
 
 export const DT_DELETE_EVENT = "dt:request-delete";
 const DENSITY_KEY = "dc.dataTypes.density";
+const EMPTY_DT_VALIDATION = new Map<string, DtValidation>();
 
 type KindFilter = "all" | DtKind;
 
@@ -40,7 +42,9 @@ export const DataTypesSection: FC = () => {
 
     /* schema пересоздаётся после каждой мутации — без неё memo не пересчитается. */
     const records = useMemo(() => readTypes(doc), [doc, schema]);
-    const validation = useMemo(() => validateAll(doc, modelIndex), [doc, schema, modelIndex]);
+    // P21: validateAll обходит все типы — в idle, не блокирует коммит/ввод.
+    const validationState = useIdleMemo(() => validateAll(doc, modelIndex), [doc, schema, modelIndex]);
+    const validation = validationState.value ?? EMPTY_DT_VALIDATION;
     const currentDomain = useMemo(() => str(doc.get(["id"])) || str((schema as any)?.metadata?.id), [doc, schema]);
     const sq = useMemo(() => parseSearchQuery(query), [query]);
     const compact = density === "compact";

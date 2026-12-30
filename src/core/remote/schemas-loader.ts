@@ -56,6 +56,10 @@ export async function apiFetchFolders(
     rejectUnauthorized,
   );
   if (res.status !== 200) throw new HttpError(res.status);
+  // №56: GraphQL-ошибки приходят с HTTP 200 — auth-ошибка должна маппиться
+  // в 401, иначе withTokenRefresh не перелогинится.
+  if (Array.isArray(res.json?.errors) && res.json.errors.length > 0)
+    throwGraphQLError(res.json);
   const folders = res.json?.data?.resourceFolders;
   if (!Array.isArray(folders)) throw new Error("Некорректный ответ");
   return folders;
@@ -71,7 +75,9 @@ export async function apiFetchExpertises(
   rejectUnauthorized: boolean,
   onProgress?: (fetched: number, total: number) => void,
 ): Promise<RemoteDomain[]> {
-  const all: any[] = [];
+  // №59: дедуп по id — offset-пагинация при сортировке UPDATED_AT DESC
+  // даёт дубли, если элементы меняются между страницами.
+  const byId = new Map<string, any>();
   let offset = 0;
   let total: number | null = null;
 
@@ -97,11 +103,15 @@ export async function apiFetchExpertises(
     );
 
     if (res.status !== 200) throw new HttpError(res.status);
+    if (Array.isArray(res.json?.errors) && res.json.errors.length > 0)
+      throwGraphQLError(res.json);
     const data = res.json?.data?.expertises;
     if (!data) throw new Error("Некорректный ответ");
 
     const page = Array.isArray(data.expertises) ? data.expertises : [];
-    all.push(...page);
+    for (const d of page) {
+      if (d?.id && !byId.has(d.id)) byId.set(d.id, d);
+    }
 
     if (total == null) {
       total =
@@ -109,18 +119,18 @@ export async function apiFetchExpertises(
           ? data.pageInfo.totalCount
           : null;
     }
-    onProgress?.(all.length, total ?? all.length);
+    onProgress?.(byId.size, total ?? byId.size);
 
-    // Пагинация: если totalCount известен — стоп по нему.
+    // Пагинация: если totalCount известен — стоп по числу УНИКАЛЬНЫХ id.
     // Если неизвестен — стоп по короткой странице.
     if (page.length === 0) break;
-    if (total != null && all.length >= total) break;
+    if (total != null && byId.size >= total) break;
     if (page.length < EXPERTISES_PAGE_LIMIT) break;
 
     offset += EXPERTISES_PAGE_LIMIT;
   }
 
-  return all.map(
+  return [...byId.values()].map(
     (d: any): RemoteDomain => ({
       id: d.id,
       sourceId: d.sourceId,

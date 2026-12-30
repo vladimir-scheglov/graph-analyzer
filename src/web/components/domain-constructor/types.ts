@@ -294,6 +294,8 @@ export interface ActionSchema {
   defaultViewMode?: "cola" | "vertical" | "horizontal";
   contextPin?: boolean;
   widgetParams?: Record<string, unknown>;
+  /** open_external_widget_modal: параметры внешнего виджета (widget и др.). */
+  params?: Record<string, unknown>;
   // остальное — L2
 }
 

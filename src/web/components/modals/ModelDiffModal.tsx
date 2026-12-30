@@ -225,7 +225,7 @@ export function ModelDiffModal() {
                             {/* Фильтр по домену */}
 
                             {totalChanges > 0 && (
-                                <div style={{ display: 'flex', flexDirection: 'row', gap: 10 }}>
+                                <div className="model-diff-toolbar" style={{ display: 'flex', flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>
                                     <div className="model-diff-view-mode">
                                         <button
                                             className={'model-diff-view-btn' + (viewMode === 'domain' ? ' active' : '')}

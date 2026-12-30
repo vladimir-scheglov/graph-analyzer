@@ -9,7 +9,7 @@
   border-radius: 10px;
   background: var(--bg-800);
   border: 1.5px solid var(--border);
-  transition: all 0.2s;
+  transition: all 0.1s;
   cursor: pointer;
   overflow: hidden;
 }
@@ -149,7 +149,7 @@
   justify-content: center;
   font-size: 9px;
   font-weight: 700;
-  transition: all 0.15s;
+  transition: all 0.07s;
   cursor: pointer;
 }
 .rf-compact--domain { background: rgba(16, 185, 129, 0.2); border-color: var(--success); color: var(--success); }

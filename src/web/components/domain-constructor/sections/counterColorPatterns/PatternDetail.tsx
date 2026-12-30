@@ -299,7 +299,7 @@ export const PatternDetail: FC = () => {
                         ) : (
                             <div className="ent-constraints">
                                 {usages.map((u, i) => (
-                                    <div key={`${u.viewId}-${u.kind}-${u.elementId}-${i}`} className="ent-constraint">
+                                    <div key={`${u.section ?? 'views'}-${u.viewId}-${u.kind}-${u.elementId}-${i}`} className="ent-constraint">
                                         <div className="ent-constraint__head">
                                             <span className="ent-constraint__kind">{u.kind === 'widget' ? '▦' : '☰'}</span>
                                             <b>{u.viewLabel || u.viewId}</b>
@@ -308,8 +308,11 @@ export const PatternDetail: FC = () => {
                                             <div className="ent-toolbar__spacer" />
                                             <button
                                                 className="ent-btn ent-btn--sm"
-                                                onClick={() => { select(`view:${u.viewId}`); setActiveTab('views'); }}
-                                            >Открыть представление →</button>
+                                                onClick={() => {
+                                                    if (u.section === 'mixins') { select(`mixin:${u.viewId}`); setActiveTab('mixins'); }
+                                                    else { select(`view:${u.viewId}`); setActiveTab('views'); }
+                                                }}
+                                            >{u.section === 'mixins' ? 'Открыть примесь →' : 'Открыть представление →'}</button>
                                         </div>
                                     </div>
                                 ))}

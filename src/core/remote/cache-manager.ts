@@ -34,27 +34,88 @@ export function getCachePath(serverUrl: string): string {
 
 export function checkRemoteCacheExists(serverUrl: string): string | null {
   const cacheDir = getCachePath(serverUrl);
-  const completeFlag = path.join(cacheDir, ".complete");
-  return fs.existsSync(completeFlag) ? cacheDir : null;
+  // .partial — кэш скачан с ошибками (см. _errors.json), но данные usable.
+  if (
+    fs.existsSync(path.join(cacheDir, ".complete")) ||
+    fs.existsSync(path.join(cacheDir, ".partial"))
+  ) {
+    return cacheDir;
+  }
+  return null;
+}
+
+/**
+ * Межпроцессная блокировка refresh: серверный refreshing-флаг не мешает
+ * параллельному `domna --refresh` из CLI. Лок с pid; протухший (процесс мёртв
+ * или старше 15 минут) — перехватывается.
+ */
+export function acquireCacheLock(lockPath: string): void {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.writeFileSync(
+        lockPath,
+        JSON.stringify({ pid: process.pid, startedAt: Date.now() }),
+        { flag: "wx" },
+      );
+      return;
+    } catch (e: any) {
+      if (e.code !== "EEXIST") throw e;
+    }
+    let stale = true;
+    try {
+      const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+      const age = Date.now() - (lock.startedAt ?? 0);
+      try {
+        process.kill(lock.pid, 0);
+        stale = age >= 15 * 60_000;
+      } catch {
+        stale = true; // процесс мёртв
+      }
+      if (!stale) {
+        throw new Error(
+          `Обновление кэша уже выполняется (pid ${lock.pid}). Дождитесь завершения.`,
+        );
+      }
+    } catch (e: any) {
+      if (e.code === "ENOENT") continue; // лок освободили — повторить wx
+      if (String(e.message).startsWith("Обновление кэша")) throw e;
+      // битый лок — перехватываем
+    }
+    try {
+      fs.unlinkSync(lockPath);
+    } catch {
+      /* ignore */
+    }
+  }
+  throw new Error("Не удалось захватить блокировку обновления кэша");
+}
+
+export function releaseCacheLock(lockPath: string): void {
+  try {
+    const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    if (lock.pid === process.pid) fs.unlinkSync(lockPath);
+  } catch {
+    /* ignore */
+  }
 }
 
 function buildFolderPaths(folders: RemoteFolder[]): Map<string, string[]> {
   const byId = new Map(folders.map((f) => [f.id, f]));
   const cache = new Map<string, string[]>();
+  // №60: защита от циклов в parentFolderId (битые данные сервера).
+  const visiting = new Set<string>();
 
   function getPath(id: string): string[] {
     if (cache.has(id)) return cache.get(id)!;
     const folder = byId.get(id);
-    if (!folder) {
-      cache.set(id, []);
-      return [];
+    let result: string[] = [];
+    if (folder && folder.parentFolderId != null && !visiting.has(id)) {
+      visiting.add(id);
+      result = getPath(folder.parentFolderId).concat([
+        sanitizeFileName(folder.name),
+      ]);
+      visiting.delete(id);
     }
-    if (folder.parentFolderId == null) {
-      cache.set(id, []);
-      return [];
-    }
-    const parentPath = getPath(folder.parentFolderId);
-    const result = parentPath.concat([sanitizeFileName(folder.name)]);
     cache.set(id, result);
     return result;
   }
@@ -78,12 +139,18 @@ export async function prepareRemoteCache(
   const opts = params.opts || {};
   const cacheDir = getCachePath(serverUrl);
   const completeFlag = path.join(cacheDir, ".complete");
+  const partialFlag = path.join(cacheDir, ".partial");
   const currentIndexPath = path.join(cacheDir, "_index.json");
-  const previousIndexPath = path.join(cacheDir, "_index_previous.json");
+  // Снимок предыдущего индекса — ВНЕ cacheDir: refresh заменяет каталог,
+  // и снимок внутри него погибал бы вместе с кэшем («Что нового» пустое).
+  const snapshotPath = cacheDir + "__previous.json";
 
-  if (fs.existsSync(currentIndexPath)) {
+  const hadCache =
+    fs.existsSync(completeFlag) || fs.existsSync(partialFlag);
+  const willDownload = !!opts.refresh || !!opts.resetCache || !hadCache;
+  if (willDownload && fs.existsSync(currentIndexPath)) {
     try {
-      fs.copyFileSync(currentIndexPath, previousIndexPath);
+      fs.copyFileSync(currentIndexPath, snapshotPath);
       console.log("📸 Сохранён предыдущий снимок перед refresh");
     } catch {
       /* ignore */
@@ -95,7 +162,8 @@ export async function prepareRemoteCache(
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }
 
-  const cacheValid = fs.existsSync(completeFlag);
+  const cacheValid =
+    fs.existsSync(completeFlag) || fs.existsSync(partialFlag);
   if (cacheValid && !opts.refresh) {
     console.log("📦 Используется кэш: " + cacheDir);
     console.log("   (обновить: --refresh, сбросить: --reset-cache)");
@@ -182,12 +250,20 @@ export async function prepareRemoteCache(
       `(ENABLED ${enabledCount}, DISABLED ${targetDomains.length - enabledCount})`,
   );
 
-  if (fs.existsSync(cacheDir))
-    fs.rmSync(cacheDir, { recursive: true, force: true });
-  fs.mkdirSync(cacheDir, { recursive: true });
+  // Атомарный refresh: скачиваем в staging-каталог рядом, старый кэш не
+  // трогаем до успешного завершения; затем подменяем rename'ом. Крах посреди
+  // загрузки оставляет старый кэш целым.
+  const stagingDir = cacheDir + ".staging";
+  const oldDir = cacheDir + ".old";
+  const lockPath = cacheDir + ".lock";
+  acquireCacheLock(lockPath);
+  try {
+  if (fs.existsSync(stagingDir))
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+  fs.mkdirSync(stagingDir, { recursive: true });
 
   fs.writeFileSync(
-    currentIndexPath,
+    path.join(stagingDir, "_index.json"),
     JSON.stringify(
       {
         server: serverUrl,
@@ -248,7 +324,7 @@ export async function prepareRemoteCache(
         continue;
       }
       const folderPath = folderPaths.get(d.folderId) || [];
-      const fullDir = path.join(cacheDir, ...folderPath);
+      const fullDir = path.join(stagingDir, ...folderPath);
       fs.mkdirSync(fullDir, { recursive: true });
       const fileName = sanitizeFileName(d.sourceId) + ".ro";
       fs.writeFileSync(path.join(fullDir, fileName), sourceCode, "utf8");
@@ -260,20 +336,45 @@ export async function prepareRemoteCache(
   endProgress();
   token = refreshCreds.token as string;
 
+  if (saved === 0 && total > 0) {
+    throw new Error(
+      `Не удалось скачать ни одного домена (${errors.length} ошибок) — старый кэш сохранён`,
+    );
+  }
+
   if (errors.length > 0) {
     fs.writeFileSync(
-      path.join(cacheDir, "_errors.json"),
+      path.join(stagingDir, "_errors.json"),
       JSON.stringify(errors, null, 2),
       "utf8",
     );
   }
 
-  fs.writeFileSync(completeFlag, new Date().toISOString(), "utf8");
+  // Предыдущий снимок переносим в новый кэш — его читает collectCacheDiff.
+  if (fs.existsSync(snapshotPath)) {
+    fs.copyFileSync(snapshotPath, path.join(stagingDir, "_index_previous.json"));
+  }
+
+  // .complete — только полностью успешная загрузка; частичная помечается
+  // .partial (кэш usable, но не маскируется под полный).
+  if (errors.length === 0) {
+    fs.writeFileSync(path.join(stagingDir, ".complete"), new Date().toISOString(), "utf8");
+  } else {
+    fs.writeFileSync(path.join(stagingDir, ".partial"), new Date().toISOString(), "utf8");
+  }
+
+  // Атомарная подмена: old → .old, staging → cacheDir, .old удаляем.
+  if (fs.existsSync(oldDir))
+    fs.rmSync(oldDir, { recursive: true, force: true });
+  if (fs.existsSync(cacheDir)) fs.renameSync(cacheDir, oldDir);
+  fs.renameSync(stagingDir, cacheDir);
+  if (fs.existsSync(oldDir))
+    fs.rmSync(oldDir, { recursive: true, force: true });
 
   console.log(`💾 Сохранено: ${saved}/${total}`);
   if (errors.length > 0)
     console.log(
-      `⚠️  Ошибок: ${errors.length} → ${path.join(cacheDir, "_errors.json")}`,
+      `⚠️  Ошибок: ${errors.length} → ${path.join(cacheDir, "_errors.json")} (кэш помечен .partial)`,
     );
   console.log("📂 Кэш: " + cacheDir);
 
@@ -283,4 +384,10 @@ export async function prepareRemoteCache(
     server: serverUrl,
     fetchedAt: new Date().toISOString(),
   };
+  } finally {
+    releaseCacheLock(lockPath);
+    // При отказе staging не должен переживать попытку.
+    if (fs.existsSync(stagingDir))
+      fs.rmSync(stagingDir, { recursive: true, force: true });
+  }
 }

@@ -2,9 +2,15 @@ import type { IncomingMessage, ServerResponse } from "http";
 import type { ModelIndex, SemanticDiff } from "../../shared/model-types";
 import {
   buildModelIndex,
+  computeHeavyLayers,
   RawDomainEntry,
 } from "../../core/analyzer/model-builder";
 import { loadYaml } from "../../core/analyzer/yaml-loader";
+import {
+  listModelSnapshots,
+  readModelSnapshotById,
+} from "../../core/analyzer/model-snapshot";
+import { computeSemanticDiff } from "../../core/analyzer/semantic-diff";
 
 /**
  * Кэш ModelIndex — строится один раз при старте.
@@ -53,6 +59,37 @@ export function handleModelDiff(res: ServerResponse): void {
   );
 }
 
+/** M20: список снапшотов (текущий + история). */
+export function handleModelSnapshots(res: ServerResponse, cacheDir: string): void {
+  res.writeHead(200, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-cache",
+  });
+  res.end(JSON.stringify({ snapshots: listModelSnapshots(cacheDir) }));
+}
+
+/** M20: diff между произвольными снапшотами (from → to). */
+export function handleModelDiffRange(
+  res: ServerResponse,
+  cacheDir: string,
+  from: string,
+  to: string,
+): void {
+  const snapFrom = readModelSnapshotById(cacheDir, from);
+  const snapTo = readModelSnapshotById(cacheDir, to);
+  if (!snapFrom || !snapTo) {
+    res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ error: "Снапшот не найден", diff: null, hasSnapshot: false }));
+    return;
+  }
+  const diff = computeSemanticDiff(snapFrom, snapTo);
+  res.writeHead(200, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-cache",
+  });
+  res.end(JSON.stringify({ diff, hasSnapshot: true }));
+}
+
 export function setModelIndex(
   index: ModelIndex,
   rawDomains?: RawDomainEntry[],
@@ -87,13 +124,14 @@ export function getModelIndexCached(): ModelIndex | null {
 
 /**
  * Гарантирует, что в cachedIndex есть lint/sonar/martin/pii.
- * Первый вызов после старта — строит их синхронно (2-5 с),
- * блокирует только этого клиента, не event loop сервера.
+ * P2: структура уже построена light-rebuild'ом — досчитываем только тяжёлые
+ * слои (computeHeavyLayers), без повторного парсинга всех YAML. Вызывается
+ * лениво на /api/model (аналитика), не на каждом сохранении/правке редактора.
  */
 function ensureFullIndex(): void {
   if (!cachedIndex || lintComputed || !cachedRawDomains) return;
   try {
-    cachedIndex = buildModelIndex(cachedRawDomains);
+    cachedIndex = computeHeavyLayers(cachedIndex, cachedRawDomains);
     lintComputed = true;
     console.log(
       `🔬 Lint (lazy): ${cachedIndex.lint.lintReport.stats.total} проблем, ` +
@@ -132,12 +170,33 @@ export function handleModelLive(
   req: IncomingMessage,
   res: ServerResponse,
 ): void {
-  let body = "";
-  req.on("data", (c) => {
-    body += c;
-    if (body.length > 8_000_000) req.destroy();
+  // Буферы, а не конкатенация строк: toString() по чанкам рвёт многобайтовые
+  // символы (кириллицу) на границах чанков.
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let aborted = false;
+  req.on("data", (c: Buffer | string) => {
+    if (aborted) return;
+    const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+    size += buf.length;
+    if (size > 8_000_000) {
+      aborted = true;
+      res.writeHead(413, { "Content-Type": "application/json" });
+      res.end('{"error":"Слишком большой YAML (>8 МБ)"}');
+      req.destroy();
+      return;
+    }
+    chunks.push(buf);
+  });
+  req.on("error", () => {
+    if (!aborted && !res.writableEnded) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end('{"error":"Обрыв запроса"}');
+    }
   });
   req.on("end", () => {
+    if (aborted) return;
+    const body = Buffer.concat(chunks).toString("utf8");
     try {
       const { domainId, yaml: text } = JSON.parse(body || "{}");
       if (!domainId || typeof text !== "string") {
@@ -162,8 +221,18 @@ export function handleModelLive(
         // loadYaml обрабатывает кастомные теги (!rql и т.п.) — plain yaml.load
         // падает на них и обнуляет сущности домена, ломая проверки существования.
         rawData = loadYaml(text).data ?? {};
-      } catch {
-        rawData = {};
+      } catch (e: any) {
+        // Битый YAML не должен подменять домен пустым: иначе из панели проблем
+        // исчезают все серверные issues (осталась бы только синтаксическая).
+        // 422 → клиент сохраняет прежний живой индекс до исправления синтаксиса.
+        res.writeHead(422, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(
+          JSON.stringify({
+            error: "YAML содержит синтаксическую ошибку — живой индекс не пересобран",
+            detail: String(e?.reason || e?.message || "").split("\n")[0],
+          }),
+        );
+        return;
       }
       const meta = base.find((d) => d.id === domainId);
       const entry: RawDomainEntry = {
@@ -176,9 +245,11 @@ export function handleModelLive(
       };
       const domains = base.filter((d) => d.id !== domainId);
       domains.push(entry);
-      // Полный индекс (с lint): dg-linter маркеры редактора должны отражать
-      // актуальный документ, а не устаревший кэш. Запрос debounce+abort на клиенте.
-      const index = buildModelIndex(domains);
+      // P2: lintOnly — структура + lint для dg-linter маркеров редактора,
+      // без sonar/martin/pii/usage/orphans (они не читаются живым индексом).
+      // Запрос debounce+abort на клиенте; полный buildModelIndex на каждый
+      // чих редактора блокировал event loop на секунды.
+      const index = buildModelIndex(domains, { lintOnly: true });
       res.writeHead(200, {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-cache",

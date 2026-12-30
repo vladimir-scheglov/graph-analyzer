@@ -13,14 +13,14 @@ export interface StickyKpiHeaderProps {
     entitiesCount: number;
     problemDomainsCount: number;
     cyclesCount: number;
-    onFitView: () => void;
+    schemaBrokenRefsCount: number;
+    onShowProblems: () => void;
+    onShowFavorites: () => void;
 }
 
 export function StickyKpiHeader(props: StickyKpiHeaderProps) {
     const bookmarks = useGraphStore((s) => s.bookmarks);
     const entityFavorites = useGraphStore((s) => s.entityFavorites);
-    const setBookmarksOnly = useGraphStore((s) => s.setBookmarksOnly);
-    const setOnlyInvalid = useGraphStore((s) => s.setOnlyInvalid);
     const setEntityCatalogOpen = useGraphStore((s) => s.setEntityCatalogOpen);
     const setEntityCatalogInitialFqid = useGraphStore(
         (s) => s.setEntityCatalogInitialFqid,
@@ -31,7 +31,8 @@ export function StickyKpiHeader(props: StickyKpiHeaderProps) {
         props.counts.missing +
         props.counts.broken +
         props.problemDomainsCount +
-        props.cyclesCount;
+        props.cyclesCount +
+        props.schemaBrokenRefsCount;
 
     const openCatalog = () => {
         setEntityCatalogInitialFqid(null);
@@ -42,8 +43,8 @@ export function StickyKpiHeader(props: StickyKpiHeaderProps) {
         <div className="sidebar-kpi">
             <button
                 className="sidebar-kpi__item"
-                onClick={props.onFitView}
-                title="Вписать граф / прокрутить к началу"
+                onClick={() => useGraphStore.getState().setViewMode('list')}
+                title="Открыть список доменов"
             >
                 <div className="sidebar-kpi__value">{props.counts.domain}</div>
                 <div className="sidebar-kpi__label">домены</div>
@@ -61,13 +62,10 @@ export function StickyKpiHeader(props: StickyKpiHeaderProps) {
                     'sidebar-kpi__item' +
                     (totalProblems > 0 ? ' sidebar-kpi__item--warn' : '')
                 }
-                onClick={() => {
-                    if (totalProblems === 0) return;
-                    setOnlyInvalid(true);
-                }}
+                onClick={props.onShowProblems}
                 title={
                     totalProblems > 0
-                        ? `Проблемы: ${props.counts.missing} missing · ${props.counts.broken} broken · ${props.problemDomainsCount} невалид. · ${props.cyclesCount} цикл.`
+                        ? `Показать проблемы: ${props.counts.missing} missing · ${props.counts.broken} broken · ${props.problemDomainsCount} невалид. · ${props.cyclesCount} цикл. · ${props.schemaBrokenRefsCount} битых ссылок`
                         : 'Проблем не обнаружено'
                 }
                 disabled={totalProblems === 0}
@@ -77,8 +75,8 @@ export function StickyKpiHeader(props: StickyKpiHeaderProps) {
             </button>
             <button
                 className="sidebar-kpi__item"
-                onClick={() => setBookmarksOnly(!useGraphStore.getState().bookmarksOnly)}
-                title={`${bookmarks.size} доменов, ${entityFavorites.size} сущностей в избранном`}
+                onClick={props.onShowFavorites}
+                title={`К избранному: ${bookmarks.size} доменов, ${entityFavorites.size} сущностей`}
             >
                 <div className="sidebar-kpi__value">
                     {totalFavorites}

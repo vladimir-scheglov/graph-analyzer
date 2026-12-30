@@ -87,7 +87,7 @@ import type {
   ActionHooksRecord,
 } from "../../shared/model-types";
 import { buildDomainSchemaSummary } from "./domain-schema";
-import type { DomainSchemaSummary } from "../../shared/model-types";
+import type { DomainSchemaSummary, ModelOrphans } from "../../shared/model-types";
 import { lintModel, computeSonarScores } from "./linter";
 import { detectOrphans } from "./orphans";
 import { computeMartinReport } from "./martin-metrics";
@@ -133,6 +133,10 @@ const BASE_DATA_TYPES = new Set([
   "Configuration",
   "Variable",
   "URL",
+  // Каноническое написание по zod — Url; URL оставлен алиасом.
+  "Url",
+  "EnumSet",
+  "KeyValue",
   "Identifier",
   "Attachment",
   "Counter",
@@ -1460,24 +1464,39 @@ function fillEntityBackrefs(
   mixinsByEntityFqid: Record<string, MixinRecord[]>,
   rawDomainsById: Map<string, RawDomainEntry>,
 ): void {
+  // Индекс связей домена: fqid стороны → id связей. Один проход по всем
+  // linkages вместо обхода всех связей домена на каждую сущность (O(E×L)).
+  // Lookup по домену сущности сохраняет прежнюю семантику (учитывались
+  // только связи, объявленные в её домене).
+  const linkIdsByDomain = new Map<string, Map<string, Set<string>>>();
+  for (const [domainId, entry] of rawDomainsById) {
+    const raw = entry?.rawData;
+    if (!raw || !Array.isArray(raw.linkages)) continue;
+    const byFqid = new Map<string, Set<string>>();
+    for (const l of raw.linkages) {
+      if (!l || !l.id) continue;
+      for (const side of [l.side1, l.side2]) {
+        const fq = normalizeFqid(side, domainId);
+        if (!fq) continue;
+        let s = byFqid.get(fq);
+        if (!s) {
+          s = new Set();
+          byFqid.set(fq, s);
+        }
+        s.add(String(l.id));
+      }
+    }
+    linkIdsByDomain.set(domainId, byFqid);
+  }
+
   entities.forEach((e) => {
     // referencedByInheritance — заполним после обхода всех
     // mixinSources — какие домены расширяют
     const mixins = mixinsByEntityFqid[e.fqid] || [];
     e.mixinSources = Array.from(new Set(mixins.map((m) => m.domainId)));
 
-    // linkedViaLinkages — заполняем из rawData домена
-    const raw = rawDomainsById.get(e.domainId)?.rawData;
-    if (raw && Array.isArray(raw.linkages)) {
-      raw.linkages.forEach((l: any) => {
-        if (!l || !l.id) return;
-        const side1 = normalizeFqid(l.side1, e.domainId);
-        const side2 = normalizeFqid(l.side2, e.domainId);
-        if (side1 === e.fqid || side2 === e.fqid) {
-          e.linkedViaLinkages.push(String(l.id));
-        }
-      });
-    }
+    const ids = linkIdsByDomain.get(e.domainId)?.get(e.fqid);
+    if (ids) for (const id of ids) e.linkedViaLinkages.push(id);
   });
 
   // referencedByInheritance: parent → его дети
@@ -4107,7 +4126,32 @@ function collectViewMeta(raw: any, domainId: string): ViewMetaResult {
   };
 }
 
-export function buildModelIndex(rawDomains: RawDomainEntry[], opts?: { light?: boolean }): ModelIndex {
+/**
+ * Досчитывает тяжёлые слои (usage/orphans/lint/sonar/martin/pii) поверх уже
+ * построенной структуры (light-index) — без повторного парсинга YAML.
+ * Используется ленивым ensureFullIndex на сервере.
+ */
+export function computeHeavyLayers(
+  index: ModelIndex,
+  rawDomains: RawDomainEntry[],
+): ModelIndex {
+  const rawDomainsById = new Map<string, RawDomainEntry>();
+  for (const d of rawDomains) rawDomainsById.set(d.id, d);
+  countAttributeUsage(index.entities, rawDomainsById);
+  const orphans = detectOrphans(
+    rawDomains.map((d) => ({ id: d.id, rawData: d.rawData })),
+  );
+  const lintReport = lintModel(index);
+  const sonar = computeSonarScores(index, lintReport);
+  const martin = computeMartinReport(index);
+  const pii = detectPii(index);
+  return { ...index, orphans, martin, pii, lint: { lintReport, sonar } };
+}
+
+export function buildModelIndex(
+  rawDomains: RawDomainEntry[],
+  opts?: { light?: boolean; lintOnly?: boolean },
+): ModelIndex {
   const rawDomainsById = new Map<string, RawDomainEntry>();
   rawDomains.forEach((d) => rawDomainsById.set(d.id, d));
 
@@ -4415,8 +4459,9 @@ export function buildModelIndex(rawDomains: RawDomainEntry[], opts?: { light?: b
     e.attributes.forEach(visit);
   });
 
-  // Проход 6: usage
-  countAttributeUsage(entities, rawDomainsById);
+  // Проход 6: usage — не нужен ни линтеру (lintOnly), ни light-структуре
+  // (computeHeavyLayers досчитает его один раз; повторный вызов удваивает счётчики).
+  if (!opts?.lintOnly && !opts?.light) countAttributeUsage(entities, rawDomainsById);
 
   const uiRulesById: Record<string, UiRuleRecord> = {};
   uiRules.forEach((r) => {
@@ -4455,9 +4500,11 @@ export function buildModelIndex(rawDomains: RawDomainEntry[], opts?: { light?: b
   });
 
   // ============ Линтер + Sonar ============
-  const orphans = detectOrphans(
-    rawDomains.map((d) => ({ id: d.id, rawData: d.rawData })),
-  );
+  const orphans: ModelOrphans = opts?.lintOnly
+    ? { views: [], actions: [], dataTypes: [], sequences: [], medias: [] }
+    : detectOrphans(
+        rawDomains.map((d) => ({ id: d.id, rawData: d.rawData })),
+      );
 
   const partialIndex = {
     generatedAt: new Date().toISOString(),
@@ -4534,6 +4581,25 @@ export function buildModelIndex(rawDomains: RawDomainEntry[], opts?: { light?: b
   }
 
   const lintReport = lintModel(partialIndex);
+
+  // lintOnly (preflight генерации): нужен только lintReport — sonar/martin/pii
+  // не читаются, а их расчёт на сотнях доменов занимал основную долю времени.
+  if (opts?.lintOnly) {
+    return {
+      ...partialIndex,
+      scenarios,
+      scenariosById,
+      genericSections,
+      orphans,
+      martin: { dependencies: [], afferent: {}, efferent: {}, instability: {} } as any,
+      pii: { findings: [], stats: {} } as any,
+      lint: {
+        lintReport,
+        sonar: { overall: { score: 0 }, categories: {} },
+      } as any,
+    };
+  }
+
   const sonar = computeSonarScores(partialIndex, lintReport);
   const martin = computeMartinReport(partialIndex);
   const pii = detectPii(partialIndex);

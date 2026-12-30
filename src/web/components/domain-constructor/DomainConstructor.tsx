@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type FC } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { debounce } from './yaml/debounce';
 import { useEditorStore } from './store/editor-store';
 import { EntitiesSection } from './sections/entities/EntitiesSection';
@@ -173,6 +173,44 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
     const canBack = useEditorStore((s) => s.navBack.length > 0);
     const canForward = useEditorStore((s) => s.navForward.length > 0);
 
+    // ---------- Разворот центральной панели секции на весь экран ----------
+    const [sectionFullscreen, setSectionFullscreen] = useState(false);
+
+    useEffect(() => {
+        if (mapMode) setSectionFullscreen(false);
+    }, [mapMode]);
+
+    // .help-modal редактора навсегда сохраняет transform из entrance-анимации —
+    // он стал бы containing block для fixed-панели и обрезал бы её. Снимаем
+    // transform только на время разворота (DOM не переносим — state секций цел).
+    useEffect(() => {
+        const on = sectionFullscreen && !mapMode;
+        document.body.classList.toggle('dc-section-fullscreen', on);
+        return () => document.body.classList.remove('dc-section-fullscreen');
+    }, [sectionFullscreen, mapMode]);
+
+    useEffect(() => {
+        if (!sectionFullscreen) return;
+        const handler = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            // Вложенные оверлеи закрывают только себя — не перехватываем их Esc.
+            if (document.querySelector('.ent-modal-backdrop, .st-modal-overlay, .help-overlay--above-yaml')) return;
+            const t = e.target as HTMLElement | null;
+            if (
+                t &&
+                (t.tagName === 'INPUT' ||
+                    t.tagName === 'TEXTAREA' ||
+                    t.isContentEditable ||
+                    t.closest('.monaco-editor'))
+            ) {
+                return;
+            }
+            setSectionFullscreen(false);
+        };
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
+    }, [sectionFullscreen]);
+
     const handleUndo = useCallback(() => {
         if (!canUndo) return;
         emitChange.flush();
@@ -297,7 +335,7 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
     ];
 
     return (
-        <div className={`dc-root ${className ?? ''}`}>
+        <div className={`dc-root ${sectionFullscreen && !mapMode ? 'dc-root--fullscreen' : ''} ${className ?? ''}`}>
             {!mapMode && (
                 <div className="dc-navbar ent">
                     <SectionNavigator
@@ -338,6 +376,16 @@ export const DomainConstructor: FC<DomainConstructorProps> = ({
                         </button>
                         <button type="button" className="dc-navbtn" title="Вперёд по истории переходов" disabled={!canForward} onClick={goForward}>
                             <MIcon name="arrow_forward" size="sm" />
+                        </button>
+                        <span className="dc-navbar__sep" />
+                        <button
+                            type="button"
+                            className={`dc-navbtn ${sectionFullscreen ? 'dc-navbtn--on' : ''}`}
+                            title={sectionFullscreen ? 'Вернуть обычный размер (Esc)' : 'Развернуть панель секции на весь экран'}
+                            aria-pressed={sectionFullscreen}
+                            onClick={() => setSectionFullscreen((v) => !v)}
+                        >
+                            <MIcon name={sectionFullscreen ? 'fullscreen_exit' : 'fullscreen'} size="sm" />
                         </button>
                     </div>
                 </div>

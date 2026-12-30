@@ -31,7 +31,7 @@
     background: var(--bg-800);
     border: 1px solid var(--border);
     border-radius: 8px;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .domain-list__search:focus-within {
     border-color: var(--accent);
@@ -84,7 +84,7 @@
     font-family: inherit;
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     white-space: nowrap;
 }
 .domain-list__grouping button:hover {
@@ -345,7 +345,7 @@
     display: flex;
     gap: 2px;
     opacity: 0;
-    transition: opacity 0.15s;
+    transition: opacity 0.07s;
 }
 .domain-list-row:hover .domain-list-row__actions {
     opacity: 1;
@@ -362,7 +362,7 @@
     border-radius: 6px;
     color: var(--text-500);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .domain-list-row__actions button:hover {
     background: var(--bg-700);
@@ -423,7 +423,7 @@
     font-size: 12px;
     color: var(--text-300);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     white-space: nowrap;
 }
 .domain-list__chip:hover {
@@ -463,7 +463,7 @@
     background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3e%3cpolyline points='6 9 12 15 18 9'/%3e%3c/svg%3e");
     background-repeat: no-repeat;
     background-position: right 8px center;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .domain-list__grouping--sort select:focus {
     border-color: var(--accent);
@@ -482,7 +482,7 @@
     border-radius: 8px;
     color: var(--text-400);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     flex-shrink: 0;
 }
 .domain-list__toolbar-btn:hover {
@@ -645,7 +645,7 @@
     font-size: 10.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     white-space: nowrap;
     max-width: 180px;
     overflow: hidden;
@@ -784,7 +784,7 @@
     border-radius: 8px;
     color: var(--text-400);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     flex-shrink: 0;
 }
 .domain-list__toolbar-btn:hover {
@@ -839,7 +839,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .domain-list__view-btn:hover {
     color: var(--text-200);
@@ -890,7 +890,7 @@
     cursor: pointer;
     font-family: inherit;
     font-size: 11px;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .domain-filters-panel__reset:hover {
     border-color: var(--danger);
@@ -925,7 +925,7 @@
     font-size: 11.5px;
     font-family: inherit;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     white-space: nowrap;
 }
 .domain-list__stat strong {
@@ -979,7 +979,7 @@
     font-family: inherit;
     font-size: 11px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .domain-list__chip-reset:hover {
     border-color: var(--danger);
@@ -1152,7 +1152,7 @@
     border-radius: 4px;
     display: inline-flex;
     align-items: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .domain-table-row__star:hover {
     color: #fbbf24;
@@ -1351,7 +1351,7 @@
     border: 1px solid transparent;
     border-radius: 6px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .domain-table-row__status--enabled {
     color: var(--success);
@@ -1390,7 +1390,7 @@
     border-radius: 5px;
     color: var(--text-500);
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .domain-table-row__action:hover {
     background: var(--bg-700);
@@ -1479,7 +1479,7 @@
 .domain-list__toolbar-btn--filters {
     /* базовый вид совпадает с .domain-list__toolbar-btn,
        variant подчёркивает, что это toggle-панель */
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    transition: background-color 0.07s, border-color 0.07s, color 0.07s;
 }
 
 /* ============================================================

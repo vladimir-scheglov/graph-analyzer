@@ -29,7 +29,7 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .validation-scope__option:hover { border-color: var(--border-hover); }
 .validation-scope__option.active { border-color: var(--accent); background: var(--accent-soft); }
@@ -93,7 +93,7 @@
   cursor: pointer;
   font-size: 12px;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .validation-filter:hover { background: var(--bg-700); color: var(--text-200); }
 .validation-filter--active {
@@ -269,7 +269,7 @@
     flex-direction: column;
     gap: 2px;
     cursor: default;
-    transition: background-color 0.15s, border-color 0.15s;
+    transition: background-color 0.07s, border-color 0.07s;
 }
 .valid-kpi-card > .material-symbols-outlined {
     color: var(--text-500);
@@ -346,7 +346,7 @@
     border-radius: 6px;
     font-size: 12px;
     min-width: 220px;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .validation-search:focus-within { border-color: var(--accent); }
 .validation-search .material-symbols-outlined {
@@ -426,7 +426,7 @@
     cursor: pointer;
     padding: 2px 6px;
     border-radius: 4px;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .validation-group__copy:hover {
     background: var(--bg-700);
@@ -467,7 +467,7 @@
     gap: 2px;
     margin-left: 6px;
     opacity: 0;
-    transition: opacity 0.15s;
+    transition: opacity 0.07s;
 }
 .validation-log--valid .validation-log__actions {
   margin-left: auto;
@@ -485,7 +485,7 @@
     border-radius: 4px;
     display: inline-flex;
     align-items: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .validation-log__action:hover {
     background: var(--bg-700);
@@ -521,7 +521,7 @@
     border-radius: 4px;
     display: inline-flex;
     align-items: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .validation-diag__open:hover {
     background: var(--bg-700);

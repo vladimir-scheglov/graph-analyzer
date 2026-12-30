@@ -151,7 +151,7 @@
   cursor: pointer;
   font-family: inherit;
   white-space: nowrap;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .toast__btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
 .toast__close {
@@ -207,7 +207,7 @@
   color: var(--text-400);
   cursor: pointer;
   user-select: none;
-  transition: color 0.15s;
+  transition: color 0.07s;
 }
 .toast__dont-show:hover {
   color: var(--text-200);

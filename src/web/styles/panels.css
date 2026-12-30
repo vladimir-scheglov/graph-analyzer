@@ -36,7 +36,7 @@
   font-family: inherit;
   cursor: pointer;
   font-weight: 500;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .side-panel__tab:hover { background: var(--bg-700); color: var(--text-200); }
 .side-panel__tab.active { background: var(--accent-soft); color: var(--accent-hover); }
@@ -145,7 +145,7 @@
   padding: 4px 0;
   cursor: pointer;
   font-family: inherit;
-  transition: color 0.15s;
+  transition: color 0.07s;
 }
 .details__field-label--btn:hover { color: var(--accent-hover); }
 .details__field-count {
@@ -185,7 +185,7 @@
   color: var(--text-200);
   word-break: break-all;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .details__ref:hover { background: var(--bg-700); border-left-color: var(--accent-hover); }
 .details__ref-path { font-size: 10px; color: var(--text-500); margin-top: 2px; }
@@ -223,7 +223,7 @@
   background: var(--bg-800);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.07s;
   border-left: 2px solid transparent;
 }
 .entity-tab-item:hover { background: var(--bg-700); border-left-color: var(--accent); }
@@ -338,7 +338,7 @@
   font-weight: 600;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.15s;
+  transition: background-color 0.07s;
 }
 .domain-schema-section__head:hover {
   background: var(--bg-700);
@@ -434,6 +434,27 @@
   text-transform: uppercase;
   letter-spacing: 0.3px;
 }
+.domain-schema-item__badge--off {
+  color: var(--text-500);
+  text-decoration: line-through;
+}
+.domain-schema-item--exchange {
+  align-items: center;
+}
+
+/* Пустые секции: видны всегда (все поддерживаемые секции), приглушены */
+.domain-schema-section--empty > .domain-schema-section__head {
+  opacity: 0.6;
+}
+.domain-schema-section--empty > .domain-schema-section__head:hover {
+  opacity: 0.9;
+}
+.domain-schema-toc__item--empty {
+  opacity: 0.55;
+}
+.domain-schema-toc__item--empty:hover {
+  opacity: 0.9;
+}
 
 .domain-schema-flags {
   display: flex;
@@ -483,7 +504,7 @@
     background: rgba(239, 68, 68, 0.08);
     border-color: rgba(239, 68, 68, 0.3);
     color: var(--danger);
-    transition: all 0.15s;
+    transition: all 0.07s;
     font-family: inherit;
 }
 .domain-schema-counter--issues:hover {
@@ -516,7 +537,7 @@
     background: var(--bg-800);
     border: 1px solid var(--border);
     border-radius: 8px;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .domain-schema-search__input-wrap:focus-within {
     border-color: var(--accent);
@@ -563,7 +584,7 @@
     color: var(--text-300);
     cursor: pointer;
     user-select: none;
-    transition: all 0.15s;
+    transition: all 0.07s;
     white-space: nowrap;
 }
 .domain-schema-search__toggle:hover {
@@ -587,7 +608,7 @@
     font-weight: 700;
     cursor: pointer;
     border: 1px solid transparent;
-    transition: all 0.15s;
+    transition: all 0.07s;
     flex-shrink: 0;
     line-height: 1.6;
 }
@@ -681,7 +702,7 @@
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .domain-schema-inheritance__node:hover {
     background: var(--accent-soft);
@@ -738,7 +759,7 @@
     border-radius: 4px;
     display: inline-flex;
     align-items: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
     flex-shrink: 0;
 }
 .domain-schema-item__open:hover {
@@ -984,7 +1005,7 @@
     border-color: rgba(239, 68, 68, 0.3);
     color: var(--danger);
     font-family: inherit;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .yaml-viewer-info__item--issues:hover {
     background: rgba(239, 68, 68, 0.15);
@@ -1012,7 +1033,7 @@
     font-size: 10.5px;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .yaml-viewer-nav__toggle:hover:not(:disabled) {
     background: var(--bg-700);
@@ -1075,7 +1096,7 @@
 /* ============ YamlViewer: сворачивание панелей ============ */
 .yaml-viewer-nav,
 .yaml-viewer-issues {
-    transition: width 0.2s ease, min-width 0.2s ease, opacity 0.15s ease;
+    transition: width 0.1s ease, min-width 0.1s ease, opacity 0.07s ease;
 }
 .yaml-viewer-nav--collapsed {
     width: 0 !important;
@@ -1100,7 +1121,7 @@
     background: var(--bg-750);
     border-color: var(--border);
     font-family: inherit;
-    transition: all 0.15s;
+    transition: all 0.07s;
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
@@ -1145,7 +1166,7 @@
     font-size: 11px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     opacity: 0.5;
 }
 .yaml-issues__severity-btn:hover {
@@ -1251,7 +1272,7 @@
     font-weight: 500;
     cursor: pointer;
     border-radius: 4px;
-    transition: background 0.15s, color 0.15s;
+    transition: background 0.07s, color 0.07s;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1331,7 +1352,7 @@
     font-family: inherit;
     font-size: 11px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .yaml-issues__group-btn:hover {
     background: var(--bg-750);
@@ -1411,7 +1432,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .yaml-viewer-goto-controls button:hover {
   background: var(--bg-700);
@@ -1469,7 +1490,7 @@
   font-family: "JetBrains Mono", monospace;
   font-size: 11px;
   font-weight: 600;
-  transition: all 0.15s;
+  transition: all 0.07s;
 }
 .yaml-viewer-fold-btn:hover {
   background: var(--bg-700);
@@ -1505,7 +1526,7 @@
   flex-direction: column;
   z-index: 5;
   opacity: 0.6;
-  transition: opacity 0.2s, width 0.2s, right 0.2s;
+  transition: opacity 0.1s, width 0.1s, right 0.1s;
   border-left: 1px solid var(--border);
   border-radius: 3px;
 }
@@ -1518,7 +1539,7 @@
     width: 100%;
     cursor: pointer;
     border-bottom: 1px solid var(--bg-900);
-    transition: background-color 0.15s;
+    transition: background-color 0.07s;
 }
 .yaml-section-minimap__block--ok { background: var(--accent); }
 .yaml-section-minimap__block--warning { background: var(--warning); }
@@ -1599,7 +1620,7 @@
     font-size: 11.5px;
     cursor: pointer;
     text-align: left;
-    transition: all 0.15s;
+    transition: all 0.07s;
     width: 100%;
 }
 .yaml-crossdomain-tooltip__link:hover {
@@ -1752,7 +1773,7 @@
     padding: 3px 6px;
     display: inline-flex;
     align-items: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
     flex-shrink: 0;
 }
 .impact-header__copy:hover {
@@ -2037,7 +2058,7 @@
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
     position: relative;
     white-space: nowrap;
 }
@@ -2135,7 +2156,7 @@
     border-radius: 4px;
     display: inline-flex;
     align-items: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
     flex-shrink: 0;
 }
 .side-panel__breadcrumb-copy:hover {
@@ -2153,7 +2174,7 @@
     cursor: col-resize;
     z-index: 30;
     background: transparent;
-    transition: background-color 0.15s;
+    transition: background-color 0.07s;
 }
 .side-panel__resizer:hover,
 .side-panel__resizer--active {
@@ -2206,7 +2227,7 @@
     border-radius: 6px;
     cursor: default;
     font-family: inherit;
-    transition: all 0.15s;
+    transition: all 0.07s;
     min-width: 0;
 }
 .details-metric--clickable {
@@ -2345,7 +2366,7 @@
     cursor: pointer;
     font-family: inherit;
     font-size: 11px;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .details-problems-card__stat:hover {
     background: var(--bg-700);
@@ -2371,7 +2392,7 @@
     font-family: inherit;
     font-size: 12px;
     text-align: left;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .details-pii-card:hover {
     background: rgba(245, 158, 11, 0.12);
@@ -2799,7 +2820,7 @@
     border-radius: 6px;
     flex: 1;
     min-width: 140px;
-    transition: border-color 0.15s;
+    transition: border-color 0.07s;
 }
 .entities-tab__search:focus-within {
     border-color: var(--accent);
@@ -2989,7 +3010,7 @@
     gap: 1px;
     flex-shrink: 0;
     opacity: 0;
-    transition: opacity 0.15s;
+    transition: opacity 0.07s;
 }
 .entity-row:hover .entity-row__actions {
     opacity: 1;
@@ -3003,7 +3024,7 @@
     border-radius: 4px;
     display: inline-flex;
     align-items: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .entity-row__action:hover {
     background: var(--bg-750);
@@ -3222,7 +3243,7 @@
     border-left: 2px solid var(--accent);
     border-radius: 4px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: all 0.07s;
 }
 .edge-tab__ref:hover {
     background: var(--bg-750);

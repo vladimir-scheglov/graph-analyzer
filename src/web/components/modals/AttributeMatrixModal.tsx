@@ -1,4 +1,7 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
+
+const ATTR_MATRIX_PREFS_KEY = "dg-attribute-matrix-prefs";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import {
@@ -8,6 +11,7 @@ import {
     categoryOf,
     shortLabel,
 } from "../../lib/model/attribute-matrix";
+import { openFileInEditor, captureModalReturn } from "../../lib/open-file";
 import { DomainCombobox } from "../common/DomainCombobox";
 import { MIcon } from "../common";
 import {
@@ -45,6 +49,76 @@ const CATEGORY_LABELS: Record<string, string> = {
     custom: "Кастомный тип (Enum / Workflow / Table)",
     other: "Прочее",
 };
+
+/**
+ * M11: мемоизированная ячейка — hover перерисовывает только свою строку/столбец.
+ */
+const AttrMatrixCellView = React.memo(function AttrMatrixCellView({
+    rowIdx, colIdx, entityFqid, entityId, colKey, dominantType, cell, hovered, selected,
+    onEnter, onLeave, onClick,
+}: {
+    rowIdx: number;
+    colIdx: number;
+    entityFqid: string;
+    entityId: string;
+    colKey: string;
+    dominantType: string | null;
+    cell: AttributeMatrixCell | undefined;
+    hovered: boolean;
+    selected: boolean;
+    onEnter: (r: number, c: number) => void;
+    onLeave: () => void;
+    onClick: (entityFqid: string, colKey: string) => void;
+}) {
+    const enter = () => onEnter(rowIdx, colIdx);
+    if (!cell) {
+        return (
+            <td
+                className={"attribute-matrix-cell" + (hovered ? " in-row-col" : "")}
+                onMouseEnter={enter}
+                onMouseLeave={onLeave}
+            />
+        );
+    }
+    const cat = categoryOf(cell.dataType);
+    const color = CATEGORY_COLORS[cat];
+    const isDiffFromDominant = cell.dataType !== dominantType;
+    const parts: string[] = [cell.dataType];
+    if (cell.constraints.length > 0) parts.push(cell.constraints.join(", "));
+    if (cell.readonly) parts.push("readonly");
+    if (cell.isNested) parts.push("nested (Table)");
+    if (cell.usedInViews === 0) parts.push("не используется в views");
+    const tooltip =
+        `${entityId}.${cell.attributeId}\n` +
+        parts.join(" · ") +
+        (isDiffFromDominant ? `\n\n⚠ тип отличается от доминирующего (${dominantType})` : "");
+    return (
+        <td
+            className={
+                "attribute-matrix-cell attribute-matrix-cell--present" +
+                (hovered ? " in-row-col" : "") +
+                (selected ? " selected" : "") +
+                (isDiffFromDominant ? " attribute-matrix-cell--mismatch" : "")
+            }
+            style={{ background: color + "25", borderColor: color + "40" }}
+            onMouseEnter={enter}
+            onMouseLeave={onLeave}
+            onClick={() => onClick(entityFqid, colKey)}
+            title={tooltip}
+        >
+            <span className="attribute-matrix-cell__dot" style={{ background: color }} />
+            {cell.readonly && (
+                <span className="attribute-matrix-cell__badge attribute-matrix-cell__badge--ro" title="readonly">🔒</span>
+            )}
+            {cell.constraints.includes("required") && (
+                <span className="attribute-matrix-cell__badge attribute-matrix-cell__badge--req" title="required">★</span>
+            )}
+            {isDiffFromDominant && (
+                <span className="attribute-matrix-cell__mismatch" aria-hidden>!</span>
+            )}
+        </td>
+    );
+});
 
 type QuickFilter =
     | "inconsistent"
@@ -146,17 +220,33 @@ export function AttributeMatrixModal() {
     const [showHelp, setShowHelp] = useState(false);
     useHelpEscape(open, showHelp, setShowHelp);
 
-    const [domainFilter, setDomainFilter] = useState("");
-    const [minOccurrences, setMinOccurrences] = useState(2);
-    const [sortBy, setSortBy] = useState<SortBy>("count-desc");
+    const prefs = useMemo(
+        () => loadModalPrefs(ATTR_MATRIX_PREFS_KEY, {
+            domainFilter: "",
+            minOccurrences: 2,
+            sortBy: "count-desc" as SortBy,
+            quickFilters: [] as QuickFilter[],
+        }),
+        [],
+    );
+    const [domainFilter, setDomainFilter] = useState(prefs.domainFilter);
+    const [minOccurrences, setMinOccurrences] = useState(prefs.minOccurrences);
+    const [sortBy, setSortBy] = useState<SortBy>(prefs.sortBy);
     const [searchQuery, setSearchQuery] = useState("");
     const [quickFilters, setQuickFilters] = useState<Set<QuickFilter>>(
-        new Set(),
+        new Set(prefs.quickFilters),
     );
     const [filterByColumn, setFilterByColumn] = useState<string | null>(null);
     const [selectedDetail, setSelectedDetail] = useState<SelectedDetail>(null);
     const [hoveredRow, setHoveredRow] = useState<number | null>(null);
     const [hoveredCol, setHoveredCol] = useState<number | null>(null);
+
+    useEffect(() => {
+        saveModalPrefs(ATTR_MATRIX_PREFS_KEY, {
+            domainFilter, minOccurrences, sortBy,
+            quickFilters: Array.from(quickFilters),
+        });
+    }, [domainFilter, minOccurrences, sortBy, quickFilters]);
 
     const allDomains = useMemo(() => {
         if (!index) return [] as Array<[string, number]>;
@@ -167,15 +257,18 @@ export function AttributeMatrixModal() {
         return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
     }, [index]);
 
+    // M11: расширяемые лимиты матрицы.
+    const [colLimit, setColLimit] = useState(40);
+    const [rowLimit, setRowLimit] = useState(100);
     const matrix = useMemo(() => {
         if (!index) return null;
         return buildAttributeMatrix(index, {
             domains: domainFilter ? new Set([domainFilter.toLowerCase()]) : undefined,
             minOccurrences,
-            maxColumns: 40,
-            maxRows: 100,
+            maxColumns: colLimit,
+            maxRows: rowLimit,
         });
-    }, [index, domainFilter, minOccurrences]);
+    }, [index, domainFilter, minOccurrences, colLimit, rowLimit]);
 
     // ── Фильтры ──
     const visibleColumns = useMemo(() => {
@@ -261,6 +354,22 @@ export function AttributeMatrixModal() {
         st.setEntityCatalogOpen(true);
     }, []);
 
+    // M11: прыжок в YAML из панели деталей (с возвратом).
+    const openYamlFor = useCallback((fqid: string) => {
+        const st = useGraphStore.getState();
+        const domainId = fqid.split("/")[0];
+        const node = st.nodes.find(
+            (n) => (n.data.domainId || "").toLowerCase() === domainId.toLowerCase(),
+        );
+        if (!node?.data.filePath) {
+            st.showSnackbar("Файл схемы не найден");
+            return;
+        }
+        captureModalReturn();
+        st.setAttributeMatrixOpen(false);
+        openFileInEditor(node.data.filePath, fqid, domainId);
+    }, []);
+
     const toggleQuickFilter = useCallback((id: QuickFilter) => {
         setQuickFilters((prev) => {
             const next = new Set(prev);
@@ -279,6 +388,14 @@ export function AttributeMatrixModal() {
 
     const handleColumnClick = useCallback((columnKey: string) => {
         setSelectedDetail({ kind: "column", columnKey });
+    }, []);
+    const handleCellEnter = useCallback((r: number, c: number) => {
+        setHoveredRow(r);
+        setHoveredCol(c);
+    }, []);
+    const handleCellLeave = useCallback(() => {
+        setHoveredRow(null);
+        setHoveredCol(null);
     }, []);
 
     const resetAll = useCallback(() => {
@@ -398,6 +515,24 @@ export function AttributeMatrixModal() {
                             <span className="help-modal__badge">
                                 {visibleRows.length} × {visibleColumns.length}
                             </span>
+                        )}
+                        {matrix && matrix.stats.availableColumns > matrix.stats.totalColumns && (
+                            <button
+                                className="btn btn--small"
+                                onClick={() => setColLimit((l) => l + 40)}
+                                title={`Показать ещё 40 колонок (всего ${matrix.stats.availableColumns})`}
+                            >
+                                <MIcon name="add" size="sm" /> колонки
+                            </button>
+                        )}
+                        {matrix && matrix.stats.availableRows > matrix.stats.totalRows && (
+                            <button
+                                className="btn btn--small"
+                                onClick={() => setRowLimit((l) => l + 100)}
+                                title={`Показать ещё 100 сущностей (всего ${matrix.stats.availableRows})`}
+                            >
+                                <MIcon name="add" size="sm" /> строки
+                            </button>
                         )}
                         {matrix && matrix.stats.inconsistentTypes.length > 0 && (
                             <span
@@ -943,119 +1078,27 @@ export function AttributeMatrixModal() {
                                                             {row.attributesCount} атр.
                                                         </span>
                                                     </th>
-                                                    {visibleColumns.map((col, colIdx) => {
-                                                        const cell = row.cells.get(col.key);
-                                                        const isHoveredR = hoveredRow === rowIdx;
-                                                        const isHoveredC = hoveredCol === colIdx;
-                                                        const isSelected =
-                                                            selectedDetail?.kind === "cell" &&
-                                                            selectedDetail.entityFqid === row.entityFqid &&
-                                                            selectedDetail.columnKey === col.key;
-
-                                                        if (!cell) {
-                                                            return (
-                                                                <td
-                                                                    key={col.key}
-                                                                    className={
-                                                                        "attribute-matrix-cell" +
-                                                                        (isHoveredR || isHoveredC
-                                                                            ? " in-row-col"
-                                                                            : "")
-                                                                    }
-                                                                    onMouseEnter={() => {
-                                                                        setHoveredRow(rowIdx);
-                                                                        setHoveredCol(colIdx);
-                                                                    }}
-                                                                    onMouseLeave={() => {
-                                                                        setHoveredRow(null);
-                                                                        setHoveredCol(null);
-                                                                    }}
-                                                                />
-                                                            );
-                                                        }
-
-                                                        const cat = categoryOf(cell.dataType);
-                                                        const color = CATEGORY_COLORS[cat];
-                                                        const isDiffFromDominant =
-                                                            cell.dataType !== col.dominantType;
-
-                                                        const parts: string[] = [cell.dataType];
-                                                        if (cell.constraints.length > 0) {
-                                                            parts.push(cell.constraints.join(", "));
-                                                        }
-                                                        if (cell.readonly) parts.push("readonly");
-                                                        if (cell.isNested) parts.push("nested (Table)");
-                                                        if (cell.usedInViews === 0) {
-                                                            parts.push("не используется в views");
-                                                        }
-                                                        const tooltip =
-                                                            `${row.entityId}.${cell.attributeId}\n` +
-                                                            parts.join(" · ") +
-                                                            (isDiffFromDominant
-                                                                ? `\n\n⚠ тип отличается от доминирующего (${col.dominantType})`
-                                                                : "");
-
-                                                        return (
-                                                            <td
-                                                                key={col.key}
-                                                                className={
-                                                                    "attribute-matrix-cell attribute-matrix-cell--present" +
-                                                                    (isHoveredR || isHoveredC
-                                                                        ? " in-row-col"
-                                                                        : "") +
-                                                                    (isSelected ? " selected" : "") +
-                                                                    (isDiffFromDominant
-                                                                        ? " attribute-matrix-cell--mismatch"
-                                                                        : "")
-                                                                }
-                                                                style={{
-                                                                    background: color + "25",
-                                                                    borderColor: color + "40",
-                                                                }}
-                                                                onMouseEnter={() => {
-                                                                    setHoveredRow(rowIdx);
-                                                                    setHoveredCol(colIdx);
-                                                                }}
-                                                                onMouseLeave={() => {
-                                                                    setHoveredRow(null);
-                                                                    setHoveredCol(null);
-                                                                }}
-                                                                onClick={() =>
-                                                                    handleCellClick(row.entityFqid, col.key)
-                                                                }
-                                                                title={tooltip}
-                                                            >
-                                                                <span
-                                                                    className="attribute-matrix-cell__dot"
-                                                                    style={{ background: color }}
-                                                                />
-                                                                {cell.readonly && (
-                                                                    <span
-                                                                        className="attribute-matrix-cell__badge attribute-matrix-cell__badge--ro"
-                                                                        title="readonly"
-                                                                    >
-                                                                        🔒
-                                                                    </span>
-                                                                )}
-                                                                {cell.constraints.includes("required") && (
-                                                                    <span
-                                                                        className="attribute-matrix-cell__badge attribute-matrix-cell__badge--req"
-                                                                        title="required"
-                                                                    >
-                                                                        ★
-                                                                    </span>
-                                                                )}
-                                                                {isDiffFromDominant && (
-                                                                    <span
-                                                                        className="attribute-matrix-cell__mismatch"
-                                                                        aria-hidden
-                                                                    >
-                                                                        !
-                                                                    </span>
-                                                                )}
-                                                            </td>
-                                                        );
-                                                    })}
+                                                    {visibleColumns.map((col, colIdx) => (
+                                                        <AttrMatrixCellView
+                                                            key={col.key}
+                                                            rowIdx={rowIdx}
+                                                            colIdx={colIdx}
+                                                            entityFqid={row.entityFqid}
+                                                            entityId={row.entityId}
+                                                            colKey={col.key}
+                                                            dominantType={col.dominantType}
+                                                            cell={row.cells.get(col.key)}
+                                                            hovered={hoveredRow === rowIdx || hoveredCol === colIdx}
+                                                            selected={
+                                                                selectedDetail?.kind === "cell" &&
+                                                                selectedDetail.entityFqid === row.entityFqid &&
+                                                                selectedDetail.columnKey === col.key
+                                                            }
+                                                            onEnter={handleCellEnter}
+                                                            onLeave={handleCellLeave}
+                                                            onClick={handleCellClick}
+                                                        />
+                                                    ))}
                                                 </tr>
                                             );
                                         })}
@@ -1100,6 +1143,16 @@ export function AttributeMatrixModal() {
                                         <MIcon name="filter_alt" size="sm" />
                                         Только с этим атрибутом
                                     </button>
+                                    {selectedDetail.kind === "cell" && (
+                                        <button
+                                            className="btn btn--icon btn--small"
+                                            style={{ marginLeft: 4 }}
+                                            onClick={() => openYamlFor(selectedDetail.entityFqid)}
+                                            title={`Открыть ${selectedDetail.entityFqid} в YAML`}
+                                        >
+                                            <MIcon name="code" size="sm" />
+                                        </button>
+                                    )}
                                     <button
                                         className="attribute-matrix-detail-panel__close"
                                         onClick={() => setSelectedDetail(null)}

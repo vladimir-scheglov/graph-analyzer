@@ -1,7 +1,8 @@
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { MIcon } from "../common/MIcon";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
 import {
     buildMixinMap,
     EMPTY_MIXIN_FILTERS,
@@ -10,7 +11,10 @@ import {
 import {
     AnalysisShell, FilterGroup, useCollapsedGroups, Chips, Flag,
     SearchInput, DomainInput, EmptyState, useOpenYaml, copyToClipboard,
+    ExportMenu, MoreButton,
 } from "./analysis-ui";
+
+const PREFS_KEY = "dg-mixin-map-prefs";
 
 export function MixinMapModal() {
     const { index, loading, error } = useModelIndex();
@@ -19,12 +23,44 @@ export function MixinMapModal() {
     const close = () => setOpen(false);
     const openYaml = useOpenYaml(close);
 
+    const prefs = useMemo(
+        () => loadModalPrefs(PREFS_KEY, {
+            domainQuery: "",
+            types: [] as string[],
+            onlyCrossDomain: false,
+            onlyConflicts: false,
+            onlyBroken: false,
+            sortMode: "target" as "target" | "conflicts" | "mixins",
+        }),
+        [],
+    );
+    const [sortMode, setSortMode] = useState<"target" | "conflicts" | "mixins">(prefs.sortMode);
     const [query, setQuery] = useState("");
     const deferredQuery = useDeferredValue(query);
-    const [filters, setFilters] = useState<MixinFilterState>(EMPTY_MIXIN_FILTERS);
+    const [filters, setFilters] = useState<MixinFilterState>({
+        ...EMPTY_MIXIN_FILTERS,
+        domainQuery: prefs.domainQuery,
+        types: new Set(prefs.types),
+        onlyCrossDomain: prefs.onlyCrossDomain,
+        onlyConflicts: prefs.onlyConflicts,
+        onlyBroken: prefs.onlyBroken,
+    });
     const deferredDomain = useDeferredValue(filters.domainQuery);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
+    // M17: лимит групп на больших моделях.
+    const [groupLimit, setGroupLimit] = useState(40);
     const { collapsed, toggle } = useCollapsedGroups();
+
+    useEffect(() => {
+        saveModalPrefs(PREFS_KEY, {
+            domainQuery: filters.domainQuery,
+            types: Array.from(filters.types),
+            onlyCrossDomain: filters.onlyCrossDomain,
+            onlyConflicts: filters.onlyConflicts,
+            onlyBroken: filters.onlyBroken,
+            sortMode,
+        });
+    }, [filters, sortMode]);
 
     const effFilters = useMemo(
         () => ({ ...filters, query: deferredQuery, domainQuery: deferredDomain }),
@@ -35,12 +71,50 @@ export function MixinMapModal() {
         [index, effFilters],
     );
 
+    // M14: сортировка групп — по конфликтам / числу примесей / цели.
+    const sortedGroups = useMemo(() => {
+        const gs = result?.groups || [];
+        if (sortMode === "conflicts") {
+            const cc = (g: (typeof gs)[number]) => g.mixins.filter((m) => m.conflict).length;
+            return [...gs].sort((a, b) => cc(b) - cc(a) || b.mixins.length - a.mixins.length);
+        }
+        if (sortMode === "mixins")
+            return [...gs].sort((a, b) => b.mixins.length - a.mixins.length);
+        return gs;
+    }, [result, sortMode]);
+
     const typeChips = useMemo(() => {
         if (!result) return [];
         return Object.entries(result.stats.byType)
             .map(([value, count]) => ({ value, count, active: filters.types.has(value) }))
             .sort((a, b) => b.count - a.count);
     }, [result, filters.types]);
+
+    const exportRows = useMemo(
+        () =>
+            (result?.groups || []).flatMap((g) =>
+                g.mixins.map((h) => ({
+                    id: h.record.id,
+                    type: h.record.type,
+                    changeAction: h.record.changeAction,
+                    sourceDomain: h.record.domainId,
+                    targetEntity: g.targetName,
+                    targetDomain: g.domainId,
+                    crossDomain: h.crossDomain ? "да" : "",
+                    conflict: h.conflict ? (h.conflictInfo?.tabs.join("; ") || "да") : "",
+                    broken: h.broken,
+                    weight: h.record.weight ?? "",
+                    useForChild: h.record.useForChild ? "да" : "",
+                    showInHistory: h.record.showMixinInHistory ? "да" : "",
+                    description: h.record.description || "",
+                    addsTabs: h.adds.tabs.length,
+                    addsMenu: h.adds.menu.length,
+                    addsActionPanel: h.adds.actionPanel.length,
+                    addsComponents: h.adds.components,
+                })),
+            ),
+        [result],
+    );
 
     const toggleType = (v: string) => setFilters((p) => {
         const next = new Set(p.types);
@@ -88,9 +162,43 @@ export function MixinMapModal() {
                     </div>
 
                     <div className="attribute-panel">
+                        <div className="analysis-toolbar-row">
+                            <label className="attribute-finder-select">
+                                <span>Сортировка:</span>
+                                <select value={sortMode} onChange={(e) => setSortMode(e.target.value as any)}>
+                                    <option value="target">По целевой сущности</option>
+                                    <option value="conflicts">По конфликтам</option>
+                                    <option value="mixins">По числу примесей</option>
+                                </select>
+                            </label>
+                            <ExportMenu
+                                rows={exportRows}
+                                columns={[
+                                    { key: "id", label: "ID" },
+                                    { key: "type", label: "Тип" },
+                                    { key: "changeAction", label: "Действие" },
+                                    { key: "sourceDomain", label: "Домен-источник" },
+                                    { key: "targetEntity", label: "Целевая сущность" },
+                                    { key: "targetDomain", label: "Домен цели" },
+                                    { key: "crossDomain", label: "Кросс-домен" },
+                                    { key: "conflict", label: "Конфликт вкладок" },
+                                    { key: "broken", label: "Битые ссылки" },
+                                    { key: "weight", label: "Вес" },
+                                    { key: "useForChild", label: "Для наследников" },
+                                    { key: "showInHistory", label: "В истории" },
+                                    { key: "description", label: "Описание" },
+                                    { key: "addsTabs", label: "Вкладок" },
+                                    { key: "addsMenu", label: "Меню" },
+                                    { key: "addsActionPanel", label: "ActionPanel" },
+                                    { key: "addsComponents", label: "Компонентов" },
+                                ]}
+                                filename="mixin-map"
+                                title="Карта примесей"
+                            />
+                        </div>
                         <div className="attribute-hits">
                             {result.groups.length === 0 && <EmptyState text="Примесей не найдено." />}
-                            {result.groups.map((g) => (
+                            {sortedGroups.slice(0, groupLimit).map((g) => (
                                 <div key={g.targetFqid} className="analysis-group">
                                     <div className="analysis-group__head">
                                         <button className="analysis-group__title" onClick={() => openYaml(g.targetFqid, g.domainId)} title="Открыть сущность в YAML">
@@ -109,6 +217,9 @@ export function MixinMapModal() {
                                                     <button className="lf-card__id" onClick={() => openYaml(`${m.domainId}/${m.id}`, m.domainId)}>{m.id}</button>
                                                     <span className="lf-card__type">{m.type}</span>
                                                     <span className="lf-card__badge">{m.changeAction}</span>
+                                                    {m.weight != null && <span className="lf-card__badge" title="Вес примеси (порядок применения)">вес: {m.weight}</span>}
+                                                    {m.useForChild && <span className="lf-card__badge" title="Применяется к дочерним сущностям">для наследников</span>}
+                                                    {m.showMixinInHistory && <span className="lf-card__badge" title="Показывать примесь в истории">в истории</span>}
                                                     {h.crossDomain && <span className="lf-card__badge mixin-cross" title={`Источник: ${m.domainId}`}>кросс-домен</span>}
                                                     {h.conflict && (
                                                         <span
@@ -144,6 +255,7 @@ export function MixinMapModal() {
                                                 )}
                                                 {isExp && (
                                                     <div className="lf-card__details">
+                                                        {m.description && <div className="lf-card__detail-block"><div className="lf-card__detail-title">Описание</div><div className="lf-card__detail-line">{m.description}</div></div>}
                                                         {h.adds.tabs.length > 0 && <div className="lf-card__detail-block"><div className="lf-card__detail-title">Вкладки</div><div className="lf-card__detail-line">{h.adds.tabs.join(", ")}</div></div>}
                                                         {h.adds.menu.length > 0 && <div className="lf-card__detail-block"><div className="lf-card__detail-title">Меню (действия)</div><div className="lf-card__detail-line">{h.adds.menu.join(", ")}</div></div>}
                                                         {h.adds.actionPanel.length > 0 && <div className="lf-card__detail-block"><div className="lf-card__detail-title">Панель действий</div><div className="lf-card__detail-line">{h.adds.actionPanel.join(", ")}</div></div>}
@@ -156,6 +268,11 @@ export function MixinMapModal() {
                                     })}
                                 </div>
                             ))}
+                            <MoreButton
+                                shown={Math.min(groupLimit, sortedGroups.length)}
+                                total={sortedGroups.length}
+                                onMore={() => setGroupLimit((l) => l + 40)}
+                            />
                         </div>
                     </div>
                 </div>

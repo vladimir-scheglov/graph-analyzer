@@ -1,7 +1,8 @@
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { useModelIndex } from "../../hooks/useModelIndex";
 import { MIcon } from "../common/MIcon";
+import { loadModalPrefs, saveModalPrefs } from "../../lib/modal-prefs";
 import {
     buildDataTypeUsage,
     buildSequenceUsage,
@@ -14,7 +15,10 @@ import {
 import {
     AnalysisShell, FilterGroup, useCollapsedGroups, Chips, Flag,
     SearchInput, DomainInput, EmptyState, MoreButton, useOpenYaml, copyToClipboard, AttrUsageRef,
+    ExportMenu,
 } from "./analysis-ui";
+
+const PREFS_KEY = "dg-datatype-catalog-prefs";
 
 export function DataTypeCatalogModal() {
     const { index, loading, error } = useModelIndex();
@@ -23,14 +27,43 @@ export function DataTypeCatalogModal() {
     const close = () => setOpen(false);
     const openYaml = useOpenYaml(close);
 
-    const [tab, setTab] = useState<"types" | "sequences">("types");
+    const prefs = useMemo(
+        () => loadModalPrefs(PREFS_KEY, {
+            tab: "types" as "types" | "sequences",
+            domainQuery: "",
+            kinds: [] as string[],
+            onlyUnused: false,
+            onlyDuplicates: false,
+            sortBy: "usage" as "usage" | "id" | "name" | "kind",
+        }),
+        [],
+    );
+    const [tab, setTab] = useState<"types" | "sequences">(prefs.tab);
+    const [sortBy, setSortBy] = useState<"usage" | "id" | "name" | "kind">(prefs.sortBy);
     const [query, setQuery] = useState("");
     const deferredQuery = useDeferredValue(query);
-    const [filters, setFilters] = useState<DataTypeFilterState>(EMPTY_DATATYPE_FILTERS);
+    const [filters, setFilters] = useState<DataTypeFilterState>({
+        ...EMPTY_DATATYPE_FILTERS,
+        domainQuery: prefs.domainQuery,
+        kinds: new Set(prefs.kinds),
+        onlyUnused: prefs.onlyUnused,
+        onlyDuplicates: prefs.onlyDuplicates,
+    });
     const deferredDomain = useDeferredValue(filters.domainQuery);
     const [limit, setLimit] = useState(300);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
     const { collapsed, toggle } = useCollapsedGroups();
+
+    useEffect(() => {
+        saveModalPrefs(PREFS_KEY, {
+            tab,
+            domainQuery: filters.domainQuery,
+            kinds: Array.from(filters.kinds),
+            onlyUnused: filters.onlyUnused,
+            onlyDuplicates: filters.onlyDuplicates,
+            sortBy,
+        });
+    }, [tab, filters, sortBy]);
 
     const usage = useMemo(() => (index ? buildDataTypeUsage(index) : new Map()), [index]);
     const seqUsage = useMemo(() => (index ? buildSequenceUsage(index) : new Map()), [index]);
@@ -39,13 +72,42 @@ export function DataTypeCatalogModal() {
         [filters, deferredQuery, deferredDomain],
     );
     const result = useMemo(
-        () => (index ? searchDataTypes(index, effFilters, usage, limit) : null),
-        [index, effFilters, usage, limit],
+        () => (index ? searchDataTypes(index, effFilters, usage, limit, sortBy) : null),
+        [index, effFilters, usage, limit, sortBy],
     );
     const seqResult = useMemo(
         () => (index ? searchSequences(index, deferredQuery, deferredDomain, filters.onlyUnused, seqUsage, limit) : null),
         [index, deferredQuery, deferredDomain, filters.onlyUnused, seqUsage, limit],
     );
+
+    // M3: экспорт полного результата, не видимого limit.
+    const exportRows = useMemo(() => {
+        if (!index) return [];
+        if (tab === "types") {
+            const full = searchDataTypes(index, effFilters, usage, Number.MAX_SAFE_INTEGER, sortBy);
+            return full.hits.map((h) => ({
+                id: h.record.id,
+                name: h.record.name || "",
+                kind: h.record.kind,
+                domainId: h.record.domainId,
+                usageCount: h.usageCount,
+                members:
+                    h.record.kind === "Enum" ? (h.record.values || []).length
+                        : h.record.kind === "Workflow" ? (h.record.statuses || []).length
+                            : (h.record.columns || []).length,
+                duplicateDomains: h.duplicateDomains,
+            }));
+        }
+        const full = searchSequences(
+            index, deferredQuery, deferredDomain, filters.onlyUnused, seqUsage, Number.MAX_SAFE_INTEGER,
+        );
+        return full.hits.map((h) => ({
+            id: h.record.id,
+            domainId: h.record.domainId,
+            startFrom: h.record.startFrom,
+            usageCount: h.usageCount,
+        }));
+    }, [index, tab, effFilters, usage, deferredQuery, deferredDomain, filters.onlyUnused, seqUsage, sortBy]);
 
     const toggleKind = (v: string) => setFilters((p) => {
         const next = new Set(p.kinds);
@@ -102,6 +164,38 @@ export function DataTypeCatalogModal() {
                     </div>
 
                     <div className="attribute-panel">
+                        <div className="analysis-toolbar-row">
+                            {tab === "types" && (
+                                <label className="attribute-finder-select">
+                                    <span>Сортировка:</span>
+                                    <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
+                                        <option value="usage">По использованиям</option>
+                                        <option value="id">По id</option>
+                                        <option value="name">По имени</option>
+                                        <option value="kind">По виду</option>
+                                    </select>
+                                </label>
+                            )}
+                            <ExportMenu
+                                rows={exportRows}
+                                columns={tab === "types" ? [
+                                    { key: "id", label: "ID" },
+                                    { key: "name", label: "Имя" },
+                                    { key: "kind", label: "Вид" },
+                                    { key: "domainId", label: "Домен" },
+                                    { key: "usageCount", label: "Использований" },
+                                    { key: "members", label: "Значений/статусов/колонок" },
+                                    { key: "duplicateDomains", label: "Дубли в доменах" },
+                                ] : [
+                                    { key: "id", label: "ID" },
+                                    { key: "domainId", label: "Домен" },
+                                    { key: "startFrom", label: "startFrom" },
+                                    { key: "usageCount", label: "Использований" },
+                                ]}
+                                filename={tab === "types" ? "datatype-catalog" : "sequences"}
+                                title={tab === "types" ? "Каталог типов данных" : "Последовательности"}
+                            />
+                        </div>
                         <div className="attribute-hits">
                             {tab === "types" && result && (
                                 <>
@@ -133,8 +227,51 @@ export function DataTypeCatalogModal() {
                                                     <div className="lf-card__details">
                                                         {members && members.length > 0 && (
                                                             <div className="lf-card__detail-block">
-                                                                <div className="lf-card__detail-title">{t.kind === "Enum" ? "Значения" : t.kind === "Workflow" ? "Статусы" : "Колонки"}</div>
-                                                                <div className="lf-card__detail-line">{members.join(", ")}</div>
+                                                                <div className="lf-card__detail-title">
+                                                                    {t.kind === "Enum" ? "Значения" : t.kind === "Workflow" ? "Статусы" : "Колонки"}
+                                                                    {t.kind === "Workflow" && t.initial && ` · начальный: ${t.initial}`}
+                                                                    {t.kind === "Workflow" && t.finals && t.finals.length > 0 && ` · конечные: ${t.finals.join(", ")}`}
+                                                                    {t.kind === "Table" && t.maxRows != null && ` · maxRows: ${t.maxRows}`}
+                                                                </div>
+                                                                <div className="dtc-members">
+                                                                    {members.map((m) => {
+                                                                        const color = t.kind === "Enum"
+                                                                            ? t.enumView?.find((v) => v.value === m)?.color
+                                                                            : t.kind === "Workflow"
+                                                                                ? t.workflowView?.find((v) => v.status === m)?.color
+                                                                                : undefined;
+                                                                        return (
+                                                                            <span
+                                                                                key={m}
+                                                                                className="dtc-member"
+                                                                                style={color ? {
+                                                                                    borderColor: color,
+                                                                                    background: `color-mix(in srgb, ${color} 15%, transparent)`,
+                                                                                } : undefined}
+                                                                            >
+                                                                                {color && <span className="dtc-member__dot" style={{ background: color }} />}
+                                                                                {m}
+                                                                            </span>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                        {t.kind === "Table" && (t.tableView || (t.tableAttributes && t.tableAttributes.length > 0)) && (
+                                                            <div className="lf-card__detail-block">
+                                                                <div className="lf-card__detail-title">Представление таблицы</div>
+                                                                {t.tableView && (
+                                                                    <div className="lf-card__detail-line">
+                                                                        колонок: {t.tableView.columns.length}
+                                                                        {t.tableView.sortingBy && ` · сортировка: ${t.tableView.sortingBy.columns.map((c) => c.column).join(", ")}`}
+                                                                        {t.tableView.paging && ` · страницы: ${t.tableView.paging.sizes.join("/")}`}
+                                                                    </div>
+                                                                )}
+                                                                {t.tableAttributes && t.tableAttributes.length > 0 && (
+                                                                    <div className="lf-card__detail-line">
+                                                                        {t.tableAttributes.map((a) => `${a.id}: ${a.dataType}`).join("; ")}
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         )}
                                                         {t.kind === "Workflow" && t.transitions && (

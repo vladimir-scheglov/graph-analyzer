@@ -41,6 +41,10 @@ interface DomainMetadata {
 export class DomainAnalyzer {
   private rootDir: string;
   private domains = new Map<string, DomainData>();
+  // Индексы для O(1)-резолва: раньше поиск домена был O(D) на каждую
+  // FQID-ссылку, а дедупликация связей — O(L) на каждую связь (O(L²)).
+  private domainIdByLower = new Map<string, string>();
+  private linkIds = new Set<string>();
   private links: LinkageData[] = [];
   private brokenDomains = new Map<string, string>();
   private missingDomains = new Set<string>();
@@ -71,6 +75,8 @@ export class DomainAnalyzer {
 
   reset(): void {
     this.domains.clear();
+    this.domainIdByLower.clear();
+    this.linkIds.clear();
     this.links = [];
     this.brokenDomains.clear();
     this.missingDomains.clear();
@@ -142,6 +148,7 @@ export class DomainAnalyzer {
           rawData: data,
           fqidRefs: [],
         });
+        this.domainIdByLower.set(domainId.trim().toLowerCase(), domainId);
       }
       this.stats.processedFiles++;
       this.stats.domains = this.domains.size;
@@ -186,7 +193,8 @@ export class DomainAnalyzer {
       filePath,
       (id) => !!this.findDomainCaseInsensitive(id),
       (link) => {
-        if (!this.links.find((l) => l.id === link.id)) {
+        if (!this.linkIds.has(link.id)) {
+          this.linkIds.add(link.id);
           this.links.push(link);
           this.stats.links = this.links.length;
         }
@@ -198,11 +206,7 @@ export class DomainAnalyzer {
   }
 
   private findDomainCaseInsensitive(domainId: string): string | null {
-    const normalized = domainId.trim().toLowerCase();
-    for (const existingId of this.domains.keys()) {
-      if (existingId.trim().toLowerCase() === normalized) return existingId;
-    }
-    return null;
+    return this.domainIdByLower.get(domainId.trim().toLowerCase()) ?? null;
   }
 
   private getAllEntities(): DomainEntity[] {

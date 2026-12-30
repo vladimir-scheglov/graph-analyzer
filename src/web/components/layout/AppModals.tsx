@@ -5,60 +5,66 @@ import { HoverTooltip } from '../common/HoverTooltip';
 import { ContextMenu, ContextAction } from '../common/ContextMenu';
 import { Toast } from '../common/Toast';
 import { Snackbar } from '../common/Snackbar';
-import {
-    HelpModal,
-    HotkeysModal,
-    CommandPalette,
-    ValidationModal,
-    TopoSortModal,
-    LearningPathModal,
-    TourOverlay,
-    EntityHierarchyModal,
-    RulesModal,
-    EntitiesCatalogModal,
-    AttributeFinderModal,
-    GenerateSchemaModal,
-    GeneratedManifestModal,
-    CheatsheetModal,
-    HealthDashboardModal,
-    DeletionSimulationModal,
-    CreateDomainModal,
-    DeleteDomainModal
-} from '../modals';
+import { CommandPalette } from '../modals/CommandPalette';
+import { TourOverlay } from '../modals/TourOverlay';
 import type { Command } from '../../lib/commands';
-import { EntityMatrixModal } from '../modals/EntityMatrixModal';
-import { LinkageFinderModal } from '../modals/LinkageFinderModal';
-import { DataTypeCatalogModal } from '../modals/DataTypeCatalogModal';
-import { ModelCleanupModal } from '../modals/ModelCleanupModal';
-import { DataRulesMapModal } from '../modals/DataRulesMapModal';
-import { DomainMatrixModal } from '../modals/DomainMatrixModal';
-import { UiRulesAnalyzerModal } from '../modals/UiRulesAnalyzerModal';
-import { RqlMapModal } from '../modals/RqlMapModal';
-import { RqlSandboxModal } from '../modals/RqlSandboxModal';
-import { ActionCatalogModal } from '../modals/ActionCatalogModal';
-import { MixinMapModal } from '../modals/MixinMapModal';
-import { HierarchyAnalyzerModal } from '../modals/HierarchyAnalyzerModal';
-import { ModelDiffModal } from '../modals/ModelDiffModal';
-import { ModelValidationModal } from '../modals/ModelValidationModal';
-import { GlossaryModal } from '../modals/GlossaryModal';
-import { EntityGraphModal } from '../modals/EntityGraphModal';
-import { DomainSchemaModal } from '../modals/DomainSchemaModal';
-import { LintModal } from '../modals/LintModal';
-import { AttributeMatrixModal } from '../modals/AttributeMatrixModal';
-import { MartinMetricsModal } from '../modals/MartinMetricsModal';
-import { DomainCompareModal } from '../modals/DomainCompareModal';
-import { PiiModal } from '../modals/PiiModal';
-import { YamlViewerModal } from '../modals/editor/YamlViewerModal';
-import { GenerateBatchModal } from '../modals/GenerateBatchModal';
-import { WorkflowGraphModal } from '../modals/WorkflowGraphModal';
-import { PublishPreviewModal } from '../modals/PublishPreviewModal';
 import { Dialog } from '../common';
-import { ViewGraphModal } from '../modals/ViewGraphModal';
-import { YamlFulltextSearchModal } from '../modals/YamlFulltextSearchModal';
-import { GeneratedPreviewModal } from '../modals/GeneratedPreviewModal';
-import { ChangelogModal } from '../modals/ChangelogModal';
 import { CacheDiff } from '../../../shared/types';
 import { WhatsNewModal } from '../modals/WhatsNewModal';
+import { gatedLazyModal } from './lazyModal';
+
+// Контентные модалки грузятся отдельными чанками по флагу open (P10):
+// стартовый бандл не тянет ~50 модалок (включая редактор и Monaco-провайдеры).
+// CommandPalette/TourOverlay/Dialog/WhatsNewModal остаются статическими —
+// они лёгкие и/или управляют глобальным поведением (хоткеи, авто-показ).
+const HelpModal = gatedLazyModal(() => import('../modals/HelpModal').then(m => ({ default: m.HelpModal })), s => s.helpOpen);
+const HotkeysModal = gatedLazyModal(() => import('../modals/HotkeysModal').then(m => ({ default: m.HotkeysModal })), s => s.hotkeysOpen);
+const ValidationModal = gatedLazyModal(() => import('../modals/ValidationModal').then(m => ({ default: m.ValidationModal })), s => s.validationOpen);
+const TopoSortModal = gatedLazyModal(() => import('../modals/TopoSortModal').then(m => ({ default: m.TopoSortModal })), s => s.topoOpen);
+const LearningPathModal = gatedLazyModal(() => import('../modals/LearningPathModal').then(m => ({ default: m.LearningPathModal })), s => s.learningPathOpen);
+const EntityHierarchyModal = gatedLazyModal(() => import('../modals/EntityHierarchyModal').then(m => ({ default: m.EntityHierarchyModal })), s => s.entityHierarchyOpen);
+const RulesModal = gatedLazyModal(() => import('../modals/RulesModal').then(m => ({ default: m.RulesModal })), s => s.rulesOpen);
+const EntitiesCatalogModal = gatedLazyModal(() => import('../modals/EntitiesCatalogModal').then(m => ({ default: m.EntitiesCatalogModal })), s => s.entityCatalogOpen);
+const AttributeFinderModal = gatedLazyModal(() => import('../modals/AttributeFinderModal').then(m => ({ default: m.AttributeFinderModal })), s => s.attributeFinderOpen);
+const GenerateSchemaModal = gatedLazyModal(() => import('../modals/GenerateSchemaModal').then(m => ({ default: m.GenerateSchemaModal })), s => s.generateSchemaOpen);
+const GeneratedManifestModal = gatedLazyModal(() => import('../modals/GeneratedManifestModal').then(m => ({ default: m.GeneratedManifestModal })), s => s.sidecarOpen);
+const CheatsheetModal = gatedLazyModal(() => import('../modals/CheatsheetModal').then(m => ({ default: m.CheatsheetModal })), s => s.cheatsheetOpen);
+const HealthDashboardModal = gatedLazyModal(() => import('../modals/HealthDashboardModal').then(m => ({ default: m.HealthDashboardModal })), s => s.healthDashboardOpen);
+const DeletionSimulationModal = gatedLazyModal(() => import('../modals/DeletionSimulationModal').then(m => ({ default: m.DeletionSimulationModal })), s => s.deletionSimulationOpen);
+const CreateDomainModal = gatedLazyModal(() => import('../modals/CreateDomainModal').then(m => ({ default: m.CreateDomainModal })), s => s.createDomainOpen);
+const DeleteDomainModal = gatedLazyModal(() => import('../modals/DeleteDomainModal').then(m => ({ default: m.DeleteDomainModal })), s => s.deleteDomainTarget != null);
+const EntityMatrixModal = gatedLazyModal(() => import('../modals/EntityMatrixModal').then(m => ({ default: m.EntityMatrixModal })), s => s.entityMatrixOpen);
+const LinkageFinderModal = gatedLazyModal(() => import('../modals/LinkageFinderModal').then(m => ({ default: m.LinkageFinderModal })), s => s.linkageFinderOpen);
+const DataTypeCatalogModal = gatedLazyModal(() => import('../modals/DataTypeCatalogModal').then(m => ({ default: m.DataTypeCatalogModal })), s => s.dataTypeCatalogOpen);
+const ModelCleanupModal = gatedLazyModal(() => import('../modals/ModelCleanupModal').then(m => ({ default: m.ModelCleanupModal })), s => s.modelCleanupOpen);
+const DataRulesMapModal = gatedLazyModal(() => import('../modals/DataRulesMapModal').then(m => ({ default: m.DataRulesMapModal })), s => s.dataRulesMapOpen);
+const DomainMatrixModal = gatedLazyModal(() => import('../modals/DomainMatrixModal').then(m => ({ default: m.DomainMatrixModal })), s => s.domainMatrixOpen);
+const UiRulesAnalyzerModal = gatedLazyModal(() => import('../modals/UiRulesAnalyzerModal').then(m => ({ default: m.UiRulesAnalyzerModal })), s => s.uiRulesAnalyzerOpen);
+const RqlMapModal = gatedLazyModal(() => import('../modals/RqlMapModal').then(m => ({ default: m.RqlMapModal })), s => s.rqlMapOpen);
+const RqlSandboxModal = gatedLazyModal(() => import('../modals/RqlSandboxModal').then(m => ({ default: m.RqlSandboxModal })), s => s.rqlSandboxOpen);
+const ActionCatalogModal = gatedLazyModal(() => import('../modals/ActionCatalogModal').then(m => ({ default: m.ActionCatalogModal })), s => s.actionCatalogOpen);
+const ScenarioCatalogModal = gatedLazyModal(() => import('../modals/ScenarioCatalogModal').then(m => ({ default: m.ScenarioCatalogModal })), s => s.scenarioCatalogOpen);
+const SecurityAuditModal = gatedLazyModal(() => import('../modals/SecurityAuditModal').then(m => ({ default: m.SecurityAuditModal })), s => s.securityAuditOpen);
+const MixinMapModal = gatedLazyModal(() => import('../modals/MixinMapModal').then(m => ({ default: m.MixinMapModal })), s => s.mixinMapOpen);
+const HierarchyAnalyzerModal = gatedLazyModal(() => import('../modals/HierarchyAnalyzerModal').then(m => ({ default: m.HierarchyAnalyzerModal })), s => s.hierarchyAnalyzerOpen);
+const ModelDiffModal = gatedLazyModal(() => import('../modals/ModelDiffModal').then(m => ({ default: m.ModelDiffModal })), s => s.modelDiffOpen);
+const ModelValidationModal = gatedLazyModal(() => import('../modals/ModelValidationModal').then(m => ({ default: m.ModelValidationModal })), s => s.modelValidationOpen);
+const GlossaryModal = gatedLazyModal(() => import('../modals/GlossaryModal').then(m => ({ default: m.GlossaryModal })), s => s.glossaryOpen);
+const EntityGraphModal = gatedLazyModal(() => import('../modals/EntityGraphModal').then(m => ({ default: m.EntityGraphModal })), s => s.entityGraphOpen);
+const DomainSchemaModal = gatedLazyModal(() => import('../modals/DomainSchemaModal').then(m => ({ default: m.DomainSchemaModal })), s => s.domainSchemaOpen);
+const LintModal = gatedLazyModal(() => import('../modals/LintModal').then(m => ({ default: m.LintModal })), s => s.lintOpen);
+const AttributeMatrixModal = gatedLazyModal(() => import('../modals/AttributeMatrixModal').then(m => ({ default: m.AttributeMatrixModal })), s => s.attributeMatrixOpen);
+const MartinMetricsModal = gatedLazyModal(() => import('../modals/MartinMetricsModal').then(m => ({ default: m.MartinMetricsModal })), s => s.martinOpen);
+const DomainCompareModal = gatedLazyModal(() => import('../modals/DomainCompareModal').then(m => ({ default: m.DomainCompareModal })), s => s.domainCompareOpen);
+const PiiModal = gatedLazyModal(() => import('../modals/PiiModal').then(m => ({ default: m.PiiModal })), s => s.piiOpen);
+const YamlViewerModal = gatedLazyModal(() => import('../modals/editor/YamlViewerModal').then(m => ({ default: m.YamlViewerModal })), s => s.yamlViewerOpen);
+const GenerateBatchModal = gatedLazyModal(() => import('../modals/GenerateBatchModal').then(m => ({ default: m.GenerateBatchModal })), s => s.generateBatchOpen);
+const WorkflowGraphModal = gatedLazyModal(() => import('../modals/WorkflowGraphModal').then(m => ({ default: m.WorkflowGraphModal })), s => s.workflowGraphTarget != null);
+const PublishPreviewModal = gatedLazyModal(() => import('../modals/PublishPreviewModal').then(m => ({ default: m.PublishPreviewModal })), s => s.publishPreviewOpen);
+const ViewGraphModal = gatedLazyModal(() => import('../modals/ViewGraphModal').then(m => ({ default: m.ViewGraphModal })), s => s.viewGraphOpen);
+const YamlFulltextSearchModal = gatedLazyModal(() => import('../modals/YamlFulltextSearchModal').then(m => ({ default: m.YamlFulltextSearchModal })), s => s.yamlFulltextSearchOpen);
+const GeneratedPreviewModal = gatedLazyModal(() => import('../modals/GeneratedPreviewModal').then(m => ({ default: m.GeneratedPreviewModal })), s => s.generatedPreviewOpen);
+const ChangelogModal = gatedLazyModal(() => import('../modals/ChangelogModal').then(m => ({ default: m.ChangelogModal })), s => s.changelogOpen);
 
 
 export interface AppModalsProps {
@@ -179,6 +185,8 @@ export function AppModals(props: AppModalsProps) {
             <RqlMapModal />
             <RqlSandboxModal />
             <ActionCatalogModal />
+            <ScenarioCatalogModal />
+            <SecurityAuditModal />
             <MixinMapModal />
             <HierarchyAnalyzerModal />
             <EntityMatrixModal />

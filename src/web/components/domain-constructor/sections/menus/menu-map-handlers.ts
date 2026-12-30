@@ -1,4 +1,6 @@
-import type { YamlDocument } from "../../yaml/document";
+import { isSeq } from "yaml";
+import { deleteSeqItem, type YamlDocument } from "../../yaml/document";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import {
   arr,
   str,
@@ -32,11 +34,45 @@ const freeRoute = (base: string, used: Set<string>): string => {
   return r;
 };
 
-const writeItems = (doc: YamlDocument, menuId: string, items: any[]) => {
+/** Вставка пункта в items на позицию at без перезаписи списка (комментарии целы). */
+const insertItemAt = (
+  doc: YamlDocument,
+  menuId: string,
+  at: number,
+  node: Record<string, unknown>,
+) => {
   const i = menuIdx(doc, menuId);
   if (i < 0) return;
-  if (items.length) doc.set(["menus", i, "items"], items);
-  else (doc.doc as any).deleteIn(["menus", i, "items"] as any);
+  const p = ["menus", i, "items"];
+  const seq = doc.getNode(p);
+  if (!isSeq(seq)) {
+    doc.set(p, [node]);
+    return;
+  }
+  const pos = Math.max(0, Math.min(at, seq.items.length));
+  seq.items.splice(pos, 0, doc.doc.createNode(node));
+  noteStructuralMutation(doc, p);
+};
+
+/** Удаление пунктов по индексам; опустевший список удаляется целиком. */
+const removeItemsAt = (
+  doc: YamlDocument,
+  menuId: string,
+  indices: number[],
+) => {
+  const i = menuIdx(doc, menuId);
+  if (i < 0) return;
+  const p = ["menus", i, "items"];
+  const len = arr(doc.get(p)).length;
+  const kill = [...new Set(indices)]
+    .filter((k) => k >= 0 && k < len)
+    .sort((a, b) => b - a);
+  if (!kill.length) return;
+  if (kill.length === len) {
+    (doc.doc as any).deleteIn(p as any);
+    return;
+  }
+  for (const k of kill) deleteSeqItem(doc, p, k);
 };
 
 const setField = (
@@ -119,16 +155,10 @@ export function moveItemAcrossMenus(
   const leaf = routeLeaf(str(item.route)) || slugify(str(item.label) || newId);
   const newRoute = freeRoute(joinRoute(str(target?.route), leaf), routes);
 
-  writeItems(
-    doc,
-    fromMenuId,
-    items.filter((_, i) => i !== itemIndex),
-  );
+  removeItemsAt(doc, fromMenuId, [itemIndex]);
   const moved = { ...item, id: newId, route: newRoute };
-  const next = arr(doc.get(["menus", ti, "items"])).slice();
-  const at = atIndex ?? next.length;
-  next.splice(Math.max(0, Math.min(at, next.length)), 0, moved);
-  writeItems(doc, toMenuId, next);
+  const at = atIndex ?? arr(doc.get(["menus", ti, "items"])).length;
+  insertItemAt(doc, toMenuId, at, moved);
   fixDefault(doc, fromMenuId);
   fixDefault(doc, toMenuId);
   return { ok: true, newId, newRoute };
@@ -153,11 +183,7 @@ export function bulkMoveItems(
     .filter(Boolean);
   if (!picked.length) return 0;
 
-  writeItems(
-    doc,
-    fromMenuId,
-    sourceItems.filter((_, i) => !indices.includes(i)),
-  );
+  removeItemsAt(doc, fromMenuId, indices);
   const target = arr(doc.get(["menus"]))[ti];
   const targetItems = arr(target?.items);
   const usedIds = new Set(
@@ -180,7 +206,7 @@ export function bulkMoveItems(
       route: freeRoute(joinRoute(str(target?.route), leaf), routes),
     };
   });
-  writeItems(doc, toMenuId, [...targetItems, ...moved]);
+  for (const m of moved) doc.appendToArray(["menus", ti, "items"], m);
   fixDefault(doc, fromMenuId);
   fixDefault(doc, toMenuId);
   return moved.length;
@@ -195,7 +221,7 @@ export function bulkDeleteItems(
   const kill = new Set(indices);
   const next = items.filter((_, i) => !kill.has(i));
   if (next.length === items.length) return 0;
-  writeItems(doc, menuId, next);
+  removeItemsAt(doc, menuId, indices);
   fixDefault(doc, menuId);
   return items.length - next.length;
 }
@@ -206,13 +232,13 @@ export function bulkSetPriority(
   indices: number[],
   value: number,
 ): number {
-  const items = arr(doc.get(["menus", menuIdx(doc, menuId), "items"]));
-  if (!items.length) return 0;
-  const kill = new Set(indices);
-  const next = items.map((it: any, i: number) =>
-    kill.has(i) ? { ...it, priority: value } : it,
-  );
-  writeItems(doc, menuId, next);
+  const i = menuIdx(doc, menuId);
+  const items = arr(doc.get(["menus", i, "items"]));
+  if (i < 0 || !items.length) return 0;
+  for (const k of new Set(indices)) {
+    if (k >= 0 && k < items.length)
+      doc.set(["menus", i, "items", k, "priority"], value);
+  }
   return indices.length;
 }
 
@@ -221,16 +247,16 @@ export function normalizeItemPriorities(
   doc: YamlDocument,
   menuId: string,
 ): number {
-  const items = arr(doc.get(["menus", menuIdx(doc, menuId), "items"]));
-  if (!items.length) return 0;
+  const i = menuIdx(doc, menuId);
+  const items = arr(doc.get(["menus", i, "items"]));
+  if (i < 0 || !items.length) return 0;
   const ladder = ladderValues(items.length);
   let changed = 0;
-  const next = items.map((it: any, i: number) => {
-    if (Number(it?.priority) === ladder[i]) return it;
+  items.forEach((it: any, k: number) => {
+    if (Number(it?.priority) === ladder[k]) return;
     changed++;
-    return { ...it, priority: ladder[i] };
+    doc.set(["menus", i, "items", k, "priority"], ladder[k]);
   });
-  if (changed) writeItems(doc, menuId, next);
   return changed;
 }
 
@@ -238,7 +264,6 @@ export function normalizeRootPriorities(doc: YamlDocument): number {
   const list = arr(doc.get(["menus"]));
   if (!list.length) return 0;
   let changed = 0;
-  const next = list.slice();
   for (const placement of ["top", "settings"]) {
     const idxs = list
       .map((m: any, i: number) => ({ m, i }))
@@ -248,12 +273,11 @@ export function normalizeRootPriorities(doc: YamlDocument): number {
       );
     const ladder = ladderValues(idxs.length);
     idxs.forEach(({ i }: any, k: number) => {
-      if (Number(next[i]?.priority) === ladder[k]) return;
-      next[i] = { ...next[i], priority: ladder[k] };
+      if (Number(list[i]?.priority) === ladder[k]) return;
+      doc.set(["menus", i, "priority"], ladder[k]);
       changed++;
     });
   }
-  if (changed) doc.set(["menus"], next);
   return changed;
 }
 
@@ -294,7 +318,7 @@ export function attachViews(
     });
   }
   if (added.length) {
-    writeItems(doc, menuId, [...items, ...added]);
+    for (const it of added) doc.appendToArray(["menus", i, "items"], it);
     fixDefault(doc, menuId);
   }
   return added.length;

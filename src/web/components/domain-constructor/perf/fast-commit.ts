@@ -17,6 +17,33 @@ export interface CommitPipelineOptions {
   delay?: number;
 }
 
+// Активный collect текущей мутации: прямые splice-правки отмечают секцию
+// через noteStructuralMutation, чтобы не падать в полный репарс («*»).
+const activeNotes = new WeakMap<
+  YamlDocument,
+  { touched: Set<string>; structural: Set<string> }
+>();
+
+/**
+ * Отметить структурное изменение секции для мутаций мимо обёрток
+ * (node.items.splice / перестановка / createNode-вставка). Вызывается из
+ * move/insert-хелперов хендлеров внутри commit. Вне commit — no-op.
+ * Заодно инвалидирует кэш toString документа.
+ */
+export function noteStructuralMutation(
+  doc: YamlDocument,
+  path: YamlPath,
+): void {
+  doc.bumpRevision();
+  const n = activeNotes.get(doc);
+  if (!n) return;
+  if (!path.length) {
+    n.structural.add("*");
+    return;
+  }
+  n.structural.add(SECTION_ALIAS[String(path[0])] ?? String(path[0]));
+}
+
 export function createCommitPipeline(opts: CommitPipelineOptions) {
   const delay = opts.delay ?? 160;
   let timer: number | null = null;
@@ -45,6 +72,9 @@ export function createCommitPipeline(opts: CommitPipelineOptions) {
       saved.push([obj, name, orig]);
       obj[name] = function (this: any, ...args: any[]) {
         note(args[0], forceStructural);
+        // Прямые вызовы inner.setIn/addIn/deleteIn минуют методы YamlDocument —
+        // инвалидируем кэш toString (двойной bump для doc.set безвреден).
+        d.bumpRevision?.();
         return orig.apply(this, args);
       };
     };
@@ -55,10 +85,12 @@ export function createCommitPipeline(opts: CommitPipelineOptions) {
     wrap(inner, "setIn", false);
     wrap(inner, "addIn", true);
     wrap(inner, "deleteIn", true);
+    activeNotes.set(doc, { touched, structural });
     let result: string | void;
     try {
       result = fn(doc);
     } finally {
+      activeNotes.delete(doc);
       for (const [obj, name, orig] of saved) obj[name] = orig;
     }
     // Хендлеры могут мутировать seq-узлы напрямую (node.items.splice —

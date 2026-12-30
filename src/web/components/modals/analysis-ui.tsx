@@ -1,7 +1,8 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useGraphStore } from "../../state/useGraphStore";
 import { MIcon } from "../common/MIcon";
-import { openFileInEditor } from "../../lib/open-file";
+import { Popover } from "../common/Popover";
+import { openFileInEditor, captureModalReturn } from "../../lib/open-file";
 import type { ModelIndex } from "../../../shared/model-types";
 
 // ============ Навигация ============
@@ -19,6 +20,7 @@ export function useOpenYaml(close: () => void) {
                 st.showSnackbar("Файл схемы не найден");
                 return;
             }
+            captureModalReturn();
             close();
             openFileInEditor(node.data.filePath, fqid, dom);
         },
@@ -62,6 +64,38 @@ export function AnalysisShell({
     onTab?: (id: string) => void;
     children: React.ReactNode;
 }) {
+    // Единый Esc (M1): сначала очищаем активное поле ввода, затем закрываем.
+    // Вложенные оверлеи (confirm-диалог, модалки конструктора) закрывают себя сами.
+    useEffect(() => {
+        if (!open) return;
+        const h = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            if (document.querySelector(".dialog-overlay, .ent-modal-backdrop")) return;
+            const t = e.target as HTMLElement | null;
+            if (
+                t &&
+                (t.tagName === "INPUT" || t.tagName === "TEXTAREA") &&
+                (t as HTMLInputElement).value
+            ) {
+                const proto =
+                    t.tagName === "INPUT"
+                        ? window.HTMLInputElement.prototype
+                        : window.HTMLTextAreaElement.prototype;
+                const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+                setter?.call(t, "");
+                t.dispatchEvent(new Event("input", { bubbles: true }));
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+        };
+        window.addEventListener("keydown", h);
+        return () => window.removeEventListener("keydown", h);
+    }, [open, onClose]);
+
     if (!open) return null;
     return (
         <div className="help-overlay help-overlay--fullscreen help-overlay--above-yaml" onMouseDown={onClose}>
@@ -141,14 +175,16 @@ export function useCollapsedGroups() {
 }
 
 export function Chips({
-    items, onToggle,
+    items, onToggle, scrollable = true, emptyText = "Нет совпадений",
 }: {
     items: Array<{ value: string; count: number; active: boolean }>;
     onToggle: (value: string) => void;
+    scrollable?: boolean;
+    emptyText?: string;
 }) {
-    if (!items.length) return <div className="attribute-finder-empty-facet">Нет совпадений</div>;
+    if (!items.length) return <div className="attribute-finder-empty-facet">{emptyText}</div>;
     return (
-        <div className="entity-catalog-chips entity-catalog-chips--scrollable">
+        <div className={"entity-catalog-chips" + (scrollable ? " entity-catalog-chips--scrollable" : "")}>
             {items.map((it) => (
                 <button
                     key={it.value}
@@ -275,5 +311,121 @@ export function MoreButton({
             Показано {shown} из {total}.{" "}
             <button className="btn btn--small" onClick={onMore}>Показать ещё</button>
         </div>
+    );
+}
+
+// ============ Единый экспорт (M3) ============
+
+export interface ExportColumn {
+    key: string;
+    label: string;
+}
+
+function exportCell(v: any): string {
+    if (v == null) return "";
+    if (Array.isArray(v)) return v.join("; ");
+    return String(v);
+}
+
+/** M5: общие CSV/скачивание — переиспользовать вместо локальных копий. */
+export function escapeCsv(s: string): string {
+    return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function downloadText(content: string, mime: string, filename: string): void {
+    const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+/**
+ * Единое меню экспорта: CSV / JSON / MD-файл / MD в буфер.
+ * Экспортирует ВСЕ переданные строки (не видимый limit списка).
+ */
+export function ExportMenu({
+    rows, columns, filename, title, align = "right",
+}: {
+    rows: Array<Record<string, any>>;
+    columns: ExportColumn[];
+    filename: string;
+    title: string;
+    align?: "left" | "right";
+}) {
+    const stamp = new Date().toISOString().slice(0, 10);
+
+    const buildCsv = () =>
+        columns.map((c) => escapeCsv(c.label)).join(",") +
+        "\n" +
+        rows
+            .map((r) => columns.map((c) => escapeCsv(exportCell(r[c.key]))).join(","))
+            .join("\n");
+
+    const buildMd = () => {
+        const lines = [`# ${title}`, "", `Всего записей: ${rows.length}`, ""];
+        lines.push("| " + columns.map((c) => c.label).join(" | ") + " |");
+        lines.push("|" + columns.map(() => "---").join("|") + "|");
+        for (const r of rows) {
+            lines.push(
+                "| " +
+                columns
+                    .map((c) => exportCell(r[c.key]).replace(/\|/g, "\\|").replace(/\n/g, " "))
+                    .join(" | ") +
+                " |",
+            );
+        }
+        return lines.join("\n");
+    };
+
+    const item = (icon: string, label: string, fn: () => void, close: () => void) => (
+        <button
+            className="menu__item"
+            onClick={() => {
+                fn();
+                close();
+            }}
+        >
+            <span className="menu__icon"><MIcon name={icon} size="sm" /></span>
+            <span className="menu__text">{label}</span>
+        </button>
+    );
+
+    return (
+        <Popover
+            width={230}
+            align={align}
+            trigger={(open) => (
+                <button
+                    className={"btn btn--small" + (open ? " btn--active" : "")}
+                    title={`Экспорт (${rows.length} записей)`}
+                    disabled={rows.length === 0}
+                >
+                    <MIcon name="download" size="sm" /> Экспорт
+                </button>
+            )}
+        >
+            {(close) => (
+                <div className="menu" style={{ padding: 6 }}>
+                    <div className="menu__label">{rows.length} записей</div>
+                    {item("table_view", "Скачать CSV", () => {
+                        downloadText(buildCsv(), "text/csv", `${filename}-${stamp}.csv`);
+                        useGraphStore.getState().showSnackbar("CSV скачан");
+                    }, close)}
+                    {item("data_object", "Скачать JSON", () => {
+                        downloadText(JSON.stringify(rows, null, 2), "application/json", `${filename}-${stamp}.json`);
+                        useGraphStore.getState().showSnackbar("JSON скачан");
+                    }, close)}
+                    {item("description", "Скачать Markdown", () => {
+                        downloadText(buildMd(), "text/markdown", `${filename}-${stamp}.md`);
+                        useGraphStore.getState().showSnackbar("Markdown скачан");
+                    }, close)}
+                    {item("content_copy", "Markdown в буфер", () => {
+                        void copyToClipboard(buildMd(), "Markdown скопирован");
+                    }, close)}
+                </div>
+            )}
+        </Popover>
     );
 }

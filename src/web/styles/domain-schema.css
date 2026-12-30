@@ -189,7 +189,7 @@ button.domain-schema-metric { cursor: pointer; }
 button.domain-schema-metric {
     cursor: pointer;
     font-family: inherit;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background 0.07s, border-color 0.07s;
 }
 button.domain-schema-metric:hover {
     border-color: var(--border-hover);
@@ -266,7 +266,7 @@ button.domain-schema-metric:hover {
     color: var(--text-500);
     cursor: pointer;
     border-radius: 4px;
-    transition: background 0.15s, color 0.15s;
+    transition: background 0.07s, color 0.07s;
 }
 .domain-schema-toc__collapse:hover {
     background: var(--bg-750);
@@ -288,7 +288,7 @@ button.domain-schema-metric:hover {
     background: var(--bg-850);
     color: var(--text-400);
     cursor: pointer;
-    transition: color 0.15s, background 0.15s;
+    transition: color 0.07s, background 0.07s;
     font-family: inherit;
 }
 .domain-schema-toc-expand:hover {

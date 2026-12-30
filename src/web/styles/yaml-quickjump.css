@@ -406,7 +406,7 @@
   border-radius: 4px;
   display: inline-flex;
   align-items: center;
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color 0.07s, color 0.07s;
   flex-shrink: 0;
 }
 .yaml-quickjump__share:hover {
@@ -453,7 +453,7 @@
   padding: 2px 4px;
   border-radius: 4px;
   opacity: 0;
-  transition: opacity 0.15s, color 0.15s, background 0.15s;
+  transition: opacity 0.07s, color 0.07s, background 0.07s;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -557,7 +557,7 @@
 }
 .yaml-quickjump__hint-kbd > kbd {
   cursor: help;
-  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  transition: background-color 0.07s, border-color 0.07s, color 0.07s;
 }
 .yaml-quickjump__hint-kbd:hover > kbd {
   background: var(--accent-soft);
@@ -663,7 +663,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.15s;
+    transition: all 0.07s;
     flex-shrink: 0;
 }
 .yaml-quickjump__help:hover {

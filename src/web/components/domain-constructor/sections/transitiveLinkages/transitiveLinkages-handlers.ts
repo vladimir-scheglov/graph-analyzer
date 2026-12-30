@@ -1,5 +1,6 @@
-import { isSeq } from "yaml";
+import { isMap, isSeq } from "yaml";
 import type { YamlDocument, YamlPath } from "../../yaml/document";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import type { TransitiveLinkageJoin } from "../../types";
 import { suggestId, uniqueId } from "../entities/entity-utils";
 import { shortRef, type SearchMode } from "./transitive-model";
@@ -433,27 +434,53 @@ export function moveJoin(
 
   const srcSeq = doc.getNode(src.slice(0, -1));
   if (!isSeq(srcSeq)) return false;
-  const from = Number(src[src.length - 1]);
-  const [node] = srcSeq.items.splice(from, 1);
-  if (srcSeq.items.length === 0) doc.doc.deleteIn(src.slice(0, -1) as any);
+  // Родительский узел держим по ссылке: индексы в путях могут сдвинуться
+  // при вставке в тот же список (например, в корень перед исходным родителем).
+  const srcParentNode = doc.getNode(src.slice(0, -2));
 
+  // Цель резолвим ДО извлечения узла: при отказе ничего не мутировано.
   let targetPath: YamlPath = [...b, "joins"];
   if (newParentId) {
     const pp = findJoinPath(doc, treeId, newParentId);
-    if (!pp) {
-      doc.set([...b, "joins"], arr(doc, [...b, "joins"]));
-      return false;
-    }
+    if (!pp) return false;
     targetPath = [...pp, "joins"];
   }
+
+  const from = Number(src[src.length - 1]);
+  const [node] = srcSeq.items.splice(from, 1);
+  // Комментарий перед первым элементом хранится на коллекции — переносим
+  // его на узел, чтобы он переехал вместе с поддеревом.
+  if (from === 0 && srcSeq.commentBefore) {
+    (node as any).commentBefore =
+      srcSeq.commentBefore + ((node as any).commentBefore ? `\n${(node as any).commentBefore}` : "");
+    srcSeq.commentBefore = undefined;
+  }
+
   let targetSeq = doc.getNode(targetPath);
   if (!isSeq(targetSeq)) {
     doc.set(targetPath, []);
     targetSeq = doc.getNode(targetPath);
   }
-  if (!isSeq(targetSeq)) return false;
+  if (!isSeq(targetSeq)) {
+    // Не теряем поддерево: возвращаем узел на исходную позицию.
+    srcSeq.items.splice(from, 0, node);
+    noteStructuralMutation(doc, [...b, "joins"]);
+    return false;
+  }
   const at = Math.max(0, Math.min(index, targetSeq.items.length));
+  // Комментарий коллекции-цели принадлежит её первому элементу — при вставке
+  // в начало возвращаем его прежнему первому узлу.
+  if (at === 0 && targetSeq.commentBefore && targetSeq.items.length) {
+    const first = targetSeq.items[0] as any;
+    first.commentBefore =
+      targetSeq.commentBefore + (first.commentBefore ? `\n${first.commentBefore}` : "");
+    targetSeq.commentBefore = undefined;
+  }
   targetSeq.items.splice(at, 0, node);
+  // Опустевший ключ joins убираем только после успешного переноса.
+  if (srcSeq.items.length === 0 && isMap(srcParentNode))
+    srcParentNode.delete("joins");
+  noteStructuralMutation(doc, [...b, "joins"]);
   return true;
 }
 
@@ -473,5 +500,6 @@ export function reorderJoin(
   if (to < 0 || to >= seq.items.length) return false;
   const [item] = seq.items.splice(from, 1);
   seq.items.splice(to, 0, item);
+  noteStructuralMutation(doc, parentPath);
   return true;
 }

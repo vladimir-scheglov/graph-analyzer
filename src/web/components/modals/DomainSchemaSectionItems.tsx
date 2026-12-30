@@ -1414,6 +1414,41 @@ export function SectionItems({
         );
     }
 
+    // ==== Обмен данными (одна запись настроек, не массив элементов) ====
+    if (sectionKey === "exchangeSettings") {
+        return (
+            <div className="domain-schema-list">
+                {items.map((es: any, idx: number) => (
+                    <div key={idx} className="domain-schema-item domain-schema-item--exchange">
+                        <MIcon name="swap_horiz" size="sm" />
+                        <span className="domain-schema-item__name">
+                            {es.label || "Настройки обмена"}
+                        </span>
+                        <span className="domain-schema-item__meta">
+                            <span
+                                className={
+                                    "domain-schema-item__badge" +
+                                    (es.enable ? "" : " domain-schema-item__badge--off")
+                                }
+                            >
+                                {es.enable ? "включён" : "выключен"}
+                            </span>
+                            {` · сущностей: ${es.entitiesCount ?? 0}`}
+                            {es.noCmsSync && " · без синхронизации с CMS"}
+                            {es.attributeFormats &&
+                                ` · форматы: ${Object.keys(es.attributeFormats).join(", ")}`}
+                        </span>
+                        <ItemQuickActions
+                            itemId="exchangeSettings"
+                            domainId={domainId}
+                            filePath={filePath}
+                        />
+                    </div>
+                ))}
+            </div>
+        );
+    }
+
     // ==== Fallback для остальных секций ====
     return (
         <div className="domain-schema-list">

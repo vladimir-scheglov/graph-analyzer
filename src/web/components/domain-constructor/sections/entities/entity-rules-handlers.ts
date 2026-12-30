@@ -7,6 +7,7 @@ import type {
   ReconciliationRule,
 } from "../../types";
 import { findEntityIndex, validateDataId } from "./entity-handlers";
+import { noteStructuralMutation } from "../../perf/fast-commit";
 import { uniqueId } from "./entity-utils";
 import { attrTypeOf, type AttrOption } from "./attribute-options";
 
@@ -37,6 +38,7 @@ function move(
   if (from < 0 || from >= len || to < 0 || to >= len || from === to) return;
   const [item] = node.items.splice(from, 1);
   node.items.splice(to, 0, item);
+  noteStructuralMutation(doc, path);
 }
 function setOrDelete(doc: YamlDocument, path: YamlPath, value: unknown): void {
   if (value === undefined || value === null || value === "")
@@ -219,7 +221,10 @@ export function addReconciliationRule(
     return;
   }
   const node = doc.getNode(p);
-  if (isSeq(node)) node.items.splice(di, 0, doc.doc.createNode(item) as any);
+  if (isSeq(node)) {
+    node.items.splice(di, 0, doc.doc.createNode(item) as any);
+    noteStructuralMutation(doc, p);
+  }
 }
 
 export function removeReconciliationRule(
@@ -318,8 +323,10 @@ export function addSource(
   const starIdx = items.findIndex((s) => s?.source === "*");
   if (source !== "*" && starIdx >= 0) {
     const node = doc.getNode(p);
-    if (isSeq(node))
+    if (isSeq(node)) {
       node.items.splice(starIdx, 0, doc.doc.createNode({ source }) as any);
+      noteStructuralMutation(doc, p);
+    }
     return;
   }
   push(doc, p, { source });

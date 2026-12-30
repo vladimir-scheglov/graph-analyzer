@@ -117,6 +117,9 @@ export interface AttributeMatrixRow {
 export interface AttributeMatrixStats {
   totalColumns: number;
   totalRows: number;
+  /** До обрезки лимитами — для кнопки «ещё» (M11). */
+  availableColumns: number;
+  availableRows: number;
   inconsistentTypes: AttributeMatrixColumn[];
   singletons: AttributeMatrixColumn[];
   requiredEverywhere: number;
@@ -375,6 +378,8 @@ export function buildAttributeMatrix(
     stats: {
       totalColumns: columns.length,
       totalRows: rows.length,
+      availableColumns: filtered.length,
+      availableRows: rowCandidates.length,
       inconsistentTypes,
       singletons,
       requiredEverywhere,
